@@ -22,4 +22,7 @@ built at the same time; the overlaps are different functions in the same files,
 so expect small merge conflicts. Merge in number order where you can, and rebase on `main`
 before opening a PR.
 
+Specs 1–5 are built in the current React Native app (2026-12-19); a native Swift rewrite
+may come later, and spec 0's tests are designed to verify it unchanged.
+
 Decisions were made on 2026-12-19 unless a spec says otherwise.
