@@ -28,6 +28,7 @@ class SolNative: RCTEventEmitter {
       "homeDirectory": E2E.homeDirectory.path,
       "e2e": E2E.isOn,
       "e2eOSVersion": E2E.osVersion,
+      "e2eClock": E2E.fixtureClock ?? NSNull(),
     ]
   }
 

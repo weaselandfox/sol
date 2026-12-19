@@ -196,6 +196,16 @@ enum E2E {
     #endif
   }
 
+  /// The fixture's frozen time (`<configRoot>/e2e/clock.json`) at launch, for the JS side;
+  /// nil outside E2E or without one.
+  static var fixtureClock: String? {
+    #if SOL_E2E
+      return E2EFixtures.clock()
+    #else
+      return nil
+    #endif
+  }
+
   /// A reply from the JS side of the bridge (`SolNative.e2eRespond`); no-op outside E2E.
   static func respond(_ id: Int, _ json: String) {
     #if SOL_E2E
@@ -220,6 +230,11 @@ enum E2E {
 
 /// `E2E.intercept` for Objective-C callers (JSIBindings.mm).
 @objc(SolE2E) final class E2EObjC: NSObject {
+  @objc static var isOn: Bool { E2E.isOn }
+
+  /// The IP address the E2E build reports, from the documentation range (RFC 5737).
+  @objc static let ipAddress = "192.0.2.1"
+
   @objc static func intercept(_ kind: String, payload: [String: Any]) -> Bool {
     E2E.intercept(kind, payload)
   }

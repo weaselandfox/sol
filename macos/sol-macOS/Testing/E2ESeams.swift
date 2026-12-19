@@ -13,6 +13,8 @@
       E2EWorkspace.install()
       E2EAppleScript.install()
       E2ENetwork.install()
+      E2EAlerts.install()
+      E2EDevServer.install()
       E2EProcessSignals.install()
     }
 
@@ -149,6 +151,61 @@
     ) -> NSAppleEventDescriptor {
       E2E.record("appleScript", ["source": source ?? ""])
       return NSAppleEventDescriptor.null()
+    }
+  }
+
+  // MARK: - Alerts
+
+  /// A modal alert would put a window on the user's screen and block the main thread (and so
+  /// the bridge) until someone clicks it: it is recorded and answered with its first button.
+  enum E2EAlerts {
+    static func install() {
+      E2ESeams.exchange(NSAlert.self, "runModal", #selector(NSAlert.e2e_runModal))
+    }
+  }
+
+  extension NSAlert {
+    @objc func e2e_runModal() -> NSApplication.ModalResponse {
+      E2E.record(
+        "alert",
+        [
+          "message": messageText, "informative": informativeText,
+          "buttons": buttons.map(\.title),
+        ])
+      return .alertFirstButtonReturn
+    }
+  }
+
+  // MARK: - Metro and the inspector
+
+  /// The E2E build links React Native's debug pods (RCT_DEV), which reach for a Metro server
+  /// on localhost:8081 even with the JS bundled: the packager connection (whose `reload`
+  /// command would restart the JS under a test), its `/status` probe and the inspector. The
+  /// user's own Metro may be running there, so none of them may connect.
+  enum E2EDevServer {
+    static func install() {
+      RCTBundleURLProviderAllowPackagerServerAccess(false)
+      replace(
+        "RCTReconnectingWebSocket", "start", classMethod: false, types: "v@:",
+        block: { (_: AnyObject) in } as @convention(block) (AnyObject) -> Void)
+      replace(
+        "RCTInspectorDevServerHelper", "connectWithBundleURL:", classMethod: true, types: "@@:@",
+        block: { (_: AnyObject, _: NSURL?) -> AnyObject? in nil }
+          as @convention(block) (AnyObject, NSURL?) -> AnyObject?)
+    }
+
+    private static func replace(
+      _ className: String, _ selector: String, classMethod: Bool, types: String, block: Any
+    ) {
+      guard let found: AnyClass = NSClassFromString(className),
+        let cls = classMethod ? object_getClass(found) : found
+      else { fatalError("sol-e2e: no class \(className)") }
+      let sel = NSSelectorFromString(selector)
+      let exists =
+        classMethod
+        ? class_getClassMethod(found, sel) != nil : class_getInstanceMethod(found, sel) != nil
+      guard exists else { fatalError("sol-e2e: no method \(className) \(selector)") }
+      class_replaceMethod(cls, sel, imp_implementationWithBlock(block), types)
     }
   }
 

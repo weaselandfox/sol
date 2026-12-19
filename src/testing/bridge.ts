@@ -49,9 +49,31 @@ async function settle() {
 	await nextFrame();
 }
 
+/** HTTP requests the app has sent and not yet seen answered (`idle` waits for them). */
+let pendingRequests = 0;
+
+function countRequests() {
+	const proto = XMLHttpRequest.prototype;
+	const send = proto.send;
+	proto.send = function (this: XMLHttpRequest, ...args: [unknown]) {
+		pendingRequests++;
+		this.addEventListener("loadend", () => {
+			pendingRequests--;
+		});
+		return send.apply(this, args as never);
+	};
+}
+
 const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 	async settled() {
 		await settle();
+		return {};
+	},
+
+	/** Settles until no request is pending (native bounds how long it waits). */
+	async idle() {
+		await settle();
+		while (pendingRequests > 0) await settle();
 		return {};
 	},
 
@@ -79,8 +101,14 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 			keystroke.controlPressed = false;
 			emoji.frequentlyUsedEmojis = {};
 		});
+		// Without history, persisting the clipboard writes state.json synchronously; a write
+		// already waiting on the keychain lands before the round trip below returns, so no
+		// write reaches the config root after native has replaced it.
+		clipboard.setSaveHistory(false);
 		clipboard.deleteAllItems();
-		require("lib/SolNative").solNative.clearIndex();
+		const { solNative } = require("lib/SolNative");
+		solNative.clearIndex();
+		await solNative.securelyRetrieve("@sol.e2e_reset_fence");
 		await settle();
 		return {};
 	},
@@ -181,7 +209,11 @@ function reportUncaughtExceptions() {
 
 export function install() {
 	pinOSVersion();
+	// The fixture's time from launch on, as after a reset.
+	const clock = native.getConstants().e2eClock;
+	freezeClock(typeof clock === "string" ? Date.parse(clock) : null);
 	LuxonSettings.now = now;
+	countRequests();
 	recordReloads();
 	reportUncaughtExceptions();
 	new NativeEventEmitter(native).addListener(

@@ -11,6 +11,8 @@ class KeyboardShortcutRecorder {
 
   func startRecording() {
     guard !isActive else { return }
+    // Fork: the E2E build records it; the session-wide event tap would take the user's keys.
+    if E2E.intercept("recordShortcut") { return }
     isActive = true
 
     // Create a CGEvent tap to intercept events before system shortcuts

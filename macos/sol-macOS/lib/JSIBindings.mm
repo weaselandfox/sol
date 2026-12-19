@@ -152,6 +152,12 @@ void install(jsi::Runtime &rt,
   });
 
   auto getWifiInfo = HOSTFN("getWifiInfo", []) {
+    // Fork: the E2E build reports a fixed address and never asks for location access.
+    if ([SolE2E isOn]) {
+      auto res = jsi::Object(rt);
+      res.setProperty(rt, "ip", NSStringToJsiValue(rt, [SolE2E ipAddress]));
+      return res;
+    }
     if (@available(macOS 15.0, *)) {
       if (getLocationAuthorizationStatus() ==
           kCLAuthorizationStatusNotDetermined) {

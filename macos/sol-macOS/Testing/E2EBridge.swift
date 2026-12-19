@@ -356,37 +356,67 @@
     // MARK: Reset
 
     /// Back to the state right after launch, with the given fixture, without relaunching:
-    /// JS forgets its in-memory state, the config root's files are replaced by the fixture's,
-    /// JS loads them, and the effects, test errors, clipboard and in-memory secrets start empty.
+    /// JS forgets its in-memory state, whatever the previous test started settles (its late
+    /// effects are dropped and its late test errors are returned as `lateErrors`), the config
+    /// root's files are replaced by the fixture's, JS loads them, and the effects, test
+    /// errors, clipboard and in-memory secrets start empty. A failure names its step.
     private func reset(_ request: [String: Any], _ done: @escaping (Result<Any, Error>) -> Void) {
       let start = now()
       let fixture = request["fixture"] as? String
       let files = request["files"] as? [String: String] ?? [:]
+      func fail(_ step: String, _ error: Any) {
+        done(.failure(BridgeError(description: "reset failed while \(step): \(error)")))
+      }
       // Cleared first: a copy the clipboard poller hasn't seen yet then reads as empty.
       NSPasteboard.general.clearContents()
       askJS("resetBegin") { begun in
-        if case .failure(let error) = begun { return done(.failure(error)) }
-        do {
-          try self.replaceConfigRoot(fixture: fixture, files: files)
-        } catch {
-          return done(.failure(error))
-        }
-        E2E.clearSecrets()
-        NSPasteboard.general.clearContents()
-        _ = self.currentErrors(clear: true)
-        if self.panel?.isVisible != true { PanelManager.shared.showWindow() }
-        let clock: Any = E2EFixtures.clock() ?? NSNull()
-        self.askJS("resetLoad", ["clock": clock]) { loaded in
-          if case .failure(let error) = loaded { return done(.failure(error)) }
-          self.waitUntil({ self.panel?.firstResponder is NSTextInputClient }, timeout: 2) { ready in
-            guard ready else {
-              return done(.failure(BridgeError(description: "the search field did not focus after reset")))
+        if case .failure(let error) = begun { return fail("forgetting the app's state", error) }
+        self.quiesce(timeout: 3) { quiet in
+          guard quiet else { return fail("waiting for the previous test's work to settle", "timed out") }
+          let late = self.currentErrors(clear: true)
+          self.clearEffects()
+          do {
+            try self.replaceConfigRoot(fixture: fixture, files: files)
+          } catch {
+            return fail("writing the fixture", error)
+          }
+          E2E.clearSecrets()
+          NSPasteboard.general.clearContents()
+          if self.panel?.isVisible != true { PanelManager.shared.showWindow() }
+          let clock: Any = E2EFixtures.clock() ?? NSNull()
+          self.askJS("resetLoad", ["clock": clock]) { loaded in
+            if case .failure(let error) = loaded { return fail("loading the fixture", error) }
+            self.waitUntil({ self.panel?.firstResponder is NSTextInputClient }, timeout: 2) { ready in
+              guard ready else { return fail("focusing the search field", "timed out after 2 s") }
+              self.clearEffects()
+              done(.success(["ms": Int((self.now() - start) * 1000), "lateErrors": late]))
             }
-            self.clearEffects()
-            done(.success(["ms": Int((self.now() - start) * 1000)]))
           }
         }
       }
+    }
+
+    /// Waits until nothing is left in flight: JS has no pending requests and has settled,
+    /// and a further round records no new effect or test error. Bounded by `timeout`.
+    private func quiesce(timeout: TimeInterval, _ done: @escaping (Bool) -> Void) {
+      let deadline = now() + timeout
+      func counters() -> [Int] {
+        lock.lock()
+        defer { lock.unlock() }
+        return [effectSeq, errors.count]
+      }
+      func round(_ before: [Int]) {
+        askJS("idle", timeout: max(0.1, deadline - now())) { result in
+          // One more main-queue hop: native work JS started (a toast) lands first.
+          DispatchQueue.main.async {
+            let after = counters()
+            if case .success = result, after == before { return done(true) }
+            if self.now() > deadline { return done(false) }
+            round(after)
+          }
+        }
+      }
+      round(counters())
     }
 
     /// Files the bridge and the driver own survive a reset, and so does the file index's
