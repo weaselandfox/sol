@@ -28,6 +28,10 @@ One time: `./scripts/setup.sh`, then `bun install` and `cd macos && LANG=en_US.U
   `/Applications/Sol.app` (old one to the Trash).
 - **Tests and checks:** `bun test src/lib`, `bun typecheck` (4 errors upstream at fork time),
   `bunx biome lint src`.
+- **E2E (spec 0, being built):** `./scripts/e2e-build.sh` builds `sol-e2e.app` (own bundle id,
+  JS bundled, never key, never active, temp config root), then `bun test e2e`. Safe to run
+  while the maintainer works and in parallel sessions; tests talk to the app only through
+  `e2e/driver/` and the protocol in `e2e/PROTOCOL.md`.
 
 Settings live in `~/.config/sol/` whatever the bundle id, so any Sol build on this Mac shares
 them; don't run two at once.

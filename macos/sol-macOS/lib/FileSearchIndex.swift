@@ -18,7 +18,7 @@ class FileSearchIndex {
   
   init() {
     let paths = NSSearchPathForDirectoriesInDomains(.applicationSupportDirectory, .userDomainMask, true)
-    let appSupportDir = paths[0]
+    let appSupportDir = E2E.applicationSupportPath(paths[0])  // Fork
     let solDir = (appSupportDir as NSString).appendingPathComponent("Sol")
     
     // Create directory if it doesn't exist

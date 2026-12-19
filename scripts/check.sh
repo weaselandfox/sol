@@ -37,6 +37,18 @@ if [ "${1:-}" != "--no-build" ]; then
     echo "BUILD FAILED (full log: $log)"
     fail=1
   fi
+
+  # The e2e test bridge is compiled only into the E2E build (SOL_E2E). Debug and Release
+  # share that condition, so the debug binaries stand in for Release here.
+  echo "== no test bridge outside the E2E build"
+  symbols=$(nm build/Build/Products/Debug/sol-debug.app/Contents/MacOS/* 2>/dev/null)
+  if ! echo "$symbols" | grep -q HotKeyManager; then
+    echo "could not read the debug build's symbols"; fail=1
+  elif echo "$symbols" | grep -q E2EBridge; then
+    echo "E2EBridge symbols found in the debug build"; fail=1
+  else
+    echo "ok"
+  fi
 fi
 
 [ $fail -eq 0 ] && echo "== all checks passed" || echo "== checks failed"

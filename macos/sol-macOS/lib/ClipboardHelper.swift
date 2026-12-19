@@ -8,8 +8,8 @@ class ClipboardHelper {
     _ callback: @escaping (_ pasteboard: NSPasteboard, _ app: (name: String, bundle: String)?) ->
       Void
   ) {
-    let pasteboard = NSPasteboard.general
-    var changeCount = NSPasteboard.general.changeCount
+    let pasteboard = E2E.pasteboard  // Fork: a private pasteboard in the E2E build
+    var changeCount = pasteboard.changeCount
 
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(frontmostAppChanged(sender:)),

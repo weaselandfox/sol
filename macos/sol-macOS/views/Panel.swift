@@ -35,12 +35,13 @@ final class Panel: NSPanel, NSWindowDelegate {
     self.contentView!.wantsLayer = true
   }
 
+  // Fork: never key or main in the E2E build, so a test can't take the user's keystrokes.
   override var canBecomeKey: Bool {
-    return true
+    return !E2E.isOn
   }
 
   override var canBecomeMain: Bool {
-    return true
+    return !E2E.isOn
   }
 
   func windowDidResignKey(_ notification: Notification) {

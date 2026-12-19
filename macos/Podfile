@@ -13,6 +13,9 @@ def disable_fmt_consteval!(installer)
   end
 end
 
+# Fork: the E2E build (docs/fork/specs/00-e2e-test-suite.md) uses the debug pods.
+project 'sol', 'Debug' => :debug, 'E2E' => :debug, 'Release' => :release
+
 target 'macOS' do
   platform :macos, '14'
   use_native_modules!

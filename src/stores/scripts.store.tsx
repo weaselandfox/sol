@@ -3,8 +3,7 @@ import { solNative } from "lib/SolNative";
 import { ItemType } from "./ui.store";
 import type { IRootStore } from "store";
 
-const getScriptsPath = () =>
-	`/Users/${solNative.userName()}/.config/sol/scripts`;
+const getScriptsPath = () => `${solNative.configRoot}/scripts`; // Fork: config root
 
 function parseScriptMetadata(content: string, fileName: string) {
 	// Default values

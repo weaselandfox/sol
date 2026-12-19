@@ -1,0 +1,125 @@
+import Cocoa
+
+// Fork: test mode for the E2E build (docs/fork/specs/00-e2e-test-suite.md).
+// Upstream files call into this only at the lowest OS boundary (hotkey registration,
+// login items, pasteboard, window focus, file locations); feature code never branches
+// on test mode. Outside the E2E build everything here is a constant or a no-op, and the
+// bridge (E2EBridge.swift) isn't compiled at all.
+enum E2E {
+  #if SOL_E2E
+    static let isOn = true
+  #else
+    static let isOn = false
+  #endif
+
+  /// Root of everything Sol persists: `~/.config/sol` normally. The E2E build requires
+  /// `-SolConfigRoot <dir>` and refuses the real one, so a test can never touch it.
+  static let configRoot: URL = {
+    let real = FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent(".config", isDirectory: true)
+      .appendingPathComponent("sol", isDirectory: true)
+    #if SOL_E2E
+      guard let path = UserDefaults.standard.string(forKey: "SolConfigRoot"), !path.isEmpty
+      else { fatalError("sol-e2e: launch with -SolConfigRoot <dir>") }
+      let root = URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath()
+      let realPath = real.resolvingSymlinksInPath().path
+      if root.path == realPath || root.path.hasPrefix(realPath + "/") {
+        fatalError("sol-e2e: refusing to use the real config root \(realPath)")
+      }
+      try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      return root
+    #else
+      return real
+    #endif
+  }()
+
+  /// Application Support directory: the real one normally, under the config root in E2E.
+  static func applicationSupportPath(_ real: String) -> String {
+    #if SOL_E2E
+      return configRoot.appendingPathComponent("Application Support").path
+    #else
+      return real
+    #endif
+  }
+
+  /// The pasteboard Sol watches: the general one normally, a private one per instance in E2E.
+  static let pasteboard: NSPasteboard = {
+    #if SOL_E2E
+      return NSPasteboard(name: NSPasteboard.Name("com.weaselandfox.sol.e2e.\(ProcessInfo.processInfo.processIdentifier)"))
+    #else
+      return NSPasteboard.general
+    #endif
+  }()
+
+  #if SOL_E2E
+    private static var secrets: [String: String] = [:]
+  #endif
+
+  /// In the E2E build: keeps a secret in memory instead of the user's Keychain, and returns
+  /// true. Elsewhere returns false, and the caller uses the Keychain.
+  static func storeSecret(_ key: String, _ value: String) -> Bool {
+    #if SOL_E2E
+      secrets[key] = value
+      return true
+    #else
+      return false
+    #endif
+  }
+
+  /// The in-memory secret for `key` (E2E build only; nil elsewhere).
+  static func secret(_ key: String) -> String? {
+    #if SOL_E2E
+      return secrets[key]
+    #else
+      return nil
+    #endif
+  }
+
+  /// In the E2E build: records a side effect the user could see (the action still happens).
+  static func record(_ kind: String, _ payload: [String: Any] = [:]) {
+    #if SOL_E2E
+      E2EBridge.shared.record(kind, payload)
+    #endif
+  }
+
+  /// In the E2E build: records an OS side effect instead of performing it, and returns true.
+  /// Elsewhere returns false, and the caller performs it.
+  static func intercept(_ kind: String, _ payload: [String: Any] = [:]) -> Bool {
+    #if SOL_E2E
+      E2EBridge.shared.record(kind, payload)
+      return true
+    #else
+      return false
+    #endif
+  }
+
+  /// In the E2E build: shows the panel without making it key (no focus taken), invisible
+  /// and click-through unless SOL_E2E_VISIBLE=1, and returns true. Elsewhere returns false.
+  static func showWithoutFocus(_ window: NSWindow) -> Bool {
+    #if SOL_E2E
+      let visible = ProcessInfo.processInfo.environment["SOL_E2E_VISIBLE"] == "1"
+      window.alphaValue = visible ? 1 : 0
+      window.ignoresMouseEvents = !visible
+      window.orderFrontRegardless()
+      E2EBridge.shared.record("show", [:])
+      return true
+    #else
+      return false
+    #endif
+  }
+
+  /// In the E2E build: the app may never activate, so it can't take the user's focus.
+  /// Called from the app delegate's init, before launching finishes.
+  static func preventActivation() {
+    #if SOL_E2E
+      NSApplication.shared.setActivationPolicy(.prohibited)
+    #endif
+  }
+
+  /// Starts the test bridge in the E2E build.
+  static func start() {
+    #if SOL_E2E
+      E2EBridge.shared.start()
+    #endif
+  }
+}

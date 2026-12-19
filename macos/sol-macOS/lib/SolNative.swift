@@ -23,6 +23,9 @@ class SolNative: RCTEventEmitter {
       "accentColor": NSColor.controlAccentColor.usingColorSpace(.sRGB)!
         .hexString,
       "OSVersion": ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+      // Fork: where Sol persists everything (Testing/E2E.swift).
+      "configRoot": E2E.configRoot.path,
+      "e2e": E2E.isOn,
     ]
   }
 
@@ -162,7 +165,8 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func setGlobalShortcut(_ key: String) {
-    HotKeyManager.shared.mainHotKey.isPaused = true
+    if E2E.intercept("setGlobalShortcut", ["key": key]) { return }  // Fork
+    HotKeyManager.shared.mainHotKey?.isPaused = true
     if key == "command" {
       HotKeyManager.shared.mainHotKey = HotKey(
         key: .space,
@@ -203,6 +207,7 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func setLaunchAtLogin(_ enabled: Bool) {
+    if E2E.intercept("setLaunchAtLogin", ["enabled": enabled]) { return }  // Fork
     if LaunchAtLogin.isEnabled != enabled {
       LaunchAtLogin.isEnabled = enabled
     }
@@ -355,6 +360,8 @@ class SolNative: RCTEventEmitter {
     resolver: RCTPromiseResolveBlock,
     rejecter _: RCTPromiseRejectBlock
   ) {
+    // Fork: an in-memory keychain in the E2E build (Testing/E2E.swift).
+    if E2E.storeSecret(key as String, payload as String) { resolver(true); return }
     keychain[key as String] = payload as String
     resolver(true)
   }
@@ -364,7 +371,8 @@ class SolNative: RCTEventEmitter {
     resolver resolve: RCTPromiseResolveBlock,
     rejecter _: RCTPromiseRejectBlock
   ) {
-    let value = keychain[key as String]
+    // Fork: an in-memory keychain in the E2E build (Testing/E2E.swift).
+    let value = E2E.isOn ? E2E.secret(key as String) : keychain[key as String]
     return resolve(value)
   }
 
@@ -414,6 +422,7 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func setStatusBarItemTitle(_ title: String) {
+    if E2E.intercept("setStatusBarItemTitle", ["title": title]) { return }  // Fork
     StatusBarItemManager.shared.setStatusBarTitle(title)
   }
 
@@ -442,15 +451,18 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func updateHotkeys(_ hotkeys: NSDictionary) {
+    if E2E.intercept("updateHotkeys", ["hotkeys": hotkeys]) { return }  // Fork
     guard let hotkeys = hotkeys as? [String: String] else { return }
     HotKeyManager.shared.updateHotkeys(hotkeyMap: hotkeys)
   }
 
   @objc func setUpcomingEventEnabled(_ enabled: Bool) {
+    if E2E.intercept("setUpcomingEventEnabled", ["enabled": enabled]) { return }  // Fork
     StatusBarCalendarManager.shared.enabled = enabled
   }
 
   @objc func setHyperKeyEnabled(_ enabled: Bool) {
+    if E2E.intercept("setHyperKeyEnabled", ["enabled": enabled]) { return }  // Fork
     if enabled {
       DispatchQueue.main.async {
         HotKeyManager.shared.setupCapsLockMonitoring()
