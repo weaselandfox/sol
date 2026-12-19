@@ -44,7 +44,8 @@ enum LastAction {
 }
 
 class WindowManager {
-  public static let sharedInstance = WindowManager()
+  // Fork: the E2E build records commands instead (Testing/E2ESeams.swift).
+  public static let sharedInstance = E2E.windowManager() ?? WindowManager()
 
   private let screenDetector = ScreenDetector()
 

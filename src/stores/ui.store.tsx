@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/react-native";
 import { Assets } from "assets";
 import { Parser } from "expr-eval";
+import { now } from "lib/clock";
 import { CONSTANTS } from "lib/constants";
 import type { EmojiSkinTone } from "lib/emojiSkinTones";
 import { normalizeEmojiSkinTone } from "lib/emojiSkinTones";
@@ -131,14 +132,15 @@ const minisearch = new MiniSearch({
 			.split(/[\s.-]+/),
 });
 
-const userName = solNative.userName();
+// Fork: the home directory from native, not /Users/<name> (a fixture's in the E2E build).
+const home = solNative.homeDirectory;
 const defaultSearchFolders = [
-	`/Users/${userName}/Downloads`,
-	`/Users/${userName}/Documents`,
-	`/Users/${userName}/Desktop`,
-	`/Users/${userName}/Pictures`,
-	`/Users/${userName}/Movies`,
-	`/Users/${userName}/Music`,
+	`${home}/Downloads`,
+	`${home}/Documents`,
+	`${home}/Desktop`,
+	`${home}/Pictures`,
+	`${home}/Movies`,
+	`${home}/Music`,
 ];
 
 export type UIStore = ReturnType<typeof createUIStore>;
@@ -621,7 +623,7 @@ export const createUIStore = (root: IRootStore) => {
 		recordItemSelection: (item: Item) => {
 			const previousCount = getSelectionCount(item);
 			store.frequencies[item.id] = previousCount + 1;
-			store.selectionTimestamps[item.id] = Date.now();
+			store.selectionTimestamps[item.id] = now(); // Fork: lib/clock
 		},
 		showEmojiPicker: () => {
 			store.query = "";
@@ -994,11 +996,12 @@ export const createUIStore = (root: IRootStore) => {
 
 			const safariBookmarks = await store.getSafariBookmarks();
 
+			// Fork: under the home directory from native (see defaultSearchFolders).
 			const sources = [
-				{ id: "brave", favicon: Assets.Brave, path: `/Users/${store.username}/Library/Application Support/BraveSoftware/Brave-Browser/Default/Bookmarks` },
-				{ id: "chrome", favicon: Assets.Chrome, path: `/Users/${store.username}/Library/Application Support/Google/Chrome/Default/Bookmarks` },
-				{ id: "vivaldi", favicon: Assets.Vivaldi, path: `/Users/${store.username}/Library/Application Support/Vivaldi/Default/Bookmarks` },
-				{ id: "edge", favicon: Assets.Edge, path: `/Users/${store.username}/Library/Application Support/Microsoft Edge/Default/Bookmarks` },
+				{ id: "brave", favicon: Assets.Brave, path: `${home}/Library/Application Support/BraveSoftware/Brave-Browser/Default/Bookmarks` },
+				{ id: "chrome", favicon: Assets.Chrome, path: `${home}/Library/Application Support/Google/Chrome/Default/Bookmarks` },
+				{ id: "vivaldi", favicon: Assets.Vivaldi, path: `${home}/Library/Application Support/Vivaldi/Default/Bookmarks` },
+				{ id: "edge", favicon: Assets.Edge, path: `${home}/Library/Application Support/Microsoft Edge/Default/Bookmarks` },
 			];
 
 			const chromiumResults = await Promise.all(
@@ -1343,6 +1346,7 @@ export const createUIStore = (root: IRootStore) => {
 			await callback?.();
 		},
 		reloadJsonConfig,
+		hydrate, // Fork: the e2e reset re-reads config.json and state.json (src/testing/)
 	});
 
 	bookmarksDisposer = reaction(

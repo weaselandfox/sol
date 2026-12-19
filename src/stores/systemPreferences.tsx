@@ -43,7 +43,7 @@ const iconMap: Record<string, ImageSourcePropType> = {
 
 const SYSTEM_PREFERENCE_PANES = "/System/Library/PreferencePanes";
 const GLOBAL_PREFERENCE_PANES = "/Library/PreferencePanes";
-const USER_PREFERENCE_PANES = `/Users/${solNative.userName()}/Library/PreferencePanes`;
+const USER_PREFERENCE_PANES = `${solNative.homeDirectory}/Library/PreferencePanes`; // Fork: home from native
 
 function extractObjectFromPrefPanePath(path: string, fileName: string) {
 	if (ignoreList.includes(fileName)) {

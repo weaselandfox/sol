@@ -14,6 +14,7 @@ class AccessibilityElement {
   }
 
   static func frontmostApplication() -> AccessibilityElement? {
+    if E2E.isOn { return nil }  // Fork: the E2E build never touches other apps' windows
     guard let frontmostApplication: NSRunningApplication = NSWorkspace.shared.frontmostApplication else {
       return nil }
     let underlyingElement = AXUIElementCreateApplication(frontmostApplication.processIdentifier)

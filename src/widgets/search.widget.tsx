@@ -28,9 +28,10 @@ function TemporaryResultView({
 	result: TemporaryResult;
 	isActive: boolean;
 }) {
+	// Fork: testIDs are the e2e element identifiers (e2e/PROTOCOL.md).
 	if (result.kind === "comparison") {
 		return (
-			<View className="flex-1 px-4">
+			<View className="flex-1 px-4" testID="search-temporary-result">
 				<View className="flex-row items-center justify-between gap-4">
 					<View className="flex-1">
 						<Text
@@ -63,7 +64,7 @@ function TemporaryResultView({
 
 	if (result.kind === "flight") {
 		return (
-			<View className="flex-1 px-4">
+			<View className="flex-1 px-4" testID="search-temporary-result">
 				<Text className="text-xl font-semibold">{result.flight}</Text>
 				<View className="mt-1 flex-row flex-wrap gap-x-3 gap-y-1">
 					{!!result.status && (
@@ -93,7 +94,10 @@ function TemporaryResultView({
 	}
 
 	return (
-		<View className={clsx("flex-1 px-4 flex-row items-center")}>
+		<View
+			className={clsx("flex-1 px-4 flex-row items-center")}
+			testID="search-temporary-result"
+		>
 			<Text className="text-4xl font-semibold flex-1">{result.value}</Text>
 			{!!result.secondary && (
 				<Text className="text-neutral-600 dark:text-neutral-400">
@@ -123,6 +127,7 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 				className={clsx("flex-row items-center rounded-lg py-6", {
 					highlight: isActive,
 				})}
+				testID={`search-row-${index}`}
 			>
 				<TemporaryResultView
 					result={store.ui.temporaryResult}
@@ -134,6 +139,7 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 
 	return (
 		<TouchableOpacity
+			testID={`search-row-${index}`}
 			onPress={() => {
 				store.ui.setSelectedIndex(index);
 				store.keystroke.simulateEnter();
@@ -293,7 +299,7 @@ export const SearchWidget: FC = observer(() => {
 			})}
 		>
 			<View className="flex-row items-center gap-2 px-3">
-				<MainInput className="flex-1" hideIcon />
+				<MainInput className="flex-1" hideIcon testID="search-input" />
 			</View>
 
 			{!!store.ui.query && (
@@ -312,7 +318,10 @@ export const SearchWidget: FC = observer(() => {
 						maintainVisibleContentPosition={false}
 					/>
 
-					<View className="py-2 px-4 flex-row items-center justify-end gap-1 subBg border-t border-color">
+					<View
+						className="py-2 px-4 flex-row items-center justify-end gap-1 subBg border-t border-color"
+						testID="search-footer"
+					>
 						{store.ui.currentItem?.type === ItemType.CUSTOM && (
 							<>
 								<Text className="text-xs darker-text mr-1">Edit</Text>

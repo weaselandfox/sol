@@ -4,7 +4,7 @@ import Cocoa
 // Upstream files call into this only at the lowest OS boundary (hotkey registration,
 // login items, pasteboard, window focus, file locations, keystroke posting); feature code
 // never branches on test mode. Outside the E2E build everything here is a constant or a
-// no-op, and the bridge (E2EBridge.swift) isn't compiled at all.
+// no-op, and the bridge and seams (E2EBridge.swift, E2ESeams.swift) aren't compiled at all.
 enum E2E {
   #if SOL_E2E
     static let isOn = true
@@ -33,6 +33,16 @@ enum E2E {
     #endif
   }()
 
+  /// The user's home directory, where Sol reads browser bookmarks: the real one normally,
+  /// `<configRoot>/e2e/home` in the E2E build, so the fixture decides what is there.
+  static let homeDirectory: URL = {
+    #if SOL_E2E
+      return configRoot.appendingPathComponent("e2e/home", isDirectory: true)
+    #else
+      return FileManager.default.homeDirectoryForCurrentUser
+    #endif
+  }()
+
   /// Application Support directory: the real one normally, under the config root in E2E.
   static func applicationSupportPath(_ real: String) -> String {
     #if SOL_E2E
@@ -42,28 +52,68 @@ enum E2E {
     #endif
   }
 
+  /// The user's Library directory: the real one normally, the fixture home's in E2E.
+  static func libraryDirectory(_ real: URL) -> URL {
+    #if SOL_E2E
+      return homeDirectory.appendingPathComponent("Library", isDirectory: true)
+    #else
+      return real
+    #endif
+  }
+
+  /// The macOS version the app reports (emoji support and settings depend on it): the real
+  /// one normally, `-SolOSVersion` (default 26.0) in E2E, so results don't change with the
+  /// machine's macOS.
+  static let osVersion: String = {
+    #if SOL_E2E
+      return UserDefaults.standard.string(forKey: "SolOSVersion") ?? "26.0"
+    #else
+      let v = ProcessInfo.processInfo.operatingSystemVersion
+      return "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+    #endif
+  }()
+
+  static var osMajorVersion: Int {
+    Int(osVersion.split(separator: ".").first ?? "")
+      ?? ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+  }
+
   /// In the E2E build: makes the process safe to run next to the user's session. Called from
   /// the app delegate's init, before launching finishes:
   /// - the app may never activate, so it can't take the user's focus;
   /// - `NSPasteboard.general` is this instance's private pasteboard, for native code and
   ///   React Native's Clipboard alike, so the user's clipboard is never read or written;
+  /// - opening URLs, files and apps, AppleScript and setting the wallpaper are recorded
+  ///   instead of performed, network requests are replayed from the fixture, and the
+  ///   appearance is pinned (E2ESeams.swift);
   /// - the app exits when the process that launched it does, so no instance is orphaned.
   static func configureProcess() {
     #if SOL_E2E
       NSApplication.shared.setActivationPolicy(.prohibited)
       E2EProcess.redirectGeneralPasteboard()
+      E2ESeams.install()
       E2EProcess.exitWithParent()
     #endif
   }
 
   #if SOL_E2E
+    private static let secretsLock = NSLock()
     private static var secrets: [String: String] = [:]
+
+    /// Forgets the in-memory secrets (the bridge's `reset`).
+    static func clearSecrets() {
+      secretsLock.lock()
+      defer { secretsLock.unlock() }
+      secrets = [:]
+    }
   #endif
 
   /// In the E2E build: keeps a secret in memory instead of the user's Keychain, and returns
   /// true. Elsewhere returns false, and the caller uses the Keychain.
   static func storeSecret(_ key: String, _ value: String) -> Bool {
     #if SOL_E2E
+      secretsLock.lock()
+      defer { secretsLock.unlock() }
       secrets[key] = value
       return true
     #else
@@ -74,6 +124,8 @@ enum E2E {
   /// The in-memory secret for `key` (E2E build only; nil elsewhere).
   static func secret(_ key: String) -> String? {
     #if SOL_E2E
+      secretsLock.lock()
+      defer { secretsLock.unlock() }
       return secrets[key]
     #else
       return nil
@@ -98,6 +150,17 @@ enum E2E {
     #endif
   }
 
+  /// In the E2E build: `pinned`, for a permission check whose real answer depends on the
+  /// machine (Accessibility, which a child process inherits from its terminal). Elsewhere
+  /// `real()`.
+  static func pinned(_ pinned: Bool, else real: () -> Bool) -> Bool {
+    #if SOL_E2E
+      return pinned
+    #else
+      return real()
+    #endif
+  }
+
   /// In the E2E build: shows the panel without making it key (no focus taken), invisible
   /// and click-through unless SOL_E2E_VISIBLE=1, and returns true. Elsewhere returns false.
   static func showWithoutFocus(_ window: NSWindow) -> Bool {
@@ -113,11 +176,52 @@ enum E2E {
     #endif
   }
 
+  /// In the E2E build: the app list from the fixture (`<configRoot>/e2e/apps.json`) instead
+  /// of scanning /Applications. Elsewhere nil, and the caller scans.
+  static func fixtureApplications() -> [[String: Any]]? {
+    #if SOL_E2E
+      return E2EFixtures.applications()
+    #else
+      return nil
+    #endif
+  }
+
+  /// In the E2E build: a window manager that records its commands instead of moving the
+  /// frontmost app's windows. Elsewhere nil, and the caller makes the real one.
+  static func windowManager() -> WindowManager? {
+    #if SOL_E2E
+      return E2EWindowManager()
+    #else
+      return nil
+    #endif
+  }
+
+  /// A reply from the JS side of the bridge (`SolNative.e2eRespond`); no-op outside E2E.
+  static func respond(_ id: Int, _ json: String) {
+    #if SOL_E2E
+      E2EBridge.shared.jsResponded(id, json)
+    #endif
+  }
+
+  /// An effect or test error reported by the JS side (`SolNative.e2eRecord`); no-op outside E2E.
+  static func recordFromJS(_ json: String) {
+    #if SOL_E2E
+      E2EBridge.shared.jsRecorded(json)
+    #endif
+  }
+
   /// Starts the test bridge in the E2E build.
   static func start() {
     #if SOL_E2E
       E2EBridge.shared.start()
     #endif
+  }
+}
+
+/// `E2E.intercept` for Objective-C callers (JSIBindings.mm).
+@objc(SolE2E) final class E2EObjC: NSObject {
+  @objc static func intercept(_ kind: String, payload: [String: Any]) -> Bool {
+    E2E.intercept(kind, payload)
   }
 }
 

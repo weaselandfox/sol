@@ -112,8 +112,9 @@ class SolNative extends NativeEventEmitter {
 	// Constants
 	accentColor: string;
 	OSVersion: number;
-	// Fork: where Sol persists everything; a temp dir in the E2E build.
+	// Fork: where Sol persists everything and the user's home; temp dirs in the E2E build.
 	configRoot: string;
+	homeDirectory: string;
 
 	constructor(module: any) {
 		super(module);
@@ -211,6 +212,7 @@ class SolNative extends NativeEventEmitter {
 		this.accentColor = constants.accentColor;
 		this.OSVersion = constants.OSVersion;
 		this.configRoot = constants.configRoot;
+		this.homeDirectory = constants.homeDirectory;
 
 		this.hideNotch = module.hideNotch;
 		this.hasFullDiskAccess = module.hasFullDiskAccess;

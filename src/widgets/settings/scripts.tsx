@@ -7,7 +7,6 @@ import { useStore } from "store";
 
 export const Scripts: FC = observer(() => {
 	const store = useStore();
-	const username = solNative.userName();
 
 	return (
 		<ScrollView
@@ -26,7 +25,8 @@ export const Scripts: FC = observer(() => {
 					<Text className="text-xxs text-neutral-500 dark:text-neutral-400">
 						Scripts are located at{" "}
 						<Text className="font-bold">
-							/Users/{username}/.config/sol/scripts
+							{/* Fork: derived from the config root, not /Users/<name> */}
+							{`${solNative.configRoot}/scripts`}
 						</Text>
 						.
 					</Text>

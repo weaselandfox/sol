@@ -22,10 +22,12 @@ class SolNative: RCTEventEmitter {
     return [
       "accentColor": NSColor.controlAccentColor.usingColorSpace(.sRGB)!
         .hexString,
-      "OSVersion": ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
-      // Fork: where Sol persists everything (Testing/E2E.swift).
+      "OSVersion": E2E.osMajorVersion,  // Fork: pinned in the E2E build (Testing/E2E.swift)
+      // Fork: where Sol persists everything and reads the user's files (Testing/E2E.swift).
       "configRoot": E2E.configRoot.path,
+      "homeDirectory": E2E.homeDirectory.path,
       "e2e": E2E.isOn,
+      "e2eOSVersion": E2E.osVersion,
     ]
   }
 
@@ -61,6 +63,7 @@ class SolNative: RCTEventEmitter {
       "onStatusBarItemClick",
       "hotkey",
       "applicationsChanged",
+      "e2eRequest",  // Fork: the E2E test bridge's requests to JS (src/testing/)
     ]
   }
 
@@ -192,7 +195,7 @@ class SolNative: RCTEventEmitter {
     _ resolve: @escaping RCTPromiseResolveBlock,
     rejecter _: RCTPromiseRejectBlock
   ) {
-    resolve(AXIsProcessTrusted())
+    resolve(E2E.pinned(true, else: { AXIsProcessTrusted() }))  // Fork: pinned in E2E
   }
 
   @objc func requestAccessibilityAccess(
@@ -463,6 +466,15 @@ class SolNative: RCTEventEmitter {
   @objc func setUpcomingEventEnabled(_ enabled: Bool) {
     if E2E.intercept("setUpcomingEventEnabled", ["enabled": enabled]) { return }  // Fork: E2E records it
     StatusBarCalendarManager.shared.enabled = enabled
+  }
+
+  // Fork: the JS side of the E2E test bridge (src/testing/); no-ops outside the E2E build.
+  @objc func e2eRespond(_ id: NSNumber, json: String) {
+    E2E.respond(id.intValue, json)
+  }
+
+  @objc func e2eRecord(_ json: String) {
+    E2E.recordFromJS(json)
   }
 
   @objc func setHyperKeyEnabled(_ enabled: Bool) {

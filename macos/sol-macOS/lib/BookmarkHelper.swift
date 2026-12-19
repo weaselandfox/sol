@@ -9,7 +9,8 @@ class BookmarkHelper:NSObject {
   
   static func hasFullDiskAccess() -> Bool {
     do {
-      let homeUrl = try FileManager.default.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+      // Fork: the fixture's home in the E2E build (Testing/E2E.swift).
+      let homeUrl = E2E.libraryDirectory(try FileManager.default.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false))
       let file = homeUrl.appendingPathComponent("/Safari/Bookmarks.plist")
       
       if file.startAccessingSecurityScopedResource() {
@@ -24,7 +25,8 @@ class BookmarkHelper:NSObject {
   
   static func getSafariBookmars() -> [[String: String]]? {
     do {
-      let homeUrl = try FileManager.default.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+      // Fork: the fixture's home in the E2E build (Testing/E2E.swift).
+      let homeUrl = E2E.libraryDirectory(try FileManager.default.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false))
       let file = homeUrl.appendingPathComponent("/Safari/Bookmarks.plist")
       
       if file.startAccessingSecurityScopedResource() {

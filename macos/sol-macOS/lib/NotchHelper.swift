@@ -29,6 +29,8 @@ class NotchHelper {
   }
 
   func hideNotch() {
+    // Fork: the E2E build records it; it would change the wallpaper of every screen.
+    if E2E.intercept("hideNotch") { return }
     let workspace = NSWorkspace.shared
     for screen in NSScreen.screens {
       guard let path = workspace.desktopImageURL(for: screen) else {

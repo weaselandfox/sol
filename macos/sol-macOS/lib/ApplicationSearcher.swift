@@ -262,6 +262,8 @@ class Application {
   }
 
   @objc public func getAllApplications() -> [[String: Any]] {
+    // Fork: the E2E build lists the fixture's apps instead of scanning (Testing/E2E.swift).
+    if let apps = E2E.fixtureApplications() { return apps }
     var appUrls: [URL] = []
     appUrls.append(contentsOf: fixedUrls)
 
