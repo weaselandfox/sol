@@ -23,8 +23,9 @@ once) with these arguments:
 | `-SolOSVersion <version>` | The macOS version the app reports to its own logic (emoji support, the `OSVersion` constant); default `26.0`, so results don't change with the machine's macOS. |
 | `-SolAppearance light\|dark` | Pinned appearance; default `light`. The system's appearance changes don't reach the app. |
 
-The driver copies the `default` fixture (below) into the config root before launching, so
-the app starts from the same state `reset` gives.
+The driver copies the fixture (by default `default`, below) into the config root before
+launching, so the app starts from the same state `reset` gives, and fails the launch if the
+app reported test errors while starting.
 
 In test mode the app must:
 
@@ -38,14 +39,18 @@ In test mode the app must:
 - **record instead of performing** what reaches into other apps or the user's session
   (see *Effects*): opening URLs, files and apps, running scripts and AppleScript,
   window-manager commands, *Hide/Restore Notch*, Do Not Disturb, killing processes, pasting
-  or typing into the frontmost app, toasts, reloading or restarting itself, the
-  Accessibility prompt (reported as granted; the Calendar prompt is skipped and answered
-  "denied");
+  or typing into the frontmost app, toasts, modal alerts, recording a shortcut (a
+  session-wide key tap), reloading or restarting itself, the Accessibility prompt
+  (reported as granted; the Calendar prompt is skipped and answered "denied"; the
+  location prompt is never reached);
+- never contact a development server (Metro, its `/status` probe, the inspector), even
+  one the user runs;
 - keep its files under the config root (config, state, scripts, clipboard images and the
   file index), and secrets in memory instead of the Keychain;
 - read its inputs from the fixture, never the machine: the app list, browser bookmarks
-  (under the fixture's home directory), the clock, network responses (an HTTP request
-  without a recording fails and is reported as a test error), the OS version and appearance;
+  (under the fixture's home directory), the clock (from launch on), network responses (an
+  HTTP request without a recording fails and is reported as a test error), the OS version
+  and appearance; the IP address it shows is always `192.0.2.1`;
 - report no crashes or analytics (Sentry is off), never forward media keys, never check for
   updates;
 - exit when the process that launched it exits.
@@ -54,7 +59,6 @@ In test mode the app must:
 depend on:
 
 - the process list (`ps`, for the *kill process* search; killing is recorded);
-- the IP address shown by the Wi-Fi item (reading the Wi-Fi password is recorded and fails);
 - system preference panes listed from `/System/Library/PreferencePanes` and
   `/Library/PreferencePanes` (the user's own come from the fixture's home);
 - now-playing media info (MediaRemote).
@@ -85,11 +89,11 @@ app doesn't speak fails with an error.
 | Command | Arguments | Result |
 |---|---|---|
 | `hello` | `token`, `protocol` | `{"protocol": 2, "app": "sol", "pid": n}` |
-| `reset` | optional `fixture` (absolute path of a fixture directory), optional `files` (`{relativePath: content}`) | `{"ms": n}`, once the app is back in the ready state. See *Reset*. |
+| `reset` | optional `fixture` (absolute path of a fixture directory), optional `files` (`{relativePath: content}`) | `{"ms": n, "lateErrors": [...]}`, once the app is back in the ready state. See *Reset*. |
 | `settled` | | `{"ms": n}`, once the app has handled everything sent before and shows the result. See *Settled*. |
 | `show` | | `{}`. Shows the panel as the global hotkey would. |
 | `hide` | | `{}`. Hides the panel. |
-| `key` | `code` (macOS virtual key code), `mods` (`cmd`, `shift`, `ctrl`, `alt`), optional `chars` | `{}`. Delivers one key press the way the keyboard would reach the panel: modifier changes first (as `flagsChanged`), then with ⌘ the window's key equivalents and the main menu (so ⌘A, ⌘C, ⌘V, ⌘Z work in the field), then the app's key handling and the focused view. |
+| `key` | `code` (macOS virtual key code), `mods` (`cmd`, `shift`, `ctrl`, `alt`), optional `chars` | `{}`. Delivers one key press the way AppKit would for the panel: modifier changes first (as `flagsChanged`), then the app's key handling (its local key monitor), and if that passes the key on: with ⌘, the window's key equivalents and then the main menu (so ⌘A, ⌘C, ⌘V, ⌘Z work in the field); otherwise, or if none took it, the focused view. |
 | `type` | `text`, optional `via` (`keys`, default, or `insert`) | `{}`. Types text into the focused field: key by key through the app's key handling (`keys`), or as one text input (`insert`). |
 | `tree` | | Visible view tree as a flat list in document order: `[{"id"?: string, "text"?: string, "class": string, "hidden": bool, "parent": n}]`. `parent` is the index of the nearest listed ancestor, `-1` for none. |
 | `clipboard` | | `{"string": string \| null}`: the string on the app's (private) clipboard. |
@@ -108,14 +112,19 @@ without relaunching it:
 
 1. its in-memory state goes (query, history, selection counts, clipboard history, emoji
    use, the file index, pressed modifiers);
-2. the config root is emptied (except `e2e-bridge.json`, the logs and the file index's
+2. it waits until the previous test's work has landed (no request pending, nothing new
+   recorded over a further settle; at most 3 s). Effects recorded by then are dropped; test
+   errors reported since the last `errors` check are returned as `lateErrors`, and the
+   driver fails on them (the previous test left work behind that went wrong);
+3. the config root is emptied (except `e2e-bridge.json`, the logs and the file index's
    database) and the fixture directory is copied in, then `files` are written over it;
-3. the app loads the fixture as it does at launch (config, state, scripts, apps, bookmarks,
+4. the app loads the fixture as it does at launch (config, state, scripts, apps, bookmarks,
    clock);
-4. effects, test errors, the clipboard and in-memory secrets are cleared, the panel is
+5. effects, test errors, the clipboard and in-memory secrets are cleared, the panel is
    shown with an empty search field, and it has the focus.
 
-A file in `files` outside the config root is an error.
+A file in `files` outside the config root is an error. A failure names the step that
+failed; every step has its own time limit, about 20 s in all.
 
 ### Settled
 
@@ -147,11 +156,13 @@ them (`expectErrors`):
 | `setDesktopImage` | `url` | Changing the wallpaper |
 | `appleScript` | `source` | Running an AppleScript |
 | `shell` | `script` | Running a shell script (in its output window) |
-| `windowManager` | `command`, `argument`? | Moving or resizing the frontmost app's window (`moveHalf` `left`/`right`/`top`/`bottom`, `moveQuarter`, `moveThird`, `moveTwoThirds`, `fullscreen`, `center`, `moveToNextScreen`, `moveToPrevScreen`, `moveToNextSpace`, `moveToPreviousSpace`; `argument` is the Swift enum case name) |
+| `windowManager` | `command`, `argument`? | Moving or resizing the frontmost app's window (`command` and `argument`: `moveHalf` with `left`, `right`, `top` or `bottom`; `moveQuarter` with `topLeft`, `topRight`, `bottomLeft` or `bottomRight`; `moveThird` with `left`, `center` or `right`; `moveTwoThirds` with `left` or `right`; and without an argument `fullscreen`, `center`, `moveToNextScreen`, `moveToPrevScreen`, `moveToNextSpace`, `moveToPreviousSpace`) |
 | `hideNotch` | | Hiding or restoring the notch (a wallpaper per screen) |
 | `toggleDoNotDisturb` | | Toggling Do Not Disturb |
 | `killProcess` | `pid` | Killing a process |
 | `getWifiPassword` | | Reading the Wi-Fi password (the call then fails) |
+| `alert` | `message`, `informative`, `buttons` | Showing a modal alert (answered with its first button) |
+| `recordShortcut` | | Recording a shortcut through a session-wide key tap (nothing is recorded) |
 | `reload` | `reason`? | Reloading the JS |
 | `restart` | | Restarting the JS after an appearance change |
 | `paste` | `text` | Pasting into the frontmost app |
@@ -176,7 +187,7 @@ write single files over it (`reset`'s `files`).
 |---|---|
 | `config.json`, `state.json`, `scripts/*` | Sol's own files, as in `~/.config/sol`. |
 | `e2e/apps.json` | The installed apps, instead of scanning `/Applications`: `[{"name": string, "path": string, "localizedName"?: string, "isRunning"?: bool}]`. |
-| `e2e/clock.json` | `{"now": ISO 8601}`: the time the clock is frozen at after launch or reset. Absent or `{}`: the real clock. |
+| `e2e/clock.json` | `{"now": ISO 8601}`: the time the clock is frozen at from launch on, and again after each reset. Absent or `{}`: the real clock. |
 | `e2e/network.json` | Recorded HTTP responses, first match wins, each usable any number of times: `[{"method"?: string, "url"?: string, "urlRegex"?: string, "bodyRegex"?: string, "status"?: n, "headers"?: {}, "body"?: string, "bodyBase64"?: string}]`. `url` (exact) or `urlRegex` is required; the status defaults to 200; without a `Content-Type` header one is chosen from the body (JSON, HTML or plain text). |
 | `e2e/home/` | The user's home directory: browser bookmarks (`Library/Application Support/Google/Chrome/Default/Bookmarks` and the other Chromium browsers, `Library/Safari/Bookmarks.plist`), preference panes (`Library/PreferencePanes`) and the default search folders. |
 

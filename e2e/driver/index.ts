@@ -4,10 +4,20 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
 import { type Subprocess, spawn } from "bun";
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { inflateSync } from "node:zlib";
 
 const REPO = resolve(import.meta.dir, "../..");
 const DEFAULT_APP = join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
@@ -72,6 +82,8 @@ export type LaunchOptions = {
 	app?: string;
 	/** Milliseconds to wait for the bridge to come up. */
 	startTimeout?: number;
+	/** What the app starts from (default: the `default` fixture). */
+	fixture?: Fixture;
 };
 
 class BridgeError extends Error {}
@@ -235,7 +247,13 @@ export class Sol {
 		if (!existsSync(app)) throw new Error(`no E2E build at ${app}: run scripts/e2e-build.sh`);
 		const root = mkdtempSync(join(tmpdir(), "sol-e2e-"));
 		guardConfigRoot(root);
-		cpSync(join(FIXTURES, "default"), root, { recursive: true });
+		const start = fixtureFiles(options.fixture);
+		cpSync(start.fixture, root, { recursive: true });
+		for (const [path, content] of Object.entries(start.files)) {
+			const file = join(root, path);
+			mkdirSync(dirname(file), { recursive: true });
+			writeFileSync(file, content);
+		}
 		const token = crypto.randomUUID();
 		const child = spawn({
 			cmd: [
@@ -274,6 +292,7 @@ export class Sol {
 			sol.pid = hello.pid;
 			// Ready once the UI has rendered and focused its search field.
 			await waitFor(async () => ((await sol.window()).inputFocused ? true : undefined), "the search field to focus", 10_000);
+			await sol.expectNoErrors(); // e.g. a request made while starting up
 			return sol;
 		} catch (error) {
 			child.kill();
@@ -310,9 +329,19 @@ export class Sol {
 
 	// MARK: Commands
 
-	/** Back to the ready state with `fixture`, without relaunching. Returns the app's time in ms. */
+	/**
+	 * Back to the ready state with `fixture`, without relaunching. Returns the app's time in
+	 * ms. Fails if test errors arrived after the previous test's check (late work of that test).
+	 */
 	async reset(fixture: Fixture = {}): Promise<number> {
-		return ((await this.send("reset", fixtureFiles(fixture), 10_000)) as { ms: number }).ms;
+		// Above the app's own worst case (its steps time out first and say which one failed).
+		const result = (await this.send("reset", fixtureFiles(fixture), 30_000)) as { ms: number; lateErrors: TestError[] };
+		if (result.lateErrors.length > 0) {
+			throw new Error(
+				`test errors arrived after the previous test ended:\n${result.lateErrors.map((e) => `  ${e.kind}: ${e.message}`).join("\n")}`,
+			);
+		}
+		return result.ms;
 	}
 
 	/** Waits until the app has handled what it was sent and rendered the result. */
@@ -491,6 +520,62 @@ export class Sol {
 		if (exited === null) this.process.kill();
 		rmSync(this.configRoot, { recursive: true, force: true });
 	}
+}
+
+/** Decodes an 8-bit, non-interlaced RGB or RGBA PNG (what `screenshot` returns) to RGBA pixels. */
+export function decodePng(png: Uint8Array): { width: number; height: number; rgba: Uint8Array } {
+	const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+	let offset = 8;
+	let width = 0;
+	let height = 0;
+	let channels = 0;
+	const idat: Uint8Array[] = [];
+	while (offset < png.length) {
+		const length = view.getUint32(offset);
+		const type = String.fromCharCode(...png.subarray(offset + 4, offset + 8));
+		const data = png.subarray(offset + 8, offset + 8 + length);
+		if (type === "IHDR") {
+			width = view.getUint32(offset + 8);
+			height = view.getUint32(offset + 12);
+			const [depth, colorType, , , interlace] = data.subarray(8, 13);
+			channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
+			if (depth !== 8 || channels === 0 || interlace !== 0) {
+				throw new Error(`unsupported PNG (depth ${depth}, color type ${colorType}, interlace ${interlace})`);
+			}
+		} else if (type === "IDAT") {
+			idat.push(data);
+		}
+		offset += 12 + length;
+	}
+	const raw = inflateSync(Buffer.concat(idat));
+	const stride = width * channels;
+	const pixels = new Uint8Array(height * stride);
+	for (let y = 0; y < height; y++) {
+		const filter = raw[y * (stride + 1)];
+		for (let x = 0; x < stride; x++) {
+			const value = raw[y * (stride + 1) + 1 + x];
+			const left = x >= channels ? pixels[y * stride + x - channels] : 0;
+			const up = y > 0 ? pixels[(y - 1) * stride + x] : 0;
+			const upLeft = x >= channels && y > 0 ? pixels[(y - 1) * stride + x - channels] : 0;
+			let predicted = 0;
+			if (filter === 1) predicted = left;
+			else if (filter === 2) predicted = up;
+			else if (filter === 3) predicted = (left + up) >> 1;
+			else if (filter === 4) {
+				const p = left + up - upLeft;
+				const [pa, pb, pc] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - upLeft)];
+				predicted = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+			}
+			pixels[y * stride + x] = (value + predicted) & 0xff;
+		}
+	}
+	if (channels === 4) return { width, height, rgba: pixels };
+	const rgba = new Uint8Array(width * height * 4);
+	for (let i = 0; i < width * height; i++) {
+		rgba.set(pixels.subarray(i * 3, i * 3 + 3), i * 4);
+		rgba[i * 4 + 3] = 255;
+	}
+	return { width, height, rgba };
 }
 
 function format(expected: EffectMatch[]): string {

@@ -31,9 +31,9 @@ One time: `./scripts/setup.sh`, then `bun install` and `cd macos && LANG=en_US.U
 - **E2E (spec 0, being built):** `./scripts/e2e-build.sh` builds `sol-e2e.app` (own bundle id,
   JS bundled, never key, never active, private pasteboard, temp config root), then
   `bun test e2e`. Tests talk to the app only through `e2e/driver/` and the protocol in
-  `e2e/PROTOCOL.md`. Until spec 0 step 2 lands, opening URLs/apps, window-manager commands,
-  scripts and *Hide/Restore Notch* (changes the wallpaper) are still real in that build
-  (`PROTOCOL.md` → *Not yet isolated*): don't trigger them.
+  `e2e/PROTOCOL.md`. That build records what would act outside it (URLs, apps, scripts,
+  window manager, notch, alerts) and replays the network; what still reads the machine is in
+  `PROTOCOL.md` → *Not yet isolated* (process list, preference panes, media info).
 
 Settings live in `~/.config/sol/` whatever the bundle id, so any Sol build on this Mac shares
 them; don't run two at once.

@@ -41,16 +41,18 @@ Kept small, so upstream merges stay easy:
   Xcode configuration and scheme `E2E` (bundle id `com.weaselandfox.sol.e2e`, Swift condition
   `SOL_E2E`) builds `sol-e2e.app` with a test bridge that `e2e/` drives over
   [`e2e/PROTOCOL.md`](e2e/PROTOCOL.md). Test-mode code lives in new files
-  (`macos/sol-macOS/Testing/`, `src/testing/`); the Debug and Release builds don't contain the
-  bridge (`scripts/check.sh` checks). Upstream files get only small hooks marked `// Fork:`:
+  (`macos/sol-macOS/Testing/`, `src/testing/`). The native bridge is compiled only into the
+  E2E build (`scripts/check.sh` checks the Debug build). Metro bundles `src/testing/` into
+  every JS bundle, but it stays inert unless the native side reports the E2E build.
+  Upstream files get only small hooks marked `// Fork:`:
   - `AppDelegate`, `Panel`, `PanelManager`, `HotKeyManager`, `ClipboardHelper`,
     `CalendarHelper.mm`, `FileSearchIndex` and `SolNative` (`.swift`, `.mm`): the config root,
     process isolation, the bridge's events and key delivery;
   - `WindowManager.sharedInstance`, `NotchHelper`, `ShellHelper`, `DoNotDisturb`,
-    `AccessibilityElement`, `ApplicationSearcher`, `BookmarkHelper`, `JSIBindings.mm`
-    (`killProcess`, `getWifiPassword`): recorded instead of performed, or read from the
-    fixture;
-  - `index.js` (imports `src/testing/install`, inert outside the E2E build), `src/config.ts`
+    `AccessibilityElement`, `ApplicationSearcher`, `BookmarkHelper`,
+    `KeyboardShortcutRecorder`, `JSIBindings.mm` (`killProcess`, `getWifiPassword`,
+    `getWifiInfo`): recorded instead of performed, or read from the fixture;
+  - `index.js` (imports `src/testing/install`), `src/config.ts`
     (no Sentry in E2E), the config root in `src/stores/` (`config.ts`, `scripts.store.tsx`,
     `clipboard.store.tsx`), the `testID`s in `search.widget.tsx` and `MainInput.tsx`, and
     `hydrate` exposed on the UI and emoji stores.

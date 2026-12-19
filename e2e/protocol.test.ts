@@ -4,7 +4,7 @@
 // and recorded effects.
 
 import { describe, expect, test } from "bun:test";
-import { type Fixture, setupSol } from "./driver";
+import { decodePng, type Fixture, setupSol } from "./driver";
 
 const sol = setupSol();
 
@@ -43,6 +43,14 @@ describe("reset", () => {
 			{ kind: "toast", text: /Copied/ },
 		]);
 		expect(await sol().clipboard()).toBe("9 (3*3)");
+	});
+
+	test("fails when test errors arrive after the previous test ended", async () => {
+		// Not waited for: both lookups fail after this point, as if the test had ended.
+		await sol().type("KL1234", "insert");
+		await expect(sol().reset()).rejects.toThrow(
+			/after the previous test ended[\s\S]*duckduckgo[\s\S]*google/,
+		);
 	});
 
 	test("starts the next test from the ready state", async () => {
@@ -154,6 +162,22 @@ describe("recorded instead of performed", () => {
 		]);
 	});
 
+	test("a modal alert", async () => {
+		await sol().type("check for sol updates");
+		await sol().expectRow(0, { text: "Check for Sol updates" });
+		await sol().press("enter");
+		await sol().expectEffects([
+			{ kind: "alert", message: "Updates are off in this fork" },
+		]);
+		// The main thread is free: the app still answers.
+		await sol().settled();
+	});
+
+	test("the IP address, without asking for location access", async () => {
+		await sol().type("ip", "insert");
+		await sol().expectElement("search-temporary-result", { text: "192.0.2.1" });
+	});
+
 	test("Hide/Restore Notch", async () => {
 		await sol().type("hide/restore notch");
 		await sol().expectRow(0, { text: "Hide/Restore Notch" });
@@ -215,7 +239,13 @@ describe("screenshot", () => {
 		expect([...shot.png.subarray(0, 8)]).toEqual([
 			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 		]);
-		expect(shot.width).toBeGreaterThan(100);
-		expect(shot.height).toBeGreaterThan(20);
+		const image = decodePng(shot.png);
+		expect([image.width, image.height]).toEqual([shot.width, shot.height]);
+		// Drawn content, not a blank panel: text edges and the highlighted row give many colors.
+		const colors = new Set<number>();
+		const pixels = new DataView(image.rgba.buffer);
+		for (let i = 0; i < image.rgba.length; i += 4)
+			colors.add(pixels.getUint32(i));
+		expect(colors.size).toBeGreaterThan(50);
 	});
 });

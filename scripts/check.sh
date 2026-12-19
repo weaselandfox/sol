@@ -52,7 +52,7 @@ if grep -rnE "(from|import|require\() *\(?[\"'](\.\./)*src/|[\"']\.\./+src[\"'/]
   echo "e2e/ imports src/: tests and the driver see Sol only through the protocol"; e2e_bad=1
 fi
 # shellcheck disable=SC2086
-if grep -nE "debugState|[\"']state[\"']" $e2e_tests; then
+if grep -nE "debugState|[\"'\`]state[\"'\`]" $e2e_tests; then
   echo "e2e tests use the debug state dump: assert on the tree, clipboard or effects"; e2e_bad=1
 fi
 [ $e2e_bad -eq 0 ] && echo "ok" || fail=1
