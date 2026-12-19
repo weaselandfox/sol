@@ -39,7 +39,7 @@ In test mode the app must:
 - **record instead of performing** what reaches into other apps or the user's session
   (see *Effects*): opening URLs, files and apps, running scripts and AppleScript,
   window-manager commands, *Hide/Restore Notch*, Do Not Disturb, killing processes, pasting
-  or typing into the frontmost app, toasts, modal alerts, recording a shortcut (a
+  or typing into the frontmost app, toasts, modal alerts and file panels, recording a shortcut (a
   session-wide key tap), reloading or restarting itself, the Accessibility prompt
   (reported as granted; the Calendar prompt is skipped and answered "denied"; the
   location prompt is never reached);
@@ -61,7 +61,8 @@ depend on:
 - the process list (`ps`, for the *kill process* search; killing is recorded);
 - system preference panes listed from `/System/Library/PreferencePanes` and
   `/Library/PreferencePanes` (the user's own come from the fixture's home);
-- now-playing media info (MediaRemote).
+- now-playing media info (MediaRemote);
+- JS `WebSocket` connections, which bypass the network replay (Sol opens none).
 
 Once listening, the app writes `<configRoot>/e2e-bridge.json`:
 `{"port": 51234, "pid": 4242, "protocol": 2}`.
@@ -110,21 +111,23 @@ app doesn't speak fails with an error.
 `reset` returns the running app to the state right after launch, with the given fixture,
 without relaunching it:
 
-1. its in-memory state goes (query, history, selection counts, clipboard history, emoji
-   use, the file index, pressed modifiers);
-2. it waits until the previous test's work has landed (no request pending, nothing new
-   recorded over a further settle; at most 3 s). Effects recorded by then are dropped; test
-   errors reported since the last `errors` check are returned as `lateErrors`, and the
-   driver fails on them (the previous test left work behind that went wrong);
+1. it waits until the previous test's work has landed (no request pending, nothing new
+   recorded over a further settle; at most 3 s). Test errors reported since the last
+   `errors` check are then taken out and returned as `lateErrors`; the driver fails on them
+   (the previous test left work behind that went wrong);
+2. its in-memory state goes (query, history, selection counts, clipboard history, emoji
+   use, the file index, pressed modifiers), and the effects recorded so far are dropped;
 3. the config root is emptied (except `e2e-bridge.json`, the logs and the file index's
-   database) and the fixture directory is copied in, then `files` are written over it;
+   database) and the fixture directory is copied in, then `files` are written over it; the
+   clipboard and in-memory secrets are cleared;
 4. the app loads the fixture as it does at launch (config, state, scripts, apps, bookmarks,
    clock);
-5. effects, test errors, the clipboard and in-memory secrets are cleared, the panel is
-   shown with an empty search field, and it has the focus.
+5. once the panel is shown with an empty search field that has the focus, the effects are
+   cleared again. Test errors raised during steps 2–4 (an invalid fixture, say) are kept
+   for the next `errors`.
 
 A file in `files` outside the config root is an error. A failure names the step that
-failed; every step has its own time limit, about 20 s in all.
+failed; each step has its own time limit, about 15 s in all.
 
 ### Settled
 
@@ -163,6 +166,7 @@ them (`expectErrors`):
 | `getWifiPassword` | | Reading the Wi-Fi password (the call then fails) |
 | `alert` | `message`, `informative`, `buttons` | Showing a modal alert (answered with its first button) |
 | `recordShortcut` | | Recording a shortcut through a session-wide key tap (nothing is recorded) |
+| `filePicker` | `panel` (`open` or `save`), `message` | Showing a modal open or save panel (answered as cancelled) |
 | `reload` | `reason`? | Reloading the JS |
 | `restart` | | Restarting the JS after an appearance change |
 | `paste` | `text` | Pasting into the frontmost app |

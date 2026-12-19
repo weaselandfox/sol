@@ -215,7 +215,47 @@ describe("network", () => {
 	});
 });
 
+describe("clipboard history", () => {
+	// Leaving a widget swaps the search field in: settle before typing into it.
+	async function copyResult(query: string, result: string) {
+		await sol().show();
+		await sol().settled();
+		await sol().press("cmd+a");
+		await sol().type(query);
+		await sol().expectRow(0, { text: result });
+		await sol().press("enter");
+	}
+
+	async function openHistory() {
+		await sol().show();
+		await sol().settled();
+		await sol().press("cmd+a");
+		await sol().type("clipboard manager");
+		await sol().expectRow(0, { text: "Clipboard Manager" });
+		await sol().press("enter");
+	}
+
+	test("keeps two different copies made while the clock is frozen", async () => {
+		await copyResult("2+2", "4");
+		await openHistory();
+		await sol().waitForText("4 (2+2)", 3000); // the app polls the clipboard every second
+		await sol().press("escape");
+		await sol().settled();
+		await copyResult("3*3", "9");
+		await openHistory();
+		await sol().waitForText("9 (3*3)", 3000);
+		await sol().waitForText("4 (2+2)");
+	});
+});
+
 describe("clock", () => {
+	test("an invalid fixture time is a test error", async () => {
+		await sol().reset({ clock: "not a time" });
+		await sol().expectErrors([
+			{ kind: "js", message: /invalid time in e2e\/clock\.json/ },
+		]);
+	});
+
 	test("the fixture's time is the app's time, and the bridge can move it", async () => {
 		await sol().reset({ clock: "2026-12-19T10:00:00Z" });
 		await sol().type("10:00 PST");

@@ -606,7 +606,7 @@ export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
 	}, 30_000);
 	beforeEach(async () => {
 		await sol?.reset(typeof fixture === "function" ? fixture() : fixture);
-	});
+	}, 30_000); // above reset's own limit
 	afterEach(async () => {
 		await sol?.expectNoErrors();
 	});
