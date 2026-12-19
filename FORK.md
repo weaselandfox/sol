@@ -29,6 +29,18 @@ git merge upstream/main      # or rebase a feature branch onto it
 Fork changes are kept small and separate where possible, so upstream merges stay easy. Fixes that
 would help everyone can go back to Oscar as a PR from a public fork.
 
+## What the fork changes
+
+Kept small, so upstream merges stay easy:
+
+- **Updates are off.** Sparkle is never started (`AppDelegate.swift`): its feed is upstream's, so
+  an update would replace the fork with Oscar's release. *Check for updates* shows a note instead.
+  To get upstream's changes, merge `upstream/main` and rebuild.
+- **Signing** uses the fork's own Apple team (`DEVELOPMENT_TEAM`), and **Sentry uploads are off**
+  (`SENTRY_DISABLE_AUTO_UPLOAD`); with an empty DSN in `src/env.ts`, Sentry sends nothing.
+- `scripts/setup.sh`, `scripts/install-local.sh`, `CLAUDE.md`, `docs/fork/`, this file, and the
+  secret-scanning setup below.
+
 ## Developing
 
 First time after cloning:

@@ -23,8 +23,10 @@ class AppDelegate: RCTAppDelegate {
   private let supportedImageFileExtensions = Set(["png", "jpg", "jpeg"])
 
   override init() {
+    // Fork: the updater is never started. Its feed (Info.plist SUFeedURL) is
+    // upstream's, so an update would replace this fork with Oscar's release.
     updaterController = SPUStandardUpdaterController(
-      startingUpdater: true,
+      startingUpdater: false,
       updaterDelegate: nil,
       userDriverDelegate: nil
     )
@@ -85,7 +87,11 @@ class AppDelegate: RCTAppDelegate {
 
   func checkForUpdates() {
     DispatchQueue.main.async {
-      self.updaterController.checkForUpdates(self)
+      let alert = NSAlert()
+      alert.messageText = "Updates are off in this fork"
+      alert.informativeText =
+        "This build comes from a fork of Sol. Pull upstream into the fork and rebuild to get new versions."
+      alert.runModal()
     }
   }
 
