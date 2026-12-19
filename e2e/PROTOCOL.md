@@ -57,6 +57,9 @@ carry a client-chosen `id`; each gets exactly one reply with the same `id`:
 ← {"id": 8, "ok": false, "error": "unknown command foo"}
 ```
 
+A frame that isn't a JSON object gets `{"id": null, "ok": false, "error": "not a JSON
+object"}`.
+
 The first frame on a connection must be a `hello` with the right token; anything else is
 answered `unauthorized` and the connection is closed. A `hello` with a protocol version the
 app doesn't speak fails with an error.

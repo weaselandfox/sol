@@ -61,7 +61,7 @@ incremental: 15–35 s.
    frontmost app (which work whenever the launching terminal holds Accessibility, since macOS
    charges the child to it); Enter on an empty query asks for Calendar and Accessibility
    permission; copies show a toast window. In the E2E build these are now recorded as effects
-   or redirected: `NSPasteboard.general` returns a private pasteboard process-wide, the rest
+   or redirected (the Calendar prompt is skipped and answered "denied"): `NSPasteboard.general` returns a private pasteboard process-wide, the rest
    goes under the config root (see `macos/sol-macOS/Testing/E2E.swift`). The app refuses to
    start with the real config root and exits when its launcher does.
 4. The Swift bridging header import in `JSIBindings.mm` is keyed on `DEBUG`, so the E2E
@@ -97,7 +97,9 @@ incremental: 15–35 s.
   because the bridge calls `panel.sendEvent` only; send ⌘ keys through
   `panel.performKeyEquivalent` and `NSApp.mainMenu` first.
 - A run killed with SIGKILL leaves its temp config root behind (the app itself exits);
-  step 5 can sweep stale `sol-e2e-*` roots.
+  step 5 can sweep stale `sol-e2e-*` roots. On SIGTERM or a `fatalError` the private
+  pasteboard isn't released (it stays in the pasteboard server until logout); a SIGTERM
+  handler calling `E2EProcess.exit()` would close most of that.
 - `FORK.md` (*What the fork changes*) to list the E2E configuration and the upstream hooks
   once step 2 settles them.
 - Not verified: Fabric mounting with the panel off-screen on a runner without a display;

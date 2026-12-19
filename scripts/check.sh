@@ -52,7 +52,7 @@ if [ "${1:-}" != "--no-build" ]; then
     fail=1
   fi
 
-  # The debug binaries must not contain the bridge (Debug and Release share the flag check).
+  # The debug binaries must not contain the bridge (the flag check above covers Release).
   echo "== no test bridge in the debug build"
   symbols=$(nm build/Build/Products/Debug/sol-debug.app/Contents/MacOS/* 2>/dev/null)
   if ! echo "$symbols" | grep -q HotKeyManager; then
