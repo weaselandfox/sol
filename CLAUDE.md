@@ -8,6 +8,9 @@ rough edges.
 ## Rules
 
 - **The repo is public.** No secrets, tokens, personal paths or private data in commits; the gitleaks hooks and CI enforce it. Never bypass them (`--no-verify`).
+- **Don't name the maintainer.** Files, commit messages, PR titles and PR bodies never name the
+  person who maintains this fork or call them he/his. Write "the maintainer" or "the user", or
+  leave the person out ("Decided on 2026-12-19").
 - **Stay mergeable with upstream.** Keep fork changes small and local; don't reformat files you
   don't otherwise change (upstream mixes prettier and biome styles). Mark fork-only behaviour with a
   short `// Fork:` comment.
