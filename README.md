@@ -1,5 +1,9 @@
 # Sol
 
+> **This is a personal fork** of [ospfranco/sol](https://github.com/ospfranco/sol) by Oscar Franco,
+> kept by [Weasel & Fox](https://github.com/weaselandfox). For Sol itself, use the original.
+> What this fork is and how it works: [`FORK.md`](FORK.md).
+
 ![Header](Header.jpg)
 
 <br/>

@@ -79,3 +79,16 @@ Sol.app.zip
 Sol.app copy.zip
 sentry.properties
 releases/*.zip
+
+# Fork: secrets and signing material never go in this repo (see FORK.md)
+.env
+.env.*
+*.p8
+*.p12
+*.pem
+*.key
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+fastlane/.env*

@@ -1,0 +1,13 @@
+# Secret scanning config for this fork (gitleaks). Used by .githooks/ and
+# .github/workflows/secret-scan.yml. See FORK.md -> "Keeping it safe to make public".
+title = "sol fork"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known false positives"
+paths = [
+  # CocoaPods checksums look like API keys to the generic rule.
+  '''(^|/)Podfile\.lock$''',
+]
