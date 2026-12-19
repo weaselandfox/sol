@@ -7,10 +7,9 @@ and experiments on top. Sol is MIT-licensed and so is this fork: [`LICENSE`](LIC
 original copyright notice, which must stay in every copy.
 
 - Forked from `ospfranco/sol` at `6b8ebd5` (v2.1.365) on 2026-12-19, with full history.
-- Lives at `weaselandfox/sol`, **private for now**. It is kept safe to make public at any moment
-  (see below).
-- It is not a GitHub "fork" (GitHub forks of public repos can't be private), so GitHub doesn't show
-  the link: this file and the note at the top of the README do.
+- Lives at [`weaselandfox/sol`](https://github.com/weaselandfox/sol), a **public GitHub fork** of
+  `ospfranco/sol` since 2026-12-19 (before that a private copy, now archived as
+  `weaselandfox/sol-private-2026-12-19`).
 
 If you want Sol itself, use the original: <https://github.com/ospfranco/sol>.
 
@@ -57,10 +56,9 @@ It turns on the git hooks (secret scan), adds the `upstream` remote and creates 
 **Don't use** `bun release` / `fastlane release`: that lane is Oscar's (his Apple ID, team, paths
 and GitHub release on `ospfranco/sol`).
 
-## Keeping it safe to make public
+## Keeping it safe in public
 
-The rule: **nothing goes in this repo that couldn't be on the public internet.** Then "make it
-public" is a single visibility switch, with no history to rewrite.
+The rule: **nothing goes in this repo that couldn't be on the public internet.**
 
 What enforces it:
 
@@ -80,13 +78,10 @@ Where things that must stay secret go instead:
 - CI: GitHub Actions secrets (never echoed), in workflows that don't run for PRs from forks.
 - Signing: your own Keychain, never the repo.
 
-Commits in this clone use the GitHub noreply address, so going public exposes no email.
+Commits in this clone use the GitHub noreply address, so they expose no email.
 
-### Checklist for going public
+### Public-repo settings (2026-12-19)
 
-1. `gitleaks git . --config .gitleaks.toml` on a fresh clone: 0 findings (CI is green).
-2. Read the issues, PR descriptions and Actions logs of the repo: they become public too.
-3. Settings → General → Danger zone → *Change visibility* → Public.
-4. Then turn on (free for public repos): secret scanning, push protection, Dependabot security
-   updates, and *Require approval for all outside collaborators* for Actions on fork PRs.
-5. Keep this file and the README note: they are the attribution.
+Secret scanning with push protection, Dependabot alerts and security updates are on. Actions run
+with a read-only token, can't approve PRs, and need approval for every outside contributor's PR.
+Never attach a self-hosted runner on a personal machine: PRs from forks could run code on it.

@@ -1,14 +1,13 @@
 # CLAUDE.md
 
 The Weasel & Fox fork of [ospfranco/sol](https://github.com/ospfranco/sol), a macOS launcher. Read
-[`FORK.md`](FORK.md) first (what the fork is, remotes, the go-public rule) and
+[`FORK.md`](FORK.md) first (what the fork is, remotes, keeping it safe in public) and
 [`docs/fork/analysis.md`](docs/fork/analysis.md) for the architecture, extension recipes and known
 rough edges.
 
 ## Rules
 
-- **Nothing that couldn't be public.** No secrets, tokens, personal paths or private data in
-  commits; the gitleaks hooks and CI enforce it. Never bypass them (`--no-verify`).
+- **The repo is public.** No secrets, tokens, personal paths or private data in commits; the gitleaks hooks and CI enforce it. Never bypass them (`--no-verify`).
 - **Stay mergeable with upstream.** Keep fork changes small and local; don't reformat files you
   don't otherwise change (upstream mixes prettier and biome styles). Mark fork-only behaviour with a
   short `// Fork:` comment.
@@ -36,7 +35,8 @@ them; don't run two at once.
 ## Parallel sessions
 
 Work comes from the specs in [`docs/fork/specs/`](docs/fork/specs/README.md): one spec per
-session, several sessions at once.
+session, several sessions at once. **Spec 0 (the e2e suite) comes first**; once it's in, "done"
+also means green affected e2e tests and, for features, the red→green proof (see spec 0).
 
 - **Branch** `fork/<spec-file-name>` from `origin/main` (e.g. `fork/01-calculator-separators`).
 - **Worktree** in `../sol-worktrees/<branch with / replaced by ->` (e.g.
