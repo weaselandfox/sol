@@ -49,6 +49,17 @@ async function settle() {
 	await nextFrame();
 }
 
+/** Freezes the clock at the fixture's time; an invalid one is a test error (real clock). */
+function freezeFixtureClock(value: unknown, where: string) {
+	const ms = typeof value === "string" ? Date.parse(value) : null;
+	if (Number.isNaN(ms)) {
+		testError(`invalid time in ${where}: ${value}`);
+		freezeClock(null);
+		return;
+	}
+	freezeClock(ms);
+}
+
 /** HTTP requests the app has sent and not yet seen answered (`idle` waits for them). */
 let pendingRequests = 0;
 
@@ -60,7 +71,12 @@ function countRequests() {
 		this.addEventListener("loadend", () => {
 			pendingRequests--;
 		});
-		return send.apply(this, args as never);
+		try {
+			return send.apply(this, args as never);
+		} catch (error) {
+			pendingRequests--; // no loadend follows a send that threw
+			throw error;
+		}
 	};
 }
 
@@ -71,10 +87,12 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 	},
 
 	/** Settles until no request is pending (native bounds how long it waits). */
-	async idle() {
+	/** Settles until no request is pending, for at most `ms` (native's own time limit). */
+	async idle({ ms }) {
+		const deadline = Date.now() + (typeof ms === "number" ? ms : 1000);
 		await settle();
-		while (pendingRequests > 0) await settle();
-		return {};
+		while (pendingRequests > 0 && Date.now() < deadline) await settle();
+		return { pending: pendingRequests };
 	},
 
 	/** Forgets in-memory state, before native replaces the config root's files. */
@@ -115,7 +133,7 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 
 	/** Loads the fixture native has written, as the app does at launch. */
 	async resetLoad({ clock }) {
-		freezeClock(typeof clock === "string" ? Date.parse(clock) : null);
+		freezeFixtureClock(clock, "e2e/clock.json at reset");
 		const { ui, clipboard, emoji, scripts } = root();
 		const { solNative } = require("lib/SolNative");
 		const { readPersistedStore } = require("stores/persisted-config");
@@ -137,7 +155,10 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 	/** `set`: ISO 8601 time to freeze at, or null for the real clock; `advance`: ms. */
 	async clock({ set, advance }) {
 		if (set !== undefined) {
-			freezeClock(set === null ? null : Date.parse(String(set)));
+			const ms = set === null ? null : Date.parse(String(set));
+			if (Number.isNaN(ms))
+				throw new Error(`clock: not an ISO 8601 time: ${set}`);
+			freezeClock(ms);
 		}
 		if (typeof advance === "number") {
 			freezeClock(now() + advance);
@@ -211,7 +232,7 @@ export function install() {
 	pinOSVersion();
 	// The fixture's time from launch on, as after a reset.
 	const clock = native.getConstants().e2eClock;
-	freezeClock(typeof clock === "string" ? Date.parse(clock) : null);
+	freezeFixtureClock(clock, "e2e/clock.json at launch");
 	LuxonSettings.now = now;
 	countRequests();
 	recordReloads();

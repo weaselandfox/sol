@@ -14,6 +14,7 @@
       E2EAppleScript.install()
       E2ENetwork.install()
       E2EAlerts.install()
+      E2EFilePanels.install()
       E2EDevServer.install()
       E2EProcessSignals.install()
     }
@@ -31,6 +32,22 @@
         let to = class_getInstanceMethod(cls, replacement)
       else { fatalError("sol-e2e: cannot replace -[\(cls) \(original)]") }
       method_exchangeImplementations(from, to)
+    }
+
+    /// Replaces a method of a class found by name (or adds it, overriding the superclass's)
+    /// with `block`, whose first argument is the receiver.
+    static func replace(
+      _ className: String, _ selector: String, classMethod: Bool, types: String, block: Any
+    ) {
+      guard let found: AnyClass = NSClassFromString(className),
+        let cls = classMethod ? object_getClass(found) : found
+      else { fatalError("sol-e2e: no class \(className)") }
+      let sel = NSSelectorFromString(selector)
+      let exists =
+        classMethod
+        ? class_getClassMethod(found, sel) != nil : class_getInstanceMethod(found, sel) != nil
+      guard exists else { fatalError("sol-e2e: no method \(className) \(selector)") }
+      class_replaceMethod(cls, sel, imp_implementationWithBlock(block), types)
     }
 
     static func exchangeClassMethod(_ cls: AnyClass, _ original: String, _ replacement: Selector) {
@@ -176,36 +193,44 @@
     }
   }
 
+  // MARK: - File panels
+
+  /// An open or save panel run modally would also put a window on the user's screen and
+  /// block the main thread: it is recorded and answered as cancelled. NSOpenPanel is
+  /// replaced too, in case it has its own `runModal`.
+  enum E2EFilePanels {
+    static func install() {
+      for cls in [NSSavePanel.self, NSOpenPanel.self] {
+        E2ESeams.replace(
+          NSStringFromClass(cls), "runModal", classMethod: false, types: "q@:",
+          block: { (panel: NSSavePanel) -> Int in
+            E2E.record(
+              "filePicker", ["panel": panel is NSOpenPanel ? "open" : "save", "message": panel.message ?? ""])
+            return NSApplication.ModalResponse.cancel.rawValue
+          } as @convention(block) (NSSavePanel) -> Int)
+      }
+    }
+  }
+
   // MARK: - Metro and the inspector
 
   /// The E2E build links React Native's debug pods (RCT_DEV), which reach for a Metro server
   /// on localhost:8081 even with the JS bundled: the packager connection (whose `reload`
   /// command would restart the JS under a test), its `/status` probe and the inspector. The
   /// user's own Metro may be running there, so none of them may connect.
+  ///
+  /// Not covered: JS `WebSocket` (RCTWebSocketModule on SRWebSocket) bypasses the URL
+  /// protocol that replays the network; Sol doesn't use it (e2e/PROTOCOL.md).
   enum E2EDevServer {
     static func install() {
       RCTBundleURLProviderAllowPackagerServerAccess(false)
-      replace(
+      E2ESeams.replace(
         "RCTReconnectingWebSocket", "start", classMethod: false, types: "v@:",
         block: { (_: AnyObject) in } as @convention(block) (AnyObject) -> Void)
-      replace(
+      E2ESeams.replace(
         "RCTInspectorDevServerHelper", "connectWithBundleURL:", classMethod: true, types: "@@:@",
         block: { (_: AnyObject, _: NSURL?) -> AnyObject? in nil }
           as @convention(block) (AnyObject, NSURL?) -> AnyObject?)
-    }
-
-    private static func replace(
-      _ className: String, _ selector: String, classMethod: Bool, types: String, block: Any
-    ) {
-      guard let found: AnyClass = NSClassFromString(className),
-        let cls = classMethod ? object_getClass(found) : found
-      else { fatalError("sol-e2e: no class \(className)") }
-      let sel = NSSelectorFromString(selector)
-      let exists =
-        classMethod
-        ? class_getClassMethod(found, sel) != nil : class_getInstanceMethod(found, sel) != nil
-      guard exists else { fatalError("sol-e2e: no method \(className) \(selector)") }
-      class_replaceMethod(cls, sel, imp_implementationWithBlock(block), types)
     }
   }
 

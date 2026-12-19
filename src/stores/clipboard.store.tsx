@@ -119,8 +119,8 @@ export const createClipboardStore = (root: IRootStore) => {
 			bundle: string | null;
 		}) => {
 			const newItem: PasteItem = {
-				id: +clockNow(), // Fork: lib/clock
-				datetime: clockNow(),
+				id: +Date.now(),
+				datetime: clockNow(), // Fork: lib/clock (the id stays unique on the real clock)
 				...obj,
 			};
 
@@ -153,8 +153,8 @@ export const createClipboardStore = (root: IRootStore) => {
 			}
 
 			const newItem: PasteItem = {
-				id: clockNow().valueOf(), // Fork: lib/clock
-				datetime: clockNow(),
+				id: Date.now().valueOf(),
+				datetime: clockNow(), // Fork: lib/clock (the id stays unique on the real clock)
 				...obj,
 			};
 

@@ -356,10 +356,11 @@
     // MARK: Reset
 
     /// Back to the state right after launch, with the given fixture, without relaunching:
-    /// JS forgets its in-memory state, whatever the previous test started settles (its late
-    /// effects are dropped and its late test errors are returned as `lateErrors`), the config
-    /// root's files are replaced by the fixture's, JS loads them, and the effects, test
-    /// errors, clipboard and in-memory secrets start empty. A failure names its step.
+    /// whatever the previous test started settles first (its late effects are dropped and
+    /// its late test errors are returned as `lateErrors`), JS forgets its in-memory state,
+    /// the config root's files are replaced by the fixture's, JS loads them, and the effects,
+    /// clipboard and in-memory secrets start empty. Test errors raised by the reset itself
+    /// stay for the next `errors`. A failure names its step.
     private func reset(_ request: [String: Any], _ done: @escaping (Result<Any, Error>) -> Void) {
       let start = now()
       let fixture = request["fixture"] as? String
@@ -369,11 +370,11 @@
       }
       // Cleared first: a copy the clipboard poller hasn't seen yet then reads as empty.
       NSPasteboard.general.clearContents()
-      askJS("resetBegin") { begun in
-        if case .failure(let error) = begun { return fail("forgetting the app's state", error) }
-        self.quiesce(timeout: 3) { quiet in
-          guard quiet else { return fail("waiting for the previous test's work to settle", "timed out") }
-          let late = self.currentErrors(clear: true)
+      quiesce(timeout: 3) { quiet in
+        guard quiet else { return fail("waiting for the previous test's work to settle", "timed out after 3 s") }
+        let late = self.currentErrors(clear: true)
+        self.askJS("resetBegin") { begun in
+          if case .failure(let error) = begun { return fail("forgetting the app's state", error) }
           self.clearEffects()
           do {
             try self.replaceConfigRoot(fixture: fixture, files: files)
@@ -406,11 +407,13 @@
         return [effectSeq, errors.count]
       }
       func round(_ before: [Int]) {
-        askJS("idle", timeout: max(0.1, deadline - now())) { result in
+        let remaining = max(0.1, deadline - now())
+        askJS("idle", ["ms": Int(remaining * 1000)], timeout: remaining) { result in
           // One more main-queue hop: native work JS started (a toast) lands first.
           DispatchQueue.main.async {
             let after = counters()
-            if case .success = result, after == before { return done(true) }
+            let idle = ((try? result.get()) as? [String: Any])?["pending"] as? Int == 0
+            if idle, after == before { return done(true) }
             if self.now() > deadline { return done(false) }
             round(after)
           }
