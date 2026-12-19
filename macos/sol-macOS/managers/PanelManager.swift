@@ -43,7 +43,7 @@ enum PreferredScreen {
 
   @objc func hideWindow() {
     mainWindow.setIsVisible(false)
-    E2E.record("hide")  // Fork
+    E2E.record("hide")  // Fork: an effect the e2e tests observe
     SolEmitter.sharedInstance.onHide()
     HotKeyManager.shared.settingsHotKey?.isPaused = true
   }

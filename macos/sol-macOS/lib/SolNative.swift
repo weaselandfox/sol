@@ -165,7 +165,7 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func setGlobalShortcut(_ key: String) {
-    if E2E.intercept("setGlobalShortcut", ["key": key]) { return }  // Fork
+    if E2E.intercept("setGlobalShortcut", ["key": key]) { return }  // Fork: E2E records it
     HotKeyManager.shared.mainHotKey?.isPaused = true
     if key == "command" {
       HotKeyManager.shared.mainHotKey = HotKey(
@@ -209,7 +209,7 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func setLaunchAtLogin(_ enabled: Bool) {
-    if E2E.intercept("setLaunchAtLogin", ["enabled": enabled]) { return }  // Fork
+    if E2E.intercept("setLaunchAtLogin", ["enabled": enabled]) { return }  // Fork: E2E records it
     if LaunchAtLogin.isEnabled != enabled {
       LaunchAtLogin.isEnabled = enabled
     }
@@ -426,7 +426,7 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func setStatusBarItemTitle(_ title: String) {
-    if E2E.intercept("setStatusBarItemTitle", ["title": title]) { return }  // Fork
+    if E2E.intercept("setStatusBarItemTitle", ["title": title]) { return }  // Fork: E2E records it
     StatusBarItemManager.shared.setStatusBarTitle(title)
   }
 
@@ -455,18 +455,18 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func updateHotkeys(_ hotkeys: NSDictionary) {
-    if E2E.intercept("updateHotkeys", ["hotkeys": hotkeys]) { return }  // Fork
+    if E2E.intercept("updateHotkeys", ["hotkeys": hotkeys]) { return }  // Fork: E2E records it
     guard let hotkeys = hotkeys as? [String: String] else { return }
     HotKeyManager.shared.updateHotkeys(hotkeyMap: hotkeys)
   }
 
   @objc func setUpcomingEventEnabled(_ enabled: Bool) {
-    if E2E.intercept("setUpcomingEventEnabled", ["enabled": enabled]) { return }  // Fork
+    if E2E.intercept("setUpcomingEventEnabled", ["enabled": enabled]) { return }  // Fork: E2E records it
     StatusBarCalendarManager.shared.enabled = enabled
   }
 
   @objc func setHyperKeyEnabled(_ enabled: Bool) {
-    if E2E.intercept("setHyperKeyEnabled", ["enabled": enabled]) { return }  // Fork
+    if E2E.intercept("setHyperKeyEnabled", ["enabled": enabled]) { return }  // Fork: E2E records it
     if enabled {
       DispatchQueue.main.async {
         HotKeyManager.shared.setupCapsLockMonitoring()

@@ -75,13 +75,22 @@ incremental: 15–35 s.
    bridge outside E2E" check in `scripts/check.sh` scans every Mach-O file in
    `Contents/MacOS`, with `HotKeyManager` as a positive control.
 
+## Decisions
+
+- **The clipboard seam is native**, not the JS wrapper `src/lib/clipboard.ts` that
+  `e2e-research.md` § 3.2 proposed: in the E2E build `+[NSPasteboard generalPasteboard]`
+  returns the instance's private pasteboard (a method exchange in `Testing/E2E.swift`, at
+  app-delegate init). One place covers native code and React Native's `Clipboard`, and no
+  JS file needs a test-mode branch. Step 2 shouldn't add the wrapper.
+
 ## Still open (for step 2)
 
 - `settled`: today the driver polls the tree; a JS-side "reactions flushed and committed"
   signal will make waits tighter than the ~100–175 ms seen here.
 - The rest of the isolation seams: opening URLs/files/apps and AppleScript/bash recorded,
   window-manager commands recorded, fixture apps (today `/Applications` is read), browser
-  bookmarks, `NotchHelper`'s Application Support folder, clock, network replay, locale/OS
+  bookmarks, *Hide/Restore Notch* (`NotchHelper` sets the desktop wallpaper on every screen and
+  writes the real Application Support), clock, network replay, locale/OS
   pins, the appearance restart; `reset` and `testID`s; the scripts settings page still shows
   `/Users/<name>/.config/sol/scripts`.
 - ⌘ shortcuts (⌘A, ⌘C, ⌘V in the field) skip `performKeyEquivalent` and the main menu,

@@ -28,6 +28,17 @@ else
   echo "no changed source files"
 fi
 
+# The e2e test bridge is compiled only into the E2E build: SOL_E2E must be set in the E2E
+# configuration only.
+echo "== SOL_E2E only in the E2E configuration"
+e2e_flag_configs=$(awk '/isa = XCBuildConfiguration/ { flag = 0 } /SOL_E2E/ { flag = 1 }
+  /name = / && flag { gsub(/[;\t ]/, ""); print; flag = 0 }' macos/sol.xcodeproj/project.pbxproj | sort -u)
+if [ "$e2e_flag_configs" = "name=E2E" ]; then
+  echo "ok"
+else
+  echo "SOL_E2E set outside the E2E configuration: $e2e_flag_configs"; fail=1
+fi
+
 if [ "${1:-}" != "--no-build" ]; then
   echo "== debug build"
   log=build/check-build.log
@@ -41,14 +52,8 @@ if [ "${1:-}" != "--no-build" ]; then
     fail=1
   fi
 
-  # The e2e test bridge is compiled only into the E2E build (SOL_E2E): the flag must be set in
-  # the E2E configurations only, and the debug binaries must not contain the bridge.
-  echo "== no test bridge outside the E2E build"
-  e2e_flag_configs=$(awk '/isa = XCBuildConfiguration/ { flag = 0 } /SOL_E2E/ { flag = 1 }
-    /name = / && flag { gsub(/[;\t ]/, ""); print; flag = 0 }' macos/sol.xcodeproj/project.pbxproj | sort -u)
-  if [ "$e2e_flag_configs" != "name=E2E" ]; then
-    echo "SOL_E2E set outside the E2E configuration: $e2e_flag_configs"; fail=1
-  fi
+  # The debug binaries must not contain the bridge (Debug and Release share the flag check).
+  echo "== no test bridge in the debug build"
   symbols=$(nm build/Build/Products/Debug/sol-debug.app/Contents/MacOS/* 2>/dev/null)
   if ! echo "$symbols" | grep -q HotKeyManager; then
     echo "could not read the debug build's symbols"; fail=1

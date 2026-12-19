@@ -124,9 +124,13 @@ enum E2E {
 #if SOL_E2E
   enum E2EProcess {
     /// This instance's private pasteboard, which `NSPasteboard.general` returns in E2E.
-    static let pasteboard = NSPasteboard(
-      name: NSPasteboard.Name(
-        "com.weaselandfox.sol.e2e.\(ProcessInfo.processInfo.processIdentifier)"))
+    static let pasteboard = NSPasteboard.withUniqueName()
+
+    /// Exits, releasing the private pasteboard so the pasteboard server doesn't keep it.
+    static func exit() -> Never {
+      pasteboard.releaseGlobally()
+      Darwin.exit(0)
+    }
 
     static func redirectGeneralPasteboard() {
       let general = NSSelectorFromString("generalPasteboard")
@@ -148,10 +152,10 @@ enum E2E {
       guard parent > 1 else { return }
       let source = DispatchSource.makeProcessSource(
         identifier: parent, eventMask: .exit, queue: .main)
-      source.setEventHandler { exit(0) }
+      source.setEventHandler { E2EProcess.exit() }
       source.resume()
       parentWatch = source
-      if getppid() != parent { exit(0) }  // the parent died before the watch started
+      if getppid() != parent { E2EProcess.exit() }  // the parent died before the watch started
     }
   }
 

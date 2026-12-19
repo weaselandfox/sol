@@ -30,14 +30,18 @@ In test mode the app must:
 - use a **private pasteboard** for everything it would put on or read from the general
   one;
 - **record instead of performing** what reaches into other apps or the user's session:
-  pasting or typing into the frontmost app, toasts, permission prompts;
-- keep all files under the config root (Application Support included), and secrets in
-  memory instead of the Keychain;
+  pasting or typing into the frontmost app, toasts, the Accessibility prompt (the Calendar
+  prompt is skipped and answered "denied");
+- keep its files under the config root (config, state, scripts, clipboard images and the
+  file index), and secrets in memory instead of the Keychain;
 - exit when the process that launched it exits.
 
 **Not yet isolated (step 2):** opening URLs, files and apps; window-manager commands (they
-act on the frontmost app's windows); running scripts and AppleScript; the app list (read
-from `/Applications`); browser bookmarks. Until then tests must not trigger these.
+act on the frontmost app's windows); running scripts and AppleScript; *Hide/Restore Notch*
+(changes the desktop wallpaper and writes the real Application Support); the app list (read
+from `/Applications`); browser bookmarks; the clock and the network (real time, real
+requests); locale and OS version pins. Until then tests must not trigger the ones that act
+outside the app, and must not depend on the others.
 
 Once listening, the app writes `<configRoot>/e2e-bridge.json`:
 `{"port": 51234, "pid": 4242, "protocol": 1}`.
@@ -64,7 +68,7 @@ app doesn't speak fails with an error.
 | `hello` | `token`, `protocol` | `{"protocol": 1, "app": "sol", "pid": n}` |
 | `show` | | `{}`. Shows the panel as the global hotkey would. |
 | `hide` | | `{}`. Hides the panel. |
-| `key` | `code` (macOS virtual key code), `mods` (`cmd`, `shift`, `ctrl`, `alt`), optional `chars` | `{}`. Delivers one key press the way the keyboard would reach the panel. |
+| `key` | `code` (macOS virtual key code), `mods` (`cmd`, `shift`, `ctrl`, `alt`), optional `chars` | `{}`. Delivers one key press the way the keyboard would reach the panel: the app's key handling, then the focused view. Not yet for ⌘ key equivalents that the main menu or `performKeyEquivalent` handle (⌘A, ⌘C, ⌘V in the field); step 2. |
 | `type` | `text`, optional `via` (`keys`, default, or `insert`) | `{}`. Types text into the focused field: key by key through the app's key handling (`keys`), or as text input (`insert`). |
 | `tree` | | Visible view tree as a flat list in document order: `[{"id"?: string, "text"?: string, "class": string, "hidden": bool}]`. |
 | `clipboard` | | `{"string": string \| null}`: the string on the app's (private) clipboard. |

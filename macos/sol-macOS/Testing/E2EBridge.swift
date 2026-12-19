@@ -95,6 +95,9 @@
             }
             authenticated = true
           }
+          if request == nil {
+            self.send(connection, ["id": NSNull(), "ok": false, "error": "not a JSON object"])
+          }
           if let request {
             let id = request["id"] ?? NSNull()
             let cmd = request["cmd"] as? String ?? ""
@@ -107,7 +110,7 @@
               }
               self.send(connection, reply)
               if cmd == "quit" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { exit(0) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { E2EProcess.exit() }
               }
             }
           }
