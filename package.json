@@ -11,7 +11,9 @@
 		"release": "bundle exec fastlane release",
 		"fix-dependencies": "rnx-align-deps --write",
 		"pods": "cd macos && rm -rf Podfile.lock && bundle exec pod install && xcodebuild -resolvePackageDependencies -workspace sol.xcworkspace -scheme debug",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"test": "bun test src",
+		"check": "./scripts/check.sh"
 	},
 	"dependencies": {
 		"@expo/plist": "0.5.2",
