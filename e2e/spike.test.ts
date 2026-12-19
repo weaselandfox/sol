@@ -4,20 +4,7 @@
 // instances run side by side.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { Sol, waitFor } from "./driver";
-
-/** Name of the frontmost app and the general pasteboard's change count (not its contents). */
-function hostState() {
-	const asn = Bun.spawnSync(["lsappinfo", "front"]).stdout.toString().trim();
-	const info = Bun.spawnSync(["lsappinfo", "info", "-only", "name", asn]).stdout.toString();
-	const front = info.match(/"([^"]+)"/)?.[1] ?? "";
-	if (!front) throw new Error(`could not read the frontmost app: ${info}`);
-	const pasteboard = Bun.spawnSync([
-		"osascript", "-l", "JavaScript", "-e",
-		'ObjC.import("AppKit"); $.NSPasteboard.generalPasteboard.changeCount',
-	]).stdout.toString().trim();
-	return { front, pasteboard };
-}
+import { Sol, waitFor, watchFrontmost } from "./driver";
 
 const timings: Record<string, number> = {};
 async function timed<T>(name: string, run: () => Promise<T>): Promise<T> {
@@ -32,10 +19,17 @@ async function timed<T>(name: string, run: () => Promise<T>): Promise<T> {
 describe("spike", () => {
 	let a: Sol;
 	let b: Sol;
-	const before = hostState();
+	const frontmost = watchFrontmost();
 
 	beforeAll(async () => {
-		[a, b] = await timed("launch two instances", () => Promise.all([Sol.launch(), Sol.launch()]));
+		const launched = await timed("launch two instances", () => Promise.allSettled([Sol.launch(), Sol.launch()]));
+		const started = launched.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+		const failed = launched.find((r) => r.status === "rejected");
+		if (failed) {
+			await Promise.all(started.map((sol) => sol.quit()));
+			throw failed.reason;
+		}
+		[a, b] = started;
 	}, 30_000);
 
 	afterAll(async () => {
@@ -55,8 +49,7 @@ describe("spike", () => {
 		await a.show();
 		await timed("type 2+2", () => a.type("2+2"));
 		await timed("4 in tree", () => a.waitForText("4"));
-		const input = (await a.tree()).find((n) => n.text === "2+2");
-		expect(input).toBeDefined();
+		expect((await a.tree()).some((n) => n.text === "2+2")).toBe(true);
 	});
 
 	test("a second instance is independent", async () => {
@@ -67,16 +60,34 @@ describe("spike", () => {
 		expect((await a.tree()).some((n) => n.text === "3*3")).toBe(false);
 	});
 
-	test("Escape goes through the native key handler", async () => {
+	test("Enter copies the result to the app's own clipboard and hides", async () => {
 		await a.show();
+		await a.waitForText("4");
 		const since = (await a.effects()).at(-1)?.seq ?? 0;
-		await a.press(53);
-		// Sol hides on Escape; the bridge records the hide as an effect.
-		await waitFor(async () => ((await a.effects(since)).some((e) => e.kind === "hide") ? true : undefined), "hide");
+		await a.press(36);
+		const copied = await waitFor(async () => (await a.clipboard()) ?? undefined, "the clipboard");
+		expect(copied).toContain("4");
+		expect(await b.clipboard()).toBeNull();
+		// The toast and the hide reach the app on different threads, in either order.
+		await waitFor(async () => {
+			const kinds = (await a.effects(since)).map((e) => e.kind);
+			return kinds.includes("hide") && kinds.includes("toast") ? true : undefined;
+		}, "toast and hide");
 		expect((await a.window()).visible).toBe(false);
 	});
 
-	test("the user's focus and clipboard are untouched", () => {
-		expect(hostState()).toEqual(before);
+	test("Escape goes through the native key handler", async () => {
+		await b.show();
+		const since = (await b.effects()).at(-1)?.seq ?? 0;
+		await b.press(53);
+		await waitFor(async () => ((await b.effects(since)).some((e) => e.kind === "hide") ? true : undefined), "hide");
+		expect((await b.window()).visible).toBe(false);
+	});
+
+	test("neither instance ever became the frontmost app or got a key window", async () => {
+		expect((await a.window()).key || (await b.window()).key).toBe(false);
+		const seen = await frontmost.stop();
+		expect(seen.has(a.pid)).toBe(false);
+		expect(seen.has(b.pid)).toBe(false);
 	});
 });

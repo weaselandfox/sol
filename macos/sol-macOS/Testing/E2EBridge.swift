@@ -12,17 +12,19 @@
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.weaselandfox.sol.e2e.bridge")
+    // Effects come from the main thread and from React Native's module queues.
+    private let effectsLock = NSLock()
     private var effects: [[String: Any]] = []
     private var effectSeq = 0
 
     // MARK: Startup
 
     func start() {
-      let defaults = UserDefaults.standard
-      guard let token = defaults.string(forKey: "SolBridgeToken"), !token.isEmpty else {
-        fatalError("sol-e2e: launch with -SolBridgeToken <token>")
-      }
-      let requested = UInt16(defaults.integer(forKey: "SolBridgePort"))
+      // The token comes from the environment, which other users can't read (argv they can).
+      guard let token = ProcessInfo.processInfo.environment["SOL_E2E_TOKEN"], !token.isEmpty
+      else { fatalError("sol-e2e: launch with SOL_E2E_TOKEN set") }
+      guard let requested = UInt16(exactly: UserDefaults.standard.integer(forKey: "SolBridgePort"))
+      else { fatalError("sol-e2e: -SolBridgePort out of range") }
 
       let parameters = NWParameters.tcp
       let ws = NWProtocolWebSocket.Options()
@@ -81,19 +83,21 @@
         connection.receiveMessage { [weak self] data, context, _, error in
           guard let self else { return }
           if error != nil { connection.cancel(); return }
-          if let data, !data.isEmpty,
-            let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-          {
+          let request = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+          if !authenticated {
+            // The first frame must be a valid hello with the token; anything else closes.
+            guard let request, request["cmd"] as? String == "hello",
+              request["token"] as? String == token
+            else {
+              self.send(connection, ["id": request?["id"] ?? NSNull(), "ok": false, "error": "unauthorized"])
+              connection.cancel()
+              return
+            }
+            authenticated = true
+          }
+          if let request {
             let id = request["id"] ?? NSNull()
             let cmd = request["cmd"] as? String ?? ""
-            if !authenticated {
-              guard cmd == "hello", request["token"] as? String == token else {
-                self.send(connection, ["id": id, "ok": false, "error": "unauthorized"])
-                connection.cancel()
-                return
-              }
-              authenticated = true
-            }
             DispatchQueue.main.async {
               let reply: [String: Any]
               do {
@@ -124,14 +128,19 @@
     // MARK: Effects
 
     func record(_ kind: String, _ payload: [String: Any]) {
-      let add = {
-        self.effectSeq += 1
-        var effect = payload
-        effect["kind"] = kind
-        effect["seq"] = self.effectSeq
-        self.effects.append(effect)
-      }
-      if Thread.isMainThread { add() } else { DispatchQueue.main.async(execute: add) }
+      effectsLock.lock()
+      defer { effectsLock.unlock() }
+      effectSeq += 1
+      var effect = payload
+      effect["kind"] = kind
+      effect["seq"] = effectSeq
+      effects.append(effect)
+    }
+
+    private func effects(since: Int) -> [[String: Any]] {
+      effectsLock.lock()
+      defer { effectsLock.unlock() }
+      return effects.filter { ($0["seq"] as? Int ?? 0) > since }
     }
 
     // MARK: Commands (main thread)
@@ -147,6 +156,10 @@
     private func handle(_ cmd: String, _ request: [String: Any]) throws -> Any {
       switch cmd {
       case "hello":
+        guard request["protocol"] as? Int == E2EBridge.protocolVersion else {
+          throw BridgeError(
+            description: "protocol \(request["protocol"] ?? "none") not supported; this app speaks \(E2EBridge.protocolVersion)")
+        }
         return [
           "protocol": E2EBridge.protocolVersion, "app": "sol",
           "pid": Int(ProcessInfo.processInfo.processIdentifier),
@@ -158,10 +171,12 @@
         PanelManager.shared.hideWindow()
         return [:]
       case "key":
-        guard let code = request["code"] as? Int else { throw BridgeError(description: "key needs code") }
+        guard let code = (request["code"] as? Int).flatMap({ UInt16(exactly: $0) }) else {
+          throw BridgeError(description: "key needs a code from 0 to 65535")
+        }
         let mods = request["mods"] as? [String] ?? []
         let chars = request["chars"] as? String
-        try press(keyCode: UInt16(code), characters: chars, mods: mods)
+        try press(keyCode: code, characters: chars, mods: mods)
         return [:]
       case "type":
         guard let text = request["text"] as? String else { throw BridgeError(description: "type needs text") }
@@ -171,16 +186,17 @@
           for ch in text { try typeCharacter(ch) }
         }
         return [:]
-      case "settled":
-        return [:]
       case "tree":
         guard let content = panel?.contentView else { return [] }
         var nodes: [[String: Any]] = []
         walk(content, into: &nodes)
         return nodes
+      case "clipboard":
+        // NSPasteboard.general is this instance's private pasteboard (E2E.configureProcess).
+        let string: Any = NSPasteboard.general.string(forType: .string) ?? NSNull()
+        return ["string": string]
       case "effects":
-        let since = request["since"] as? Int ?? 0
-        return effects.filter { ($0["seq"] as? Int ?? 0) > since }
+        return effects(since: request["since"] as? Int ?? 0)
       case "window":
         guard let panel else { return [:] }
         return [

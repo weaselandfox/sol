@@ -14,6 +14,11 @@
 // Calls `callback` on the main queue once the request finishes, granted or not,
 // so the caller can re-read the authorization status either way.
 - (void)requestCalendarAccess:(void (^)(void))callback {
+#ifdef SOL_E2E
+  // Fork: the E2E build never shows the system permission prompt.
+  if (callback != nil) callback();
+  return;
+#endif
   void (^safeCallback)(void) = [callback copy];
   void (^completion)(BOOL, NSError *) = ^(BOOL granted, NSError *_Nullable error) {
     if (!granted) {

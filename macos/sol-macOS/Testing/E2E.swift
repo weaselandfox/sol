@@ -2,9 +2,9 @@ import Cocoa
 
 // Fork: test mode for the E2E build (docs/fork/specs/00-e2e-test-suite.md).
 // Upstream files call into this only at the lowest OS boundary (hotkey registration,
-// login items, pasteboard, window focus, file locations); feature code never branches
-// on test mode. Outside the E2E build everything here is a constant or a no-op, and the
-// bridge (E2EBridge.swift) isn't compiled at all.
+// login items, pasteboard, window focus, file locations, keystroke posting); feature code
+// never branches on test mode. Outside the E2E build everything here is a constant or a
+// no-op, and the bridge (E2EBridge.swift) isn't compiled at all.
 enum E2E {
   #if SOL_E2E
     static let isOn = true
@@ -42,14 +42,19 @@ enum E2E {
     #endif
   }
 
-  /// The pasteboard Sol watches: the general one normally, a private one per instance in E2E.
-  static let pasteboard: NSPasteboard = {
+  /// In the E2E build: makes the process safe to run next to the user's session. Called from
+  /// the app delegate's init, before launching finishes:
+  /// - the app may never activate, so it can't take the user's focus;
+  /// - `NSPasteboard.general` is this instance's private pasteboard, for native code and
+  ///   React Native's Clipboard alike, so the user's clipboard is never read or written;
+  /// - the app exits when the process that launched it does, so no instance is orphaned.
+  static func configureProcess() {
     #if SOL_E2E
-      return NSPasteboard(name: NSPasteboard.Name("com.weaselandfox.sol.e2e.\(ProcessInfo.processInfo.processIdentifier)"))
-    #else
-      return NSPasteboard.general
+      NSApplication.shared.setActivationPolicy(.prohibited)
+      E2EProcess.redirectGeneralPasteboard()
+      E2EProcess.exitWithParent()
     #endif
-  }()
+  }
 
   #if SOL_E2E
     private static var secrets: [String: String] = [:]
@@ -108,14 +113,6 @@ enum E2E {
     #endif
   }
 
-  /// In the E2E build: the app may never activate, so it can't take the user's focus.
-  /// Called from the app delegate's init, before launching finishes.
-  static func preventActivation() {
-    #if SOL_E2E
-      NSApplication.shared.setActivationPolicy(.prohibited)
-    #endif
-  }
-
   /// Starts the test bridge in the E2E build.
   static func start() {
     #if SOL_E2E
@@ -123,3 +120,44 @@ enum E2E {
     #endif
   }
 }
+
+#if SOL_E2E
+  enum E2EProcess {
+    /// This instance's private pasteboard, which `NSPasteboard.general` returns in E2E.
+    static let pasteboard = NSPasteboard(
+      name: NSPasteboard.Name(
+        "com.weaselandfox.sol.e2e.\(ProcessInfo.processInfo.processIdentifier)"))
+
+    static func redirectGeneralPasteboard() {
+      let general = NSSelectorFromString("generalPasteboard")
+      guard
+        let original = class_getClassMethod(NSPasteboard.self, general),
+        let replacement = class_getClassMethod(
+          NSPasteboard.self, #selector(NSPasteboard.e2ePrivateGeneral))
+      else { fatalError("sol-e2e: could not redirect the general pasteboard") }
+      method_exchangeImplementations(original, replacement)
+      guard NSPasteboard.general.name == pasteboard.name else {
+        fatalError("sol-e2e: the general pasteboard is still the user's")
+      }
+    }
+
+    private static var parentWatch: DispatchSourceProcess?
+
+    static func exitWithParent() {
+      let parent = getppid()
+      guard parent > 1 else { return }
+      let source = DispatchSource.makeProcessSource(
+        identifier: parent, eventMask: .exit, queue: .main)
+      source.setEventHandler { exit(0) }
+      source.resume()
+      parentWatch = source
+      if getppid() != parent { exit(0) }  // the parent died before the watch started
+    }
+  }
+
+  extension NSPasteboard {
+    @objc class func e2ePrivateGeneral() -> NSPasteboard {
+      E2EProcess.pasteboard
+    }
+  }
+#endif

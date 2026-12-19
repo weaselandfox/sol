@@ -29,9 +29,10 @@ One time: `./scripts/setup.sh`, then `bun install` and `cd macos && LANG=en_US.U
 - **Tests and checks:** `bun test src/lib`, `bun typecheck` (4 errors upstream at fork time),
   `bunx biome lint src`.
 - **E2E (spec 0, being built):** `./scripts/e2e-build.sh` builds `sol-e2e.app` (own bundle id,
-  JS bundled, never key, never active, temp config root), then `bun test e2e`. Safe to run
-  while the maintainer works and in parallel sessions; tests talk to the app only through
-  `e2e/driver/` and the protocol in `e2e/PROTOCOL.md`.
+  JS bundled, never key, never active, private pasteboard, temp config root), then
+  `bun test e2e`. Tests talk to the app only through `e2e/driver/` and the protocol in
+  `e2e/PROTOCOL.md`. Until spec 0 step 2 lands, opening URLs/apps, window-manager commands and
+  scripts are still real in that build (`PROTOCOL.md` → *Not yet isolated*): don't trigger them.
 
 Settings live in `~/.config/sol/` whatever the bundle id, so any Sol build on this Mac shares
 them; don't run two at once.

@@ -27,7 +27,7 @@ class AppDelegate: RCTAppDelegate {
       userDriverDelegate: nil
     )
     super.init()
-    E2E.preventActivation()  // Fork: the E2E build never becomes the active app
+    E2E.configureProcess()  // Fork: the E2E build never activates (Testing/E2E.swift)
   }
 
   required init?(coder: NSCoder) {

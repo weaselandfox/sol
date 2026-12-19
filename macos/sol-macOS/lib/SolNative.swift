@@ -199,6 +199,8 @@ class SolNative: RCTEventEmitter {
     _ resolve: @escaping RCTPromiseResolveBlock,
     rejecter _: RCTPromiseRejectBlock
   ) {
+    // Fork: the E2E build never shows the system permission prompt.
+    if E2E.intercept("requestAccessibilityAccess") { resolve(false); return }
     let options: NSDictionary = [
       kAXTrustedCheckOptionPrompt.takeRetainedValue() as NSString: true
     ]
@@ -377,6 +379,8 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func showToast(_ text: String, variant: String, timeout: NSNumber) {
+    // Fork: the E2E build records toasts instead of showing a window on the user's screen.
+    if E2E.intercept("toast", ["text": text, "variant": variant]) { return }
     DispatchQueue.main.async {
       ToastManager.shared.showToast(
         text, variant: variant, timeout: timeout, image: nil)

@@ -8,8 +8,8 @@ class ClipboardHelper {
     _ callback: @escaping (_ pasteboard: NSPasteboard, _ app: (name: String, bundle: String)?) ->
       Void
   ) {
-    let pasteboard = E2E.pasteboard  // Fork: a private pasteboard in the E2E build
-    var changeCount = pasteboard.changeCount
+    let pasteboard = NSPasteboard.general
+    var changeCount = NSPasteboard.general.changeCount
 
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(frontmostAppChanged(sender:)),
@@ -38,6 +38,8 @@ class ClipboardHelper {
   static func insertToFrontmostApp(_ content: String) {
     DispatchQueue.main.async {
       PanelManager.shared.hideWindow()
+      // Fork: the E2E build records the insert instead of typing into the frontmost app.
+      if E2E.intercept("insert", ["text": content]) { return }
 
       let source = CGEventSource(stateID: .hidSystemState)
       // event for key down event:
@@ -68,6 +70,8 @@ class ClipboardHelper {
 
       pasteboard.setString(content, forType: .string)
 
+      // Fork: the E2E build records the paste instead of posting ⌘V to the frontmost app.
+      if E2E.intercept("paste", ["text": content]) { return }
       postPasteShortcut()
     }
   }
@@ -102,6 +106,8 @@ class ClipboardHelper {
       pasteboard.declareTypes([imageType], owner: nil)
       pasteboard.setData(imageData, forType: imageType)
 
+      // Fork: the E2E build records the paste instead of posting ⌘V to the frontmost app.
+      if E2E.intercept("pasteImage", ["path": path]) { return }
       postPasteShortcut()
     }
   }

@@ -12,7 +12,8 @@ unless that handler swallows it, to `panel.sendEvent`. That reaches the real
 active**. `insertText` on the first responder also works and stays as the path for text
 outside the US-ANSI key table (emoji, accented letters).
 
-Proved by `e2e/spike.test.ts` (5 tests, 20 of 20 runs green):
+Proved by `e2e/spike.test.ts` (6 tests, 30 of 30 runs green; an earlier burn-in caught a race
+in one test's wait, see below):
 
 | Check | Result |
 |---|---|
@@ -21,17 +22,18 @@ Proved by `e2e/spike.test.ts` (5 tests, 20 of 20 runs green):
 | `2+2` typed key by key into the real search field; `4` read back from the view tree | yes |
 | Escape through the native handler hides the panel (`hide` effect) | yes |
 | Two instances side by side, independent (`2+2` → 4 in one, `3*3` → 9 in the other) | yes |
-| Frontmost app and the general pasteboard's change count unchanged during the run | yes |
-| No orphan processes or temp config roots left after the run | yes |
+| Enter on `4` copies to the instance's private clipboard (the other instance's stays empty), shows a recorded toast, hides | yes |
+| Neither instance was ever the frontmost app (sampled every 50 ms) or had a key window | yes |
+| No orphan processes or temp config roots left after the run; killing the runner ends the app | yes |
 
-## Timings (20 runs)
+## Timings (30 runs)
 
-| Step | Time |
+| Step | min / median / max |
 |---|---|
-| Launch to ready (search field focused), two instances in parallel | 690–760 ms (~1.2–1.4 s on a cold first run) |
-| `type("2+2")`, 3 keys, bridge round trip | 12–56 ms |
-| From typed to `4` in the tree (polling every 10 ms) | 100–175 ms |
-| Whole spike file (2 launches, 5 tests, 2 quits) | ~2 s |
+| Launch to ready (search field focused), two instances in parallel | 734 / 772 / 1735 ms (cold first run ~1.5 s) |
+| `type("2+2")`, 3 keys, bridge round trip | 13 / 26 / 68 ms |
+| From typed to `4` in the tree (polling every 10 ms) | 85 / 151 / 275 ms |
+| Whole spike file (2 launches, 6 tests, 2 quits) | ~1.5 s |
 
 Clean first build of the E2E app (debug pods for the new configuration): about 3 minutes;
 incremental: 15–35 s.
@@ -54,13 +56,22 @@ incremental: 15–35 s.
    initializes. The file index writes `~/Library/Application Support/Sol/filesearch.db`,
    which is shared with the real Sol. The JS config paths were hard-coded to
    `/Users/<name>/.config/sol`, and clipboard history uses the real Keychain service `Sol`.
-   In the E2E build these are now recorded as effects or redirected under the config root
-   (see `macos/sol-macOS/Testing/E2E.swift`); the app refuses to start with the real config
-   root.
+   The review found more: React Native's `Clipboard.setString` and the paste/insert paths
+   write the user's general pasteboard, and paste/insert post ⌘V or unicode keystrokes to the
+   frontmost app (which work whenever the launching terminal holds Accessibility, since macOS
+   charges the child to it); Enter on an empty query asks for Calendar and Accessibility
+   permission; copies show a toast window. In the E2E build these are now recorded as effects
+   or redirected: `NSPasteboard.general` returns a private pasteboard process-wide, the rest
+   goes under the config root (see `macos/sol-macOS/Testing/E2E.swift`). The app refuses to
+   start with the real config root and exits when its launcher does.
 4. The Swift bridging header import in `JSIBindings.mm` is keyed on `DEBUG`, so the E2E
    configuration (a copy of Debug) sets `SWIFT_OBJC_INTERFACE_HEADER_NAME` to
    `sol_debug-Swift.h` rather than touching that file.
-5. Debug builds put the code in `sol-debug.debug.dylib`, not the main binary: the "no
+5. **The burn-in works**: 19 of 20 runs passed once; the Enter test waited for `hide` and
+   then expected `toast`, but the toast is recorded from React Native's module queue and
+   can arrive after the hide. The test now waits for both, and effects are recorded under a
+   lock at the moment they happen.
+6. Debug builds put the code in `sol-debug.debug.dylib`, not the main binary: the "no
    bridge outside E2E" check in `scripts/check.sh` scans every Mach-O file in
    `Contents/MacOS`, with `HotKeyManager` as a positive control.
 
@@ -68,7 +79,17 @@ incremental: 15–35 s.
 
 - `settled`: today the driver polls the tree; a JS-side "reactions flushed and committed"
   signal will make waits tighter than the ~100–175 ms seen here.
-- The rest of the isolation seams (paste/insert/open recorded, fixture apps, clock, network
-  replay, locale/OS pins, the appearance restart), `reset`, `clipboard`, `testID`s.
+- The rest of the isolation seams: opening URLs/files/apps and AppleScript/bash recorded,
+  window-manager commands recorded, fixture apps (today `/Applications` is read), browser
+  bookmarks, `NotchHelper`'s Application Support folder, clock, network replay, locale/OS
+  pins, the appearance restart; `reset` and `testID`s; the scripts settings page still shows
+  `/Users/<name>/.config/sol/scripts`.
+- ⌘ shortcuts (⌘A, ⌘C, ⌘V in the field) skip `performKeyEquivalent` and the main menu,
+  because the bridge calls `panel.sendEvent` only; send ⌘ keys through
+  `panel.performKeyEquivalent` and `NSApp.mainMenu` first.
+- A run killed with SIGKILL leaves its temp config root behind (the app itself exits);
+  step 5 can sweep stale `sol-e2e-*` roots.
+- `FORK.md` (*What the fork changes*) to list the E2E configuration and the upstream hooks
+  once step 2 settles them.
 - Not verified: Fabric mounting with the panel off-screen on a runner without a display;
   GitHub runners have one, so step 7 checks it there.

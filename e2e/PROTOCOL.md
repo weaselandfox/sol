@@ -6,7 +6,7 @@ rewrite (for example a native Swift app) passes the same suite by implementing i
 [`docs/fork/specs/00-e2e-test-suite.md`](../docs/fork/specs/00-e2e-test-suite.md).
 
 This draft covers what the spike (spec 0, step 1) needs. Step 2 adds `reset`, `settled`,
-`clipboard`, `coverage`, `screenshot`, fixtures and the stable element identifiers.
+`coverage`, `screenshot`, fixtures and the stable element identifiers.
 
 ## Launching
 
@@ -16,7 +16,7 @@ once) with these arguments:
 | Argument | Meaning |
 |---|---|
 | `-SolConfigRoot <dir>` | Required. Everything the app persists lives under this directory. The app refuses the user's real config root (`~/.config/sol`). |
-| `-SolBridgeToken <token>` | Required. The client must present it in `hello`. |
+| env `SOL_E2E_TOKEN` | Required. The client must present it in `hello`. (The environment, not argv: other users can read argv.) |
 | `-SolBridgePort <port>` | Port to listen on; `0` (default) picks a free one. |
 | `-AppleLanguages (en) -AppleLocale en_US`, env `TZ` | Pinned locale and timezone. |
 
@@ -27,9 +27,17 @@ In test mode the app must:
   `SOL_E2E_VISIBLE=1`;
 - register **no global hotkeys**, change no system keyboard mapping, add no login item and
   no status bar item;
-- use a **private pasteboard**, never the general one;
+- use a **private pasteboard** for everything it would put on or read from the general
+  one;
+- **record instead of performing** what reaches into other apps or the user's session:
+  pasting or typing into the frontmost app, toasts, permission prompts;
 - keep all files under the config root (Application Support included), and secrets in
-  memory instead of the Keychain.
+  memory instead of the Keychain;
+- exit when the process that launched it exits.
+
+**Not yet isolated (step 2):** opening URLs, files and apps; window-manager commands (they
+act on the frontmost app's windows); running scripts and AppleScript; the app list (read
+from `/Applications`); browser bookmarks. Until then tests must not trigger these.
 
 Once listening, the app writes `<configRoot>/e2e-bridge.json`:
 `{"port": 51234, "pid": 4242, "protocol": 1}`.
@@ -45,8 +53,9 @@ carry a client-chosen `id`; each gets exactly one reply with the same `id`:
 ← {"id": 8, "ok": false, "error": "unknown command foo"}
 ```
 
-The first request on a connection must be `hello`; any other first request is answered
-`unauthorized` and the connection is closed.
+The first frame on a connection must be a `hello` with the right token; anything else is
+answered `unauthorized` and the connection is closed. A `hello` with a protocol version the
+app doesn't speak fails with an error.
 
 ## Commands
 
@@ -58,15 +67,18 @@ The first request on a connection must be `hello`; any other first request is an
 | `key` | `code` (macOS virtual key code), `mods` (`cmd`, `shift`, `ctrl`, `alt`), optional `chars` | `{}`. Delivers one key press the way the keyboard would reach the panel. |
 | `type` | `text`, optional `via` (`keys`, default, or `insert`) | `{}`. Types text into the focused field: key by key through the app's key handling (`keys`), or as text input (`insert`). |
 | `tree` | | Visible view tree as a flat list in document order: `[{"id"?: string, "text"?: string, "class": string, "hidden": bool}]`. |
+| `clipboard` | | `{"string": string \| null}`: the string on the app's (private) clipboard. |
 | `effects` | `since` (sequence number, default 0) | Side effects recorded after `since`: `[{"kind": string, "seq": n, ...}]`. |
 | `window` | | `{"visible", "key", "alpha", "appActive", "inputFocused", "firstResponder"}`. `inputFocused`: the first responder takes text input; the app is ready for a test once it's true. The rest is diagnostics. |
 | `quit` | | `{}`, then the app exits. |
 
 ### Effects
 
-Kinds recorded so far: `show`, `hide`, and OS calls the test build intercepts instead of
-performing: `setGlobalShortcut`, `setLaunchAtLogin`, `setHyperKeyEnabled`, `updateHotkeys`,
-`setStatusBarItemTitle`, `setUpcomingEventEnabled`.
+Kinds recorded so far: `show`, `hide`, and what the test build records instead of doing:
+`paste` (`text`), `pasteImage` (`path`), `insert` (`text`), `toast` (`text`, `variant`),
+`requestAccessibilityAccess`, `setGlobalShortcut` (`key`), `setLaunchAtLogin` (`enabled`),
+`setHyperKeyEnabled` (`enabled`), `updateHotkeys` (`hotkeys`), `setStatusBarItemTitle`
+(`title`), `setUpcomingEventEnabled` (`enabled`).
 
 ### Key codes used by the tests
 
@@ -74,5 +86,5 @@ Enter 36, Tab 48, Space 49, Backspace 51, Escape 53, Left 123, Right 124, Down 1
 
 ## What tests may observe
 
-Only what a user could: the view tree (identifiers and text), recorded effects, and (from
-step 2) the clipboard. `class` in the tree is for debugging; tests must not depend on it.
+Only what a user could: the view tree (identifiers and text), recorded effects and the
+clipboard. `class` in the tree is for debugging; tests must not depend on it.
