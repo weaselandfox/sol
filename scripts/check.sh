@@ -39,6 +39,24 @@ else
   echo "SOL_E2E set outside the E2E configuration: $e2e_flag_configs"; fail=1
 fi
 
+# e2e tests wait by polling through the driver, drive Sol only through it (never src/, so a
+# native rewrite can run them too) and never assert on its debug `state` (spec 0, step 2).
+echo "== e2e tests: no sleeps, no src/ imports, no state"
+e2e_tests=$(find e2e -name '*.ts' -not -path 'e2e/driver/*' -not -path '*/node_modules/*')
+e2e_bad=0
+# shellcheck disable=SC2086
+if grep -nE 'setTimeout|setInterval|Bun\.sleep|(^|[^A-Za-z0-9_.])sleep\(' $e2e_tests; then
+  echo "sleeps in e2e tests: wait with the driver's expectations or waitFor instead"; e2e_bad=1
+fi
+if grep -rnE "(from|import|require\() *\(?[\"'](\.\./)*src/|[\"']\.\./+src[\"'/]" e2e --include='*.ts'; then
+  echo "e2e/ imports src/: tests and the driver see Sol only through the protocol"; e2e_bad=1
+fi
+# shellcheck disable=SC2086
+if grep -nE "debugState|[\"']state[\"']" $e2e_tests; then
+  echo "e2e tests use the debug state dump: assert on the tree, clipboard or effects"; e2e_bad=1
+fi
+[ $e2e_bad -eq 0 ] && echo "ok" || fail=1
+
 if [ "${1:-}" != "--no-build" ]; then
   echo "== debug build"
   log=build/check-build.log

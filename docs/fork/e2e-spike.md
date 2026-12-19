@@ -83,24 +83,15 @@ incremental: 15–35 s.
   app-delegate init). One place covers native code and React Native's `Clipboard`, and no
   JS file needs a test-mode branch. Step 2 shouldn't add the wrapper.
 
-## Still open (for step 2)
+## Still open
 
-- `settled`: today the driver polls the tree; a JS-side "reactions flushed and committed"
-  signal will make waits tighter than the ~100–175 ms seen here.
-- The rest of the isolation seams: opening URLs/files/apps and AppleScript/bash recorded,
-  window-manager commands recorded, fixture apps (today `/Applications` is read), browser
-  bookmarks, *Hide/Restore Notch* (`NotchHelper` sets the desktop wallpaper on every screen and
-  writes the real Application Support), clock, network replay, locale/OS
-  pins, the appearance restart; `reset` and `testID`s; the scripts settings page still shows
-  `/Users/<name>/.config/sol/scripts`.
-- ⌘ shortcuts (⌘A, ⌘C, ⌘V in the field) skip `performKeyEquivalent` and the main menu,
-  because the bridge calls `panel.sendEvent` only; send ⌘ keys through
-  `panel.performKeyEquivalent` and `NSApp.mainMenu` first.
+Step 2 settled `settled`, the isolation seams, `reset`, the `testID`s, ⌘ shortcuts through
+the main menu, the scripts settings path, the SIGTERM handler and `FORK.md`; see
+[`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md). Still open:
+
 - A run killed with SIGKILL leaves its temp config root behind (the app itself exits);
-  step 5 can sweep stale `sol-e2e-*` roots. On SIGTERM or a `fatalError` the private
-  pasteboard isn't released (it stays in the pasteboard server until logout); a SIGTERM
-  handler calling `E2EProcess.exit()` would close most of that.
-- `FORK.md` (*What the fork changes*) to list the E2E configuration and the upstream hooks
-  once step 2 settles them.
+  step 5 can sweep stale `sol-e2e-*` roots. On a `fatalError` the private pasteboard isn't
+  released (it stays in the pasteboard server until logout); SIGTERM and SIGINT now release
+  it.
 - Not verified: Fabric mounting with the panel off-screen on a runner without a display;
   GitHub runners have one, so step 7 checks it there.

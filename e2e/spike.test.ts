@@ -64,7 +64,7 @@ describe("spike", () => {
 		await a.show();
 		await a.waitForText("4");
 		const since = (await a.effects()).at(-1)?.seq ?? 0;
-		await a.press(36);
+		await a.press("enter");
 		const copied = await waitFor(async () => (await a.clipboard()) ?? undefined, "the clipboard");
 		expect(copied).toContain("4");
 		expect(await b.clipboard()).toBeNull();
@@ -79,7 +79,7 @@ describe("spike", () => {
 	test("Escape goes through the native key handler", async () => {
 		await b.show();
 		const since = (await b.effects()).at(-1)?.seq ?? 0;
-		await b.press(53);
+		await b.press("escape");
 		await waitFor(async () => ((await b.effects(since)).some((e) => e.kind === "hide") ? true : undefined), "hide");
 		expect((await b.window()).visible).toBe(false);
 	});

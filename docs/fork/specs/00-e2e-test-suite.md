@@ -1,6 +1,6 @@
 # 0. End-to-end test suite (before everything else)
 
-**Status:** in progress: step 1 (spike) done, result in [`../e2e-spike.md`](../e2e-spike.md). **Blocks specs 1–5**: they start once this is merged.
+**Status:** in progress: steps 1–2 done (spike result in [`../e2e-spike.md`](../e2e-spike.md), protocol in [`../../../e2e/PROTOCOL.md`](../../../e2e/PROTOCOL.md)). **Blocks specs 1–5**: they start once this is merged.
 
 ## Goal
 

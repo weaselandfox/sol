@@ -37,6 +37,26 @@ Kept small, so upstream merges stay easy:
   To get upstream's changes, merge `upstream/main` and rebuild.
 - **Signing** uses the fork's own Apple team (`DEVELOPMENT_TEAM`), and **Sentry uploads are off**
   (`SENTRY_DISABLE_AUTO_UPLOAD`); with an empty DSN in `src/env.ts`, Sentry sends nothing.
+- **An E2E build for black-box tests** ([spec 0](docs/fork/specs/00-e2e-test-suite.md)): the
+  Xcode configuration and scheme `E2E` (bundle id `com.weaselandfox.sol.e2e`, Swift condition
+  `SOL_E2E`) builds `sol-e2e.app` with a test bridge that `e2e/` drives over
+  [`e2e/PROTOCOL.md`](e2e/PROTOCOL.md). Test-mode code lives in new files
+  (`macos/sol-macOS/Testing/`, `src/testing/`); the Debug and Release builds don't contain the
+  bridge (`scripts/check.sh` checks). Upstream files get only small hooks marked `// Fork:`:
+  - `AppDelegate`, `Panel`, `PanelManager`, `HotKeyManager`, `ClipboardHelper`,
+    `CalendarHelper.mm`, `FileSearchIndex` and `SolNative` (`.swift`, `.mm`): the config root,
+    process isolation, the bridge's events and key delivery;
+  - `WindowManager.sharedInstance`, `NotchHelper`, `ShellHelper`, `DoNotDisturb`,
+    `AccessibilityElement`, `ApplicationSearcher`, `BookmarkHelper`, `JSIBindings.mm`
+    (`killProcess`, `getWifiPassword`): recorded instead of performed, or read from the
+    fixture;
+  - `index.js` (imports `src/testing/install`, inert outside the E2E build), `src/config.ts`
+    (no Sentry in E2E), the config root in `src/stores/` (`config.ts`, `scripts.store.tsx`,
+    `clipboard.store.tsx`), the `testID`s in `search.widget.tsx` and `MainInput.tsx`, and
+    `hydrate` exposed on the UI and emoji stores.
+- **Small fixes the tests needed**, useful in every build: time comes from `src/lib/clock.ts`;
+  the home directory comes from native instead of `/Users/<name>` (bookmarks, default search
+  folders, preference panes); the scripts settings page shows the real scripts folder.
 - `scripts/setup.sh`, `scripts/install-local.sh`, `CLAUDE.md`, `docs/fork/`, this file, and the
   secret-scanning setup below.
 
