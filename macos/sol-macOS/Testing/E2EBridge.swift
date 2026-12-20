@@ -8,7 +8,7 @@
   // user could observe: the view tree, the clipboard and recorded side effects.
   final class E2EBridge {
     static let shared = E2EBridge()
-    static let protocolVersion = 4
+    static let protocolVersion = 5
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.weaselandfox.sol.e2e.bridge")
@@ -366,6 +366,8 @@
         askJS("clock", args, done)
       case "state":
         askJS("state", [:], done)
+      case "coverage":
+        coverage(request, done)  // E2ECoverage.swift
       default:
         do {
           done(.success(try handleNow(cmd, request)))

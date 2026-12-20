@@ -17,6 +17,7 @@ import {
 import RNRestart from "react-native-restart-newarch";
 import type { IRootStore } from "store";
 import type { Widget } from "stores/ui.store";
+import { coverage } from "./coverage";
 
 const native = NativeModules.SolNative;
 
@@ -81,6 +82,8 @@ function countRequests() {
 }
 
 const handlers: Record<string, (args: Args) => Promise<unknown>> = {
+	coverage,
+
 	async settled() {
 		await settle();
 		return {};

@@ -1,0 +1,75 @@
+// Per-test coverage for change-based test selection (spec 0 § D, e2e/PROTOCOL.md →
+// Coverage). Only when a run asks for it: with SOL_E2E_COVERAGE_DIR set, `setupSol` asks
+// the app what each test ran (the `coverage` command) and appends one record per test to
+// $SOL_E2E_COVERAGE_DIR/records.jsonl, with the app's raw LLVM profile next to it.
+// e2e/affected/map.ts turns a full run's records into the coverage map. Without the
+// variable every function here returns at once, so a normal run pays nothing.
+
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+
+const REPO = resolve(import.meta.dir, "../..");
+const DIR = process.env.SOL_E2E_COVERAGE_DIR || undefined;
+
+/**
+ * What a record covers: `launch`, what the app ran while starting (before the file's first
+ * test, or in a relaunch); `test`, one test (its `beforeEach` reset included); `part`, what
+ * a test ran before it relaunched the app, merged into the file's next `test` record.
+ */
+export type CoverageKind = "launch" | "part" | "test";
+
+/** One line of records.jsonl. */
+export type CoverageRecord = {
+	/** The test file, relative to the repo. */
+	file: string;
+	kind: CoverageKind;
+	/** Source files the app reported (as it knows them: absolute paths at build time). */
+	files: string[];
+	/** The raw LLVM profile written for this record, or null. */
+	profile: string | null;
+};
+
+type Sender = { send(cmd: string, args?: Record<string, unknown>, timeout?: number): Promise<unknown> };
+
+/** The `coverage` command's reply. */
+export type CoverageReply = {
+	/** Source files run since launch or the last reset (absolute paths at build time). */
+	files: string[];
+	/** The raw LLVM profile written, or null. */
+	profile: string | null;
+	/** What the build counts: JS modules, native code. */
+	instrumented: { js: boolean; native: boolean };
+};
+
+/** The `coverage` command: what ran since the last reset; `reset` zeroes the counters after. */
+export async function coverage(sol: Sender, options: { reset?: boolean; profile?: string } = {}): Promise<CoverageReply> {
+	return (await sol.send("coverage", options, 15_000)) as CoverageReply;
+}
+
+let profiles = 0;
+
+/** The test file that called the function calling this one (relative to the repo). */
+export function callerTestFile(): string {
+	if (!DIR) return "";
+	const path = new Error().stack?.match(/\/[^\s()]+\.test\.ts(?=:\d+)/)?.[0];
+	return path ? relative(REPO, path) : "unknown";
+}
+
+/**
+ * When the run collects coverage: what the app ran since the last call, recorded for
+ * `file`, and the counters reset. Fails if the build has no coverage at all, so a map is
+ * never built from empty coverage.
+ */
+export async function collectCoverage(sol: Sender, file: string, kind: CoverageKind): Promise<void> {
+	if (!DIR) return;
+	const profile = join(DIR, "profiles", `${process.pid}-${++profiles}.profraw`);
+	mkdirSync(join(DIR, "profiles"), { recursive: true });
+	const reply = await coverage(sol, { reset: true, profile });
+	if (!reply.instrumented.js && !reply.instrumented.native) {
+		throw new Error(
+			`SOL_E2E_COVERAGE_DIR is set but the app has no coverage (${JSON.stringify(reply.instrumented)}): rebuild it with scripts/e2e-build.sh`,
+		);
+	}
+	const record: CoverageRecord = { file, kind, files: reply.files, profile: reply.profile };
+	appendFileSync(join(DIR, "records.jsonl"), `${JSON.stringify(record)}\n`);
+}

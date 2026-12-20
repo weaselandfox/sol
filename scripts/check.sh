@@ -83,5 +83,6 @@ if [ "${1:-}" != "--no-build" ]; then
   fi
 fi
 
+./scripts/test-affected.sh --check "$@" || fail=1  # affected e2e tests and burn-in (spec 0 § D)
 [ $fail -eq 0 ] && echo "== all checks passed" || echo "== checks failed"
 exit $fail

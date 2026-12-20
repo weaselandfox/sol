@@ -4,7 +4,10 @@
 // and recorded effects.
 
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { decodePng, type Fixture, setupSol } from "./driver";
+import { coverage } from "./driver/coverage";
 
 const sol = setupSol();
 
@@ -335,5 +338,28 @@ describe("screenshot", () => {
 		for (let i = 0; i < image.rgba.length; i += 4)
 			colors.add(pixels.getUint32(i));
 		expect(colors.size).toBeGreaterThan(50);
+	});
+});
+
+describe("coverage", () => {
+	test("lists the source files run since the last reset, and writes the native profile", async () => {
+		const profile = join(sol().configRoot, "coverage-test.profraw");
+		await coverage(sol(), { reset: true });
+		await sol().type("2+2");
+		await sol().expectRow(0, { text: "4" });
+		const typed = await coverage(sol(), { reset: true, profile });
+		expect(typed.instrumented.js || typed.instrumented.native).toBe(true);
+		if (typed.instrumented.js) expect(typed.files.length).toBeGreaterThan(0);
+		if (typed.instrumented.native) {
+			expect(typed.profile).toBe(profile);
+			expect(existsSync(profile)).toBe(true);
+		}
+		// Nothing typed since: (much) less ran.
+		const idle = await coverage(sol());
+		expect(idle.files.length).toBeLessThan(typed.files.length);
+	});
+
+	test("refuses a profile path that isn't absolute", async () => {
+		await expect(coverage(sol(), { profile: "relative.profraw" })).rejects.toThrow("absolute");
 	});
 });

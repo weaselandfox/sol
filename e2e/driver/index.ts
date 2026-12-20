@@ -20,12 +20,13 @@ import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { inflateSync } from "node:zlib";
 import { CommandLog, collectHookFailure, gatherAfterTest, saveLaunchFailure, track, untrack } from "./artifacts";
+import { callerTestFile, collectCoverage } from "./coverage";
 import { rootPrefix } from "./sweep";
 
 const REPO = resolve(import.meta.dir, "../..");
 const DEFAULT_APP = join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
 const FIXTURES = resolve(import.meta.dir, "../fixtures");
-const PROTOCOL = 4;
+const PROTOCOL = 5;
 /** A file to append each command's round trip to (`{"cmd", "ms"}` per line), for timing tables. */
 const TIMINGS = process.env.SOL_E2E_TIMINGS;
 /** Default time a wait polls before it fails. */
@@ -265,8 +266,11 @@ export class Sol {
 	 * `@relaunch` (spec 0 § E: reset, don't relaunch, except for persistence).
 	 */
 	async relaunch(startTimeout?: number): Promise<void> {
+		const file = callerTestFile(); // per-test coverage (coverage.ts), when a run collects it
+		await collectCoverage(this, file, "part"); // what the test ran before the quit
 		await this.stop();
 		await this.start(startTimeout);
+		await collectCoverage(this, file, "launch"); // the new start counts as a launch
 	}
 
 	/** Starts the app on this config root and connects (the root already holds a fixture). */
@@ -286,6 +290,9 @@ export class Sol {
 			],
 			// The token goes in the environment: other users can read argv, not the environment.
 			env: { ...process.env, ...this.env, TZ: "Europe/Amsterdam", SOL_E2E_TOKEN: token },
+			// Whatever the app writes by a relative path (the LLVM profile runtime's empty file
+			// at launch, say) lands in its config root, not in the caller's directory.
+			cwd: root,
 			stdout: Bun.file(join(root, "app.log")),
 			stderr: Bun.file(join(root, "app.err.log")),
 		});
@@ -664,8 +671,10 @@ function textsWithin(tree: TreeNode[], root: number): string[] {
  */
 export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
 	let sol: Sol | undefined;
+	const file = callerTestFile(); // for per-test coverage (coverage.ts), when a run collects it
 	beforeAll(async () => {
 		sol = await Sol.launch();
+		await collectCoverage(sol, file, "launch");
 	}, 30_000);
 	// A failing hook leaves failure artifacts too (artifacts.ts), and so does a failing test body
 	// (noted by preload.ts, gathered after the test).
@@ -680,6 +689,7 @@ export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
 	afterEach(async () => {
 		// A failed test's artifacts first: the error check below clears the test errors.
 		await gatherAfterTest();
+		if (sol) await collectCoverage(sol, file, "test");
 		try {
 			await sol?.expectNoErrors();
 		} catch (error) {
