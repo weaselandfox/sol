@@ -15,12 +15,15 @@ session.
 - **Runner** (`scripts/sabotage.sh`): builds the unpatched app and requires a green suite,
   then for each patch applies it, builds, runs the suite the way the gate does
   (`scripts/e2e-run.sh`: random order, quarantined tests apart and non-gating, acceptance
-  tests excluded) and requires at least one failing test, then restores the tree. The full
-  set took **16 min 38 s** after the rebase on step 5 (16 min 9 s before it, 18 min 20 s in
-  the first round; baseline included) and exits 0; per patch 1–4 min. About 5 min of it is
-  step 5's failure artifacts, gathered for every failing test: `config-root-ignored`'s suite
-  took 217 s and `enter-not-swallowed`'s 160 s (100 and 66 failures), against 35–51 s for
-  the others; they left 27 MB in `build/sabotage/runs/`.
+  tests excluded) and requires at least one failing test, then restores the tree. On the
+  final base (8c255cf, 105 tests) the full set took **31 min 29 s** and exited 0, at load
+  averages of 11–16 from other sessions: every suite ran about twice as slow as on a quiet
+  Mac (the unpatched suite 107 s, against 64 s in `check.sh` just before). Earlier runs:
+  16 min 38 s on step 5 (101 tests), 16 min 9 s and 18 min 20 s before it. Per patch 2–5 min
+  there, 1–4 min on a quieter Mac. Step 5's failure artifacts, gathered for every failing
+  test, add the most: `config-root-ignored`'s suite took 236 s and `enter-not-swallowed`'s
+  175 s (104 and 65 failures), against 75–118 s for the others; they left 27 MB in
+  `build/sabotage/runs/`.
 - **Mutation report** (`scripts/mutation.sh`): StrykerJS 10.2.0 through `bunx`, on the `src/`
   lines changed since the merge base, killed by the unit tests (`bun test src`). Advisory at
   70%, always exits 0 unless Stryker can't run. On the fork's own `src/` changes it scores
@@ -143,23 +146,24 @@ taken over under `$TMPDIR/sol-e2e-burnin.lock.takeover`; a lock without a pid (a
 `mkdir` by hand) never is. It fails at once (exit 2) if another session holds it; it never
 waits. It skips the lock when `CI` is set (a CI job has its machine to itself) or with
 `--no-lock`. Timings here were measured while other sessions built and burned in on the same
-Mac (load averages up to 200+ in the first rounds, 3–13 in round 3), so they are noisy: the
-unpatched suite took 32–65 s against step 3's 31 s (36 s after the rebase).
+Mac (load averages up to 200+ in the first rounds, 3–16 later), so they are noisy: the
+unpatched suite took 32–107 s against step 3's 31 s.
 
 ## The patches
 
 Each patch starts with a comment saying what it breaks (text before the first `diff --git`,
 which `git apply` ignores), was made with `git diff -U1` from the worktree, and applies to
-`origin/main` (55011e6, step 5 included; first made on 3683c20). Red counts from the full
-run after the rebase (101 tests, random order); the two runs before it (95 tests, file
-order) had the same counts except `config-root-ignored` 93 and `enter-not-swallowed` 58:
+`origin/main` (8c255cf, steps 4 and 5 included; first made on 3683c20). Red counts from the
+full run on that base (105 tests, random order). Earlier runs had the same counts except:
+`config-root-ignored` 93 (95 tests) and 100 (101 tests), `enter-not-swallowed` 58 and 66,
+`copied-result-garbled` 3 (before step 5's `settled` test):
 
 | Patch | Breaks | Red | Red tests |
 |---|---|---|---|
-| `copied-result-garbled` | Enter on a calculator result copies `2+2 (4)` instead of `4 (2+2)` (`formatTemporaryResultForClipboard`) | 3 | copying a result: Enter copies…, `ip`…; reset: leaves a query, a copied result… |
-| `enter-not-swallowed` | The key monitor stops swallowing Enter (`handledKeys` in `HotKeyManager.swift`) | 66 | Enter reaches the field, which loses the focus; the next test's `reset` then can't focus the search field (64 of the 66 fail there; the count depends on the order) |
+| `copied-result-garbled` | Enter on a calculator result copies `2+2 (4)` instead of `4 (2+2)` (`formatTemporaryResultForClipboard`) | 4 | copying a result: Enter copies…, `ip`…; reset: leaves a query, a copied result…; settled: a key pressed after typed text acts on that text |
+| `enter-not-swallowed` | The key monitor stops swallowing Enter (`handledKeys` in `HotKeyManager.swift`) | 65 | Enter reaches the field, which loses the focus; the next test's `reset` then can't focus the search field (62 of the 65 fail there; the count depends on the order) |
 | `onhide-not-emitted` | `hideWindow` no longer emits `onHide` (native, `PanelManager.swift`) | 3 | keyboard navigation: Escape hides Sol and clears the query; clipboard history: typing filters…; emoji: a used emoji comes first… |
-| `config-root-ignored` | `config.json` and `state.json` go to the default location, `~/.config/sol` of the home directory (`src/stores/config.ts`) | 100 | The fixture's config isn't read, so Sol starts with onboarding and `reset` can't focus the search field; only 1 test passes |
+| `config-root-ignored` | `config.json` and `state.json` go to the default location, `~/.config/sol` of the home directory (`src/stores/config.ts`) | 104 | The fixture's config isn't read, so Sol starts with onboarding and `reset` can't focus the search field; only 1 test passes |
 | `reset-skips-index-wait` | `reset` no longer waits for the file index (`src/testing/bridge.ts`: no `await` on `indexPaths`, no `hasIndexedContent`) | 0 | known survivor (below) |
 | `loadingbar-js-driver` | `LoadingBar` back on the JS driver (`useNativeDriver: false`) | 0 | known survivor (below) |
 | `escape-does-not-hide` | Escape no longer hides from search, emoji, scratchpad, clipboard (`keystroke.store.ts`) | 3 | Escape hides Sol and clears the query; scratchpad: … Escape hides and keeps it; spike: Escape goes through the native key handler |
@@ -261,6 +265,7 @@ Measured (loaded Mac):
 |---|---|---|---|---|
 | `6b8ebd5 src/lib` (the fork's `clock.ts`, `SolNative.ts` lines) | 4 | 4 | 100% | 11 s (5 s in Stryker) |
 | `6b8ebd5` (all the fork's `src/` changes) | 43 | 4 | 9.3% | 8 s |
+| `6b8ebd5 src/lib` again on 8c255cf (step 4's `babel-plugin-istanbul` instruments only the E2E bundle; `bun test` doesn't use Babel) | 4 | 4 | 100% | 5 s |
 
 The second sample is the honest picture: the unit tests are a handful of `src/lib` helpers,
 so every mutant in a store, widget or component survives. Spec PRs that change stores will
