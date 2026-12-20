@@ -87,10 +87,10 @@ any run failed. Each run's full output is in `build/e2e-burnin/<time>/run-N.log`
 
 | Check | Fails when |
 |---|---|
-| `patterns` | an e2e test or the driver (not `e2e/tools/`) uses `test`/`it`/`describe` `.skip`, `.only`, `.todo`, `.failing`, `.if`, `.skipIf`, `.todoIf` or `xit`/`xtest`/`xdescribe`; a test (not the driver, whose `click` retries while covered) has the word `retry`; `bunfig.toml` sets `retry`; a script in `scripts/` passes `--retry`. Comments mentioning "only" or "skips" are fine. |
+| `patterns` | an e2e test or the driver (not `e2e/tools/`) uses `test`/`it`/`describe` `.skip`, `.only`, `.todo`, `.failing`, `.if`, `.skipIf`, `.todoIf` or `xit`/`xtest`/`xdescribe`; an e2e test uses `.each`, `.concurrent` or `.serial` (the preload doesn't wrap them, so their failures would leave no artifacts: see *Decisions*); a test (not the driver, whose `click` retries while covered) has the word `retry`; `bunfig.toml` sets `retry`; a script in `scripts/` passes `--retry`. Comments mentioning "only" or "skips" are fine. |
 | `seams` | a file in `src/`, `macos/sol-macOS/` or `index.js` that isn't listed in `e2e/tools/test-mode-seams.txt` refers to the E2E test mode in code (comments don't count; `//` inside a string isn't one): `SOL_E2E` and `SOL_E2E_…` (`SOL_E2E_TOKEN`, …), `E2E.<member>`, `SolE2E`, `E2EBridge`/`E2ESeams`, `e2e…` bridge methods and constants, `getConstants().e2e`, imports of `src/testing/`. The list is today's 22 entries (the `Testing/` folders and the upstream files with a `// Fork:` hook). |
-| `asserts` | a test in an e2e `*.test.ts` file asserts nothing user-visible, or can't be checked. What counts, directly or through a function of the same file: a driver expectation (`sol().expectRow`, `a.waitForText`: an `expect…` or `waitFor…` method), or `expect(x)` / `waitFor(probe)` where `x` or the probe reads the app through the driver (`tree`, `textsOf`, `byId`, `clipboard`, `effects`, `effectsMark`, `errors`, `window`, `screenshot`, `clock`, `reset`, `watchFrontmost`), also through a variable of the file (`const { rows } = await sol().tree()`). `expect(true).toBe(true)` doesn't count. Covers `test`, `it`, their modifiers (`test.serial`), `test.each(…)(…)`, and a body given by name (`test("x", checksRow)`); a body it can't read (imported) is reported. Exemptions, with a reason each: `e2e/tools/assertion-exemptions.txt` (a file, or `file > test name`); an exempted test must still assert something. |
-| `acceptance` | since the merge base with `origin/main`, committed or not, something under `e2e/acceptance/`, `e2e/driver/`, `e2e/sabotage/` or `e2e/tools/` (these guard-rails), or `scripts/e2e-gates.sh`, `e2e-run.sh` or `e2e-burnin.sh` changed, or `bunfig.toml` changed other than by removing a spec's own `e2e/acceptance/spec-NN.test.ts` line, and no commit since then has `[acceptance-change]` in its message. Without `origin/main` it says it skipped. |
+| `asserts` | a test in an e2e `*.test.ts` file asserts nothing user-visible, or can't be checked. What counts, directly or through a function of the same file: a driver expectation (`sol().expectRow`, `a.waitForText`: an `expect…` or `waitFor…` method), or `expect(x)` / `waitFor(probe)` where `x` or the probe reads the app through the driver (`tree`, `textsOf`, `byId`, `clipboard`, `effects`, `errors`, `window`, `screenshot`, `watchFrontmost`; not the replies of `reset`, `clock` or `effectsMark`, which are setup and bookkeeping), also through a variable of the file (`const { rows } = await sol().tree()`). `expect(true).toBe(true)` doesn't count. Covers `test`, `it`, their modifiers (`test.serial`), `test.each(…)(…)`, and a body given by name (`test("x", checksRow)`); a body it can't read (imported) is reported. Exemptions, with a reason each: `e2e/tools/assertion-exemptions.txt` (a file, or `file > test name`); an exempted test must still assert something. |
+| `acceptance` | since the merge base with `origin/main`, committed or not, something under `e2e/acceptance/`, `e2e/driver/`, `e2e/sabotage/` or `e2e/tools/` (these guard-rails), or `scripts/e2e-gates.sh`, `e2e-run.sh` or `e2e-burnin.sh` changed, or `bunfig.toml` changed other than by removing a spec's own `e2e/acceptance/spec-NN.test.ts` line, and no commit since then has `[acceptance-change]` in its message. Also, tag or not: `scripts/check.sh` no longer calls `./scripts/e2e-gates.sh` (anywhere in it; commented out or `|| true` doesn't count), since `check.sh` itself isn't locked. Without a merge base with `origin/main` it says it skipped, except on CI (`CI` set), where it fails: a shallow checkout would otherwise pass every PR. |
 | `quarantine` | `e2e/quarantine.json` is malformed or has an entry older than 7 days. |
 | `sweep` | never; it reports the abandoned config roots it removed. |
 | `tools` | the tests of this tooling (`bun test e2e/tools --path-ignore-patterns=`) fail. |
@@ -162,8 +162,11 @@ arguments (the app is started with `-SolConfigRoot <root>`).
   registering running apps, the root's name, and gathering in `setupSol`'s hooks and on a
   failed launch. Costs: a passing test pays nothing but the command
   log (0.4 µs a command); one more frame in failure stacks (`preload.ts`). bun's modifiers
-  (`.each`, `.skip`, …) are passed on unwrapped, and a test with a `done` callback isn't
-  wrapped. `bun test src` runs with the preload too and is unaffected (65 tests, same results).
+  (`.each`, `.concurrent`, `.serial`, `.skip`, …) are passed on unwrapped, and a test with a
+  `done` callback isn't wrapped. A failure in a test made by `.each`, `.concurrent` or
+  `.serial` would leave no artifacts (and `describe.each` would drop its name from theirs), so
+  the `patterns` gate refuses them in e2e tests; none is used today. To allow one later, wrap
+  it in `preload.ts` like `test` (and lift it from the gate) rather than exempting a file. `bun test src` runs with the preload too and is unaffected (65 tests, same results).
 - **The time-limit case** is detected two ways: the body throws after the test's own limit (a
   number or `{ timeout }` as the third argument, else `--timeout` as passed through
   `e2e-run.sh`, else bun's 5 s; a plain `bun test --timeout` isn't seen), or `afterEach` finds
@@ -177,20 +180,27 @@ arguments (the app is started with `-SolConfigRoot <root>`).
   `e2e/tools/` is outside the test checks (`patterns`, `asserts`), since its fixtures contain
   what those checks reject.
 - **Quarantine split by test name:** bun has no "exclude this test", so the blocking run gets
-  `-t '^(?!(?:<names>)$)'` and the non-blocking one `-t '^(?:<names>)$'`. A test elsewhere with
-  exactly the same full name would be left out too, so the run fails then (and when the name
-  matches no test). bun exits 1 when `-t` matches nothing; the wrapper treats that as a pass
-  only when the report shows every selected test filtered out by the quarantine.
+  `-t '^(?!(?:<names>)$)'` and the non-blocking one `-t '^(?:<names>)$'`. bun's `-t` sees a
+  full name with its parts joined by spaces, so another test with the same name, or one that
+  only differs in where the ` > ` falls (`x > a b` and `x a > b`), would be left out too: the run
+  fails then (and when the name matches no test). What remains: the check covers the files of
+  the run (a test outside the selection isn't run anyway), and only the names as bun reports
+  them. bun exits 1 when `-t` matches nothing; the wrapper treats that as a pass only when bun
+  said its `-t` "matched 0 tests" and the report shows every selected test filtered out by the
+  quarantine (a file that fails to load stays a failure). To read that message the wrapper
+  passes bun's output through itself (colours kept on a terminal).
 - **The acceptance lock covers the guard-rails themselves** (`e2e/tools/`, the three
   `scripts/e2e-*.sh`), so a feature PR can't weaken a check, an exemption or the seams list
   without `[acceptance-change]`. `e2e/quarantine.json` stays open: quarantining a flaky test is
   an ordinary PR (and expires on its own).
 - **`asserts` counts user-visible assertions only,** so `expect(true).toBe(true)` or an
   assertion on a local constant doesn't pass. Of the 95 existing tests, every one passes
-  except `protocol.test.ts > click > fails for an element that isn't there`, which asserts the
-  bridge's error reply to a click on nothing (the protocol's contract, not something a user
-  sees); it is listed in `e2e/tools/assertion-exemptions.txt` with that reason, as is
-  `artifacts.test.ts` (it asserts on the files a child run left).
+  except two protocol tests that assert the bridge's error replies (the protocol's contract,
+  not something a user sees): `protocol.test.ts > click > fails for an element that isn't
+  there` (click on nothing) and `protocol.test.ts > reset > fails when test errors arrive after
+  the previous test ended` (reset's reply). Both are listed by name in
+  `e2e/tools/assertion-exemptions.txt` with that reason, as is `artifacts.test.ts` (it asserts
+  on the files a child run left).
 - **Expiry:** an entry from day D passes through D+7 and fails from D+8 ("older than 7 days").
   The day is the local date; `SOL_E2E_TODAY=YYYY-MM-DD` overrides it (for the tests).
 - **An expired or malformed quarantine stops `e2e-run.sh` before it runs anything,** like the
@@ -236,6 +246,10 @@ sessions): seed 3167746421, 101 tests, all passed, 36.9 s, median 166 ms, slowes
 `artifacts.test.ts` now takes about 5 s (its fifth failure, and gathering slowed by 1 s on
 purpose).
 
+A 20-run burn-in of the round-1 fixes (`33a2820`, `scripts/e2e-burnin.sh 20`, holding the
+lock, other sessions busy): all 20 runs passed, 101 tests each, 36 to 50 s a run (median 39 s),
+median per test 156 to 231 ms, slowest test 3.6 s. Its log is not kept in the repository.
+
 The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (52); `e2e-run.sh` adds
 about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
 
@@ -247,8 +261,9 @@ For Phase 2 (CI, spec 0 step 7):
   "nightly full run in random order") and keep `build/e2e-artifacts/` and `build/e2e-burnin/`
   as job artifacts. On a runner the lock is uncontended; `$TMPDIR` may be unset (the scripts
   fall back to `/tmp`).
-- **PRs:** the gate needs `origin/main` fetched for the acceptance lock (it says "skipped"
-  without it); a shallow clone needs the merge base.
+- **PRs:** the gate needs `origin/main` and the merge base for the acceptance lock: check out
+  with `fetch-depth: 0` (or fetch `origin/main` deep enough). Without them it fails on CI
+  (`CI` set; GitHub Actions sets it) and only says "skipped" locally.
 - Flakes found nightly need a person (or an agent) to open the issue and the quarantine entry;
   nothing files them automatically.
 - Track A's `test-affected.sh` calls `e2e-run.sh` with its selection (above).
