@@ -93,33 +93,30 @@ describe("app search and launch", () => {
 });
 
 describe("keyboard navigation", () => {
+	// Both rows start with the query and sort alphabetically, today and under spec 4, and only
+	// rows 0 and 1 are used, so the test doesn't depend on what else is listed.
 	test("Down and Up move the selection; Enter runs the selected row @smoke", async () => {
-		await sol().type("resize window to");
-		await sol().expectRow(0, { text: "Resize window to top-half" });
-		await sol().expectRow(1, { text: "Resize window to top-left" });
-		await sol().press("down");
+		await sol().type("move window to previous");
+		await sol().expectRow(0, { text: "Move window to previous screen" });
+		await sol().expectRow(1, { text: "Move window to previous space" });
 		await sol().press("down");
 		await sol().press("up");
+		await sol().press("down");
 		await sol().press("enter");
-		await sol().expectEffects([
-			{ kind: "windowManager", command: "moveQuarter", argument: "topLeft" },
-			{ kind: "hide" },
-		]);
+		await sol().expectEffects([{ kind: "windowManager", command: "moveToPreviousSpace" }, { kind: "hide" }]);
 	});
 
 	test("Ctrl+N and Ctrl+P move the selection like Down and Up", async () => {
-		await sol().type("resize window to");
-		await sol().expectRow(1, { text: "Resize window to top-left" });
-		await sol().press("ctrl+n");
+		await sol().type("move window to previous");
+		await sol().expectRow(1, { text: "Move window to previous space" });
 		await sol().press("ctrl+n");
 		await sol().press("ctrl+p");
+		await sol().press("ctrl+n");
 		await sol().settled();
 		// The letters never reach the field.
-		expect(await sol().textsOf("search-input")).toContain("resize window to");
+		expect(await sol().textsOf("search-input")).toContain("move window to previous");
 		await sol().press("enter");
-		await sol().expectEffects([
-			{ kind: "windowManager", command: "moveQuarter", argument: "topLeft" },
-		]);
+		await sol().expectEffects([{ kind: "windowManager", command: "moveToPreviousSpace" }]);
 	});
 
 	test("Escape hides Sol and clears the query", async () => {

@@ -99,7 +99,7 @@ app doesn't speak fails with an error.
 | `hide` | | `{}`. Hides the panel. |
 | `key` | `code` (macOS virtual key code), `mods` (`cmd`, `shift`, `ctrl`, `alt`), optional `chars` | `{}`. Delivers one key press the way AppKit would for the panel: modifier changes first (as `flagsChanged`), then the app's key handling (its local key monitor), and if that passes the key on: with ⌘, the window's key equivalents and then the main menu (so ⌘A, ⌘C, ⌘V, ⌘Z work in the field); otherwise, or if none took it, the focused view. |
 | `type` | `text`, optional `via` (`keys`, default, or `insert`) | `{}`. Types text into the focused field: key by key through the app's key handling (`keys`), or as one text input (`insert`). |
-| `click` | `element` (an identifier) or `text` (an exact text) | `{}`. Once settled (see *Settled*: what came before, typed text included, has been handled and rendered), clicks the first visible element with that identifier or text (a button's label, say), at its centre, as a left mouse click on the panel would; a text field (or text view) instead takes the keyboard focus. The panel stays non-activating and never becomes key, so the user's focus is untouched. Fails if there is no such element, if something else still covers its centre after a second of settling, or if it is a native AppKit control (`NSControl`: button, switch, slider, pop-up menu), whose mouse tracking would block the app; React Native's own components work. |
+| `click` | `element` (an identifier) or `text` (an exact text) | `{}`. Once settled (see *Settled*: what came before, typed text included, has been handled and rendered), clicks the first visible element with that identifier or text (a button's label, say), at its centre, as a left mouse click on the panel would; a text field (or text view) instead takes the keyboard focus. The panel stays non-activating and never becomes key, so the user's focus is untouched. Fails if there is no such element, if something else still covers its centre after a second of settling, or if it is a native AppKit control (`NSControl`: button, switch, slider, pop-up menu), whose mouse tracking would block the app. React Native views (`Pressable`, `Touchable…`) work; React Native macOS's `Switch` is an `NSSwitch` and is refused. |
 | `tree` | | Visible view tree as a flat list in document order: `[{"id"?: string, "text"?: string, "class": string, "hidden": bool, "parent": n}]`. `parent` is the index of the nearest listed ancestor, `-1` for none. |
 | `clipboard` | | `{"string": string \| null}`: the string on the app's (private) clipboard. |
 | `effects` | `since` (sequence number, default 0) | Side effects recorded after `since`: `[{"kind": string, "seq": n, ...}]`. |
@@ -143,6 +143,16 @@ main thread has drained, so `tree` shows the result. It first runs the app's cli
 check (normally on a 1 s timer), so a copy is already in the clipboard history. Work that
 waits on something outside the app (a network response, a timer, a file watcher) may finish
 later: wait for its result instead.
+
+Two things `settled` (and `reset`, which uses it) does not wait for:
+
+- **Native promises.** A call into native code that resolves later (indexing a folder,
+  reading the calendar) is not awaited; wait for what it shows. `reset` itself awaits the
+  folder indexing it starts.
+- **Layout after the commit.** An animation, or a layout that moves views after the
+  rendered commit (a dropdown opening, a row sliding in), may still be running. `tree`
+  shows where things are now; `click` retries for up to a second while its element is
+  covered.
 
 ### Test errors
 

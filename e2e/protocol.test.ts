@@ -42,7 +42,8 @@ describe("reset", () => {
 			{ kind: "hide" },
 			{ kind: "toast", text: /Copied/ },
 		]);
-		expect(await sol().clipboard()).toBe("9 (3*3)");
+		// "9 (3*3)" today, "9" under spec 2.
+		expect(await sol().clipboard()).toMatch(/^9( |$)/);
 	});
 
 	test("fails when test errors arrive after the previous test ended", async () => {
@@ -259,13 +260,17 @@ describe("network", () => {
 
 describe("clipboard history", () => {
 	// Leaving a widget swaps the search field in: settle before typing into it.
-	async function copyResult(query: string, result: string) {
+	/** Copies the calculator's result for `query` and returns the text copied. */
+	async function copyResult(query: string, result: string): Promise<string> {
 		await sol().show();
 		await sol().settled();
 		await sol().press("cmd+a");
 		await sol().type(query);
 		await sol().expectRow(0, { text: result });
+		const mark = await sol().effectsMark();
 		await sol().press("enter");
+		await sol().expectEffects([{ kind: "toast", text: /Copied/ }], { since: mark });
+		return (await sol().clipboard()) ?? "";
 	}
 
 	async function openHistory() {
@@ -278,15 +283,16 @@ describe("clipboard history", () => {
 	}
 
 	test("keeps two different copies made while the clock is frozen", async () => {
-		await copyResult("2+2", "4");
+		const four = await copyResult("2+2", "4");
 		await openHistory();
-		await sol().waitForText("4 (2+2)"); // `settled` ran the app's clipboard check
+		await sol().waitForText(four); // `settled` ran the app's clipboard check
 		await sol().press("escape");
 		await sol().settled();
-		await copyResult("3*3", "9");
+		const nine = await copyResult("3*3", "9");
+		expect(nine).not.toBe(four);
 		await openHistory();
-		await sol().waitForText("9 (3*3)");
-		await sol().waitForText("4 (2+2)");
+		await sol().waitForText(nine);
+		await sol().waitForText(four);
 	});
 });
 

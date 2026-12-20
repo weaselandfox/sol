@@ -62,9 +62,12 @@ describe("spec 4: frecency and matching", () => {
 		expect(await rows()).toContain("Notion Calendar");
 	});
 
-	test("calnedar finds nothing: no typo matching", async () => {
+	test("calnedar finds no calendar app: no typo matching", async () => {
 		await search("calnedar");
-		expect(await rows()).toEqual([]);
+		// Spec 3 may add a web-search row, so only the apps are checked.
+		const names = await rows();
+		expect(names).not.toContain("Calendar");
+		expect(names).not.toContain("Notion Calendar");
 	});
 
 	test("an item opened once yesterday ranks below one opened every day this month", async () => {

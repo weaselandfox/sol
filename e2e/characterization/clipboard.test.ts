@@ -1,6 +1,7 @@
 // Characterization (spec 0, step 3): clipboard history, as Sol behaves today, bugs included
 // (marked "Today:"). Copies come from copying a calculator result; `settled` runs the
 // app's clipboard check, so a copy is in the history without waiting for its 1 s poller.
+// What a result copies is read back, not written out: spec 2 changes it ("4 (2+2)" → "4").
 
 import { describe, expect, test } from "bun:test";
 import { setupSol } from "../driver";
@@ -16,11 +17,15 @@ async function search(query: string) {
 	await sol().settled();
 }
 
-async function copyResult(query: string) {
+/** Copies the calculator's result for `query` and returns the text copied. */
+async function copyResult(query: string): Promise<string> {
 	await search(query);
 	const mark = await sol().effectsMark();
 	await sol().press("enter");
 	await sol().expectEffects([{ kind: "toast", text: "Copied to clipboard" }], { since: mark });
+	const copied = await sol().clipboard();
+	expect(copied).toBeString();
+	return copied as string;
 }
 
 async function openHistory() {
@@ -46,47 +51,48 @@ describe("clipboard history", () => {
 	});
 
 	test("copies are listed newest first; Enter pastes the selected one and hides @smoke", async () => {
-		await copyResult("2+2");
-		await copyResult("3*3");
+		const four = await copyResult("2+2");
+		const nine = await copyResult("3*3");
 		await openHistory();
-		await sol().waitForText("9 (3*3)");
-		expect(await entries()).toEqual(["9 (3*3)", "4 (2+2)"]);
+		await sol().waitForText(nine);
+		expect(await entries()).toEqual([nine, four]);
 		const mark = await sol().effectsMark();
 		await sol().press("enter");
-		await sol().expectEffects([{ kind: "hide" }, { kind: "paste", text: "9 (3*3)" }], { since: mark });
-		expect(await sol().clipboard()).toBe("9 (3*3)");
+		await sol().expectEffects([{ kind: "hide" }, { kind: "paste", text: nine }], { since: mark });
+		expect(await sol().clipboard()).toBe(nine);
 	});
 
 	test("typing filters the history; Enter pastes the match and moves it to the top", async () => {
-		await copyResult("2+2");
-		await copyResult("3*3");
-		await copyResult("5*5");
+		const four = await copyResult("2+2");
+		const nine = await copyResult("3*3");
+		const twentyFive = await copyResult("5*5");
 		await openHistory();
-		await sol().type("2+2");
+		await sol().type(four);
 		await sol().settled();
-		expect(await entries()).toEqual(["2+2", "4 (2+2)"]); // the field, then the one match
+		expect(await entries()).toEqual([four, four]); // the field, then the one match
 		const mark = await sol().effectsMark();
 		await sol().press("enter");
-		await sol().expectEffects([{ kind: "paste", text: "4 (2+2)" }], { since: mark });
+		await sol().expectEffects([{ kind: "paste", text: four }], { since: mark });
 		await openHistory();
-		expect(await entries()).toEqual(["4 (2+2)", "25 (5*5)", "9 (3*3)"]);
+		expect(await entries()).toEqual([four, twentyFive, nine]);
 	});
 
 	test("Today: ⇧⌫ on a filtered list deletes the unfiltered list's item, and a query character", async () => {
-		await copyResult("2+2");
-		await copyResult("3*3");
+		const four = await copyResult("2+2");
+		// A result of three digits, so the filter still matches it alone with one character gone.
+		const gross = await copyResult("12*12");
 		await copyResult("5*5");
 		await openHistory();
-		await sol().type("3*3");
+		await sol().type(gross);
 		await sol().settled();
 		await sol().press("shift+backspace");
 		await sol().settled();
-		// The key also reaches the field.
-		expect(await entries()).toEqual(["3*", "9 (3*3)"]);
+		// The key also reaches the field (shown first).
+		expect(await entries()).toEqual([gross.slice(0, -1), gross]);
 		await sol().press("cmd+a");
 		await sol().press("backspace");
 		await sol().settled();
-		// The selected match was 9 (3*3), but the newest copy (25) went.
-		expect(await entries()).toEqual(["9 (3*3)", "4 (2+2)"]);
+		// The selected match was the 12*12 copy, but the newest copy (5*5) went.
+		expect(await entries()).toEqual([gross, four]);
 	});
 });

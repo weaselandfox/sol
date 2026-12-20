@@ -3,7 +3,7 @@
 // out of normal runs until then (see docs/fork/e2e-step3.md, "Acceptance tests").
 
 import { describe, expect, test } from "bun:test";
-import { setupSol } from "../driver";
+import { setupSol, waitFor } from "../driver";
 
 const sol = setupSol();
 
@@ -31,6 +31,11 @@ describe("spec 3: no-results state", () => {
 		await sol().click({ text: "Google" });
 		await sol().waitForText("DuckDuckGo");
 		await sol().click({ text: "DuckDuckGo" });
+		// The dropdown closes and shows the chosen engine only.
+		await waitFor(async () => {
+			const shown = await texts();
+			return shown.includes("DuckDuckGo") && !shown.includes("Google") ? true : undefined;
+		}, "the search engine dropdown to show DuckDuckGo only");
 		await sol().press("escape");
 		await sol().settled();
 		await sol().show();
