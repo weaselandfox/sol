@@ -352,7 +352,7 @@
         // Input keeps its order with the input before it: delivered only once Fabric has
         // passed on the UI events queued so far (see afterQueuedUIEvents).
         do {
-          deliver(try inputSteps(cmd, request)) { result in
+          deliver(try input(cmd, request)) { result in
             if case .success = result { self.keepMainLoopBusy(self.busyAfterInput) }
             done(result)
           }
@@ -424,40 +424,34 @@
 
     // MARK: Input
 
-    /// What `key` or `type` delivers (checked before anything is sent). A `type` is one step,
-    /// all its keys in one main run loop turn as before: a step per character (as a slow
-    /// typist's keys arrive) made JS handle and render every character on its own, which about
-    /// doubled the time of typing and settling (docs/fork/e2e-step5.md, "The settled flake").
-    private func inputSteps(_ cmd: String, _ request: [String: Any]) throws -> [() throws -> Void] {
+    /// What `key` or `type` delivers (checked before anything is sent). A `type` delivers all
+    /// its keys at once, as before: one main run loop turn per character (as a slow typist's
+    /// keys arrive) made JS handle and render every character on its own, which about doubled
+    /// the time of typing and settling (docs/fork/e2e-step5.md, "The settled flake").
+    private func input(_ cmd: String, _ request: [String: Any]) throws -> () throws -> Void {
       if cmd == "key" {
         guard let code = (request["code"] as? Int).flatMap({ UInt16(exactly: $0) }) else {
           throw BridgeError(description: "key needs a code from 0 to 65535")
         }
         let mods = request["mods"] as? [String] ?? []
         let chars = request["chars"] as? String
-        return [{ try self.press(keyCode: code, characters: chars, mods: mods) }]
+        return { try self.press(keyCode: code, characters: chars, mods: mods) }
       }
       guard let text = request["text"] as? String else { throw BridgeError(description: "type needs text") }
       if (request["via"] as? String) == "insert" {
-        return [{ try self.insert(text) }]
+        return { try self.insert(text) }
       }
-      return [{ for ch in text { try self.typeCharacter(ch) } }]
+      return { for ch in text { try self.typeCharacter(ch) } }
     }
 
-    /// Runs each step once the UI events queued before it have been passed on, then replies.
-    private func deliver(_ steps: [() throws -> Void], _ done: @escaping (Result<Any, Error>) -> Void) {
-      guard let step = steps.first else { return done(.success([:])) }
+    /// Runs `input` once the UI events queued before it have been passed on, then replies.
+    private func deliver(_ input: @escaping () throws -> Void, _ done: @escaping (Result<Any, Error>) -> Void) {
       afterQueuedUIEvents {
-        // A step runs while the main run loop is about to wait, after Fabric's observer of
-        // that moment: woken, the loop takes one more turn and Fabric passes on what the step
+        // This runs while the main run loop is about to wait, after Fabric's observer of that
+        // moment: woken, the loop takes one more turn and Fabric passes on what the input
         // queued, instead of keeping it until something else wakes the loop.
         defer { CFRunLoopWakeUp(CFRunLoopGetMain()) }
-        do {
-          try step()
-        } catch {
-          return done(.failure(error))
-        }
-        self.deliver(Array(steps.dropFirst()), done)
+        done(Result { try input() }.map { [:] as Any })
       }
     }
 
