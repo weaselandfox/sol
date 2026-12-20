@@ -3,7 +3,8 @@
 
 import { describe, expect, test } from "bun:test";
 import { junitTests } from "./map";
-import { acceptanceTurnedOn, classify, ignoredPatterns } from "./select";
+import type { CoverageMap } from "./map";
+import { acceptanceTurnedOn, classify, driftEffects, ignoredPatterns, mapSelection } from "./select";
 import { changedTests, parseTests } from "./tests";
 
 const FILE = `import { describe, expect, test } from "bun:test";
@@ -156,4 +157,59 @@ test("junitTests reads full names in report order, skipped ones marked", () => {
 		{ file: "e2e/a.test.ts", name: "d & e f t > 2", skipped: false },
 		{ file: "e2e/a.test.ts", name: "t1", skipped: false },
 	]);
+});
+
+describe("selection through the map", () => {
+	const parsed = new Map([
+		["e2e/a.test.ts", parseTests('test("one", () => {}); test("two", () => {});')],
+		["e2e/b.test.ts", parseTests('test("three", () => {});')],
+	]);
+	const map: CoverageMap = {
+		version: 1,
+		commit: "",
+		uncommitted: [],
+		builtAt: "",
+		files: {
+			"e2e/a.test.ts": { launch: ["src/start.ts"], tests: { one: ["src/start.ts", "src/one.ts"], two: [] } },
+			"e2e/b.test.ts": { launch: [], tests: { three: ["src/three.ts"] } },
+		},
+	};
+	const selected = (changed: string[]) =>
+		[...new Set(mapSelection(parsed, map, new Set(changed)).map((pick) => pick.test.name))].sort();
+
+	test("a file the launch ran selects every test of that test file, also when a test ran it too", () => {
+		expect(selected(["src/start.ts"])).toEqual(["one", "two"]);
+	});
+
+	test("a file one test ran selects that test", () => {
+		expect(selected(["src/three.ts"])).toEqual(["three"]);
+	});
+
+	const known = new Set(["src/start.ts", "src/one.ts", "src/three.ts"]);
+	const none = () => null;
+
+	test("code changed since the map was built is intersected with the map", () => {
+		const effects = driftEffects([{ path: "src/three.ts", kind: "code", why: "app code" }], known, none);
+		expect(effects).toMatchObject({ code: ["src/three.ts"], full: [] });
+		expect(selected(effects.code)).toEqual(["three"]);
+	});
+
+	test("code changed since the map was built that the map doesn't know: full run", () => {
+		const effects = driftEffects([{ path: "src/new.ts", kind: "code", why: "app code" }], known, none);
+		expect(effects.full).toEqual(["src/new.ts changed since the map was built and is not in the map"]);
+	});
+
+	test("infrastructure changed since the map was built: full run", () => {
+		const effects = driftEffects([{ path: "e2e/driver/index.ts", kind: "infra", why: "e2e driver" }], known, none);
+		expect(effects.full).toEqual(["e2e/driver/index.ts changed since the map was built (e2e driver)"]);
+	});
+
+	test("a test changed since the map was built is selected, apart from the burn-in", () => {
+		const two = parseTests('test("two", () => {});').tests;
+		const effects = driftEffects([{ path: "e2e/a.test.ts", kind: "test", why: "test file" }], known, (path) =>
+			path === "e2e/a.test.ts" ? two : null,
+		);
+		expect([...effects.tests]).toEqual([["e2e/a.test.ts", two]]);
+		expect(effects).toMatchObject({ code: [], full: [], notes: [{ path: "e2e/a.test.ts", note: "test file: 1 changed" }] });
+	});
 });
