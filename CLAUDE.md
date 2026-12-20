@@ -44,7 +44,9 @@ One time: `./scripts/setup.sh`, then `bun install` and `cd macos && LANG=en_US.U
   (`e2e/acceptance/`) fail by design, so `bunfig.toml` leaves them out; run them with
   `bun test e2e/acceptance --path-ignore-patterns=`, and drop a spec's line from `bunfig.toml`
   in its PR. How to write tests: `docs/fork/e2e-step3.md`. Random order, burn-in, quarantine,
-  failure artifacts (`build/e2e-artifacts/`) and the e2e gates: `docs/fork/e2e-step5.md`.
+  failure artifacts (`build/e2e-artifacts/`) and the e2e gates: `docs/fork/e2e-step5.md`. CI
+  (`.github/workflows/e2e.yml`, pushes to `fork/**`) runs the suite and the OS smoke
+  (`e2e/os/`: real keyboard input, CI only, never run it locally): `docs/fork/e2e-step7.md`.
 
 Settings live in `~/.config/sol/` whatever the bundle id, so any Sol build on this Mac shares
 them; don't run two at once.
