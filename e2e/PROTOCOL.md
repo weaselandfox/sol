@@ -32,6 +32,7 @@ once) with these arguments:
 | `-SolOSVersion <version>` | The macOS version the app reports to its own logic (emoji support, the `OSVersion` constant); default `26.0`, so results don't change with the machine's macOS. |
 | `-SolAppearance light\|dark` | Pinned appearance; default `light`. The system's appearance changes don't reach the app. |
 | env `SOL_E2E_BUSY_AFTER_INPUT_MS` | Optional, for `e2e/settled.test.ts`; default `0`. After each `key` and `type`, the app holds that input back from its logic for this many milliseconds, as a busy main thread does under load. Everything that waits for input must still wait for it, and input must keep its order (see *Settled*): `settled` then takes at least about that long. |
+| env `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS` | Optional, for `e2e/settled.test.ts`; default `0`. After each `key` and `type`, the app's logic is kept busy for this many milliseconds, as under load: what reaches it meanwhile waits. Input, `show` and `hide` must still keep their order (see *Settled*). |
 
 The driver copies the fixture (by default `default`, below) into the config root before
 launching, so the app starts from the same state `reset` gives, and fails the launch if the
@@ -102,8 +103,8 @@ app doesn't speak fails with an error.
 | `hello` | `token`, `protocol` | `{"protocol": 5, "app": "sol", "pid": n}` |
 | `reset` | optional `fixture` (absolute path of a fixture directory), optional `files` (`{relativePath: content}`) | `{"ms": n, "lateErrors": [...]}`, once the app is back in the ready state. See *Reset*. |
 | `settled` | | `{"ms": n}`, once the app has handled everything sent before and shows the result. See *Settled*. |
-| `show` | | `{}`. Shows the panel as the global hotkey would. |
-| `hide` | | `{}`. Hides the panel. |
+| `show` | | `{}`. Shows the panel as the global hotkey would, once the app has caught up with what came before (see *Settled*), and replies once settled: the app has handled the show and shows the result. |
+| `hide` | | `{}`. Hides the panel, likewise. |
 | `key` | `code` (macOS virtual key code), `mods` (`cmd`, `shift`, `ctrl`, `alt`), optional `chars` | `{}`. Delivers one key press the way AppKit would for the panel: modifier changes first (as `flagsChanged`), then the app's key handling (its local key monitor), and if that passes the key on: with ⌘, the window's key equivalents and then the main menu (so ⌘A, ⌘C, ⌘V, ⌘Z work in the field); otherwise, or if none took it, the focused view. |
 | `type` | `text`, optional `via` (`keys`, default, or `insert`) | `{}`. Types text into the focused field: key by key through the app's key handling (`keys`), or as one text input (`insert`). |
 | `click` | `element` (an identifier) or `text` (an exact text) | `{}`. Once settled (see *Settled*: what came before, typed text included, has been handled and rendered), clicks the first visible element with that identifier or text (a button's label, say), at its centre, as a left mouse click on the panel would; a text field (or text view) instead takes the keyboard focus. The panel stays non-activating and never becomes key, so the user's focus is untouched. Fails if there is no such element, if something else still covers its centre after a second of settling, or if it is a native AppKit control (`NSControl`: button, switch, slider, pop-up menu), whose mouse tracking would block the app. React Native views (`Pressable`, `Touchable…`) work; React Native macOS's `Switch` is an `NSSwitch` and is refused. |
@@ -159,15 +160,21 @@ whatever its UI framework queues.) The same holds for `click`, which settles fir
 is already in the clipboard history. Work that waits on something outside the app (a network
 response, a timer, a file watcher) may finish later: wait for its result instead.
 
-Commands that deliver input (`key`, `type`, `click`) keep their order with the input of
-commands that replied before them: the app's logic handles a key only after the text typed before it, even where the app
-gets keys by a faster path than text changes. (Sol's key handling reaches JS at once, while
-Fabric still holds the typed text; the bridge delivers each `key` and `type` only once Fabric
-has passed on what came before.) So `type("2+2")` then `press("enter")` acts on "2+2"
-without a `settled` in between. (A client that sends a command before the previous one has
-replied gets no order between them.) Within one `type`, the keys arrive together, as from a
-fast typist, and the order of its keys and its text changes isn't guaranteed; a test that needs
-the app to react between keys sends them as separate commands.
+Commands that deliver input or change the panel (`key`, `type`, `show`, `hide`, and `click`,
+which settles first) act only once the app's logic has caught up with everything that came
+before them: the input of commands that replied before them (the app's logic handles a key
+only after the text typed before it, even where the app gets keys by a faster path than text
+changes), and what the app did on its own meanwhile (hiding the panel after Enter launched
+an app, say). So `type("2+2")` then `press("enter")` acts on "2+2" without a `settled` in
+between, and after Enter has hidden the panel, `show` then `type("cal")` leaves "cal" in the
+field, not cleared by the hide. (Sol's key handling and the panel's onShow and onHide reach
+JS at once, while Fabric holds text changes and hands them to JS in batches; a batch already
+waiting in JS's queue takes every change made until it runs. The bridge acts only once JS
+has answered a request sent after Fabric's latest batch: see `docs/fork/e2e-step5.md`, "The
+settled flake" and "The search flake".) A client that sends a command before the previous
+one has replied gets no order between them. Within one `type`, the keys arrive together, as
+from a fast typist, and the order of its keys and its text changes isn't guaranteed; a test
+that needs the app to react between keys sends them as separate commands.
 
 Two things `settled` (and `reset`, which uses it) does not wait for:
 

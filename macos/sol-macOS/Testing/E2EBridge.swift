@@ -219,7 +219,7 @@
     /// busy, a request sent straight away overtakes them: `settled` then answered before JS had
     /// even seen the typed text (docs/fork/e2e-step5.md, "The settled flake"). Sent from here,
     /// the request is queued behind them, and JS handles them first. Keys take the fast path
-    /// too (HotKeyManager's keyDown event to JS), so `key` and `type` deliver from here as well.
+    /// too (HotKeyManager's keyDown event to JS), so input waits for a request (see deliver).
     private func afterQueuedUIEvents(_ block: @escaping () -> Void) {
       let observer = CFRunLoopObserverCreateWithHandler(
         nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max
@@ -232,6 +232,20 @@
     /// does under load, so Fabric holds the input's UI events back that long.
     private let busyAfterInput =
       (Double(ProcessInfo.processInfo.environment["SOL_E2E_BUSY_AFTER_INPUT_MS"] ?? "") ?? 0) / 1000
+
+    /// Experiment knob for e2e/settled.test.ts, read at launch: after `key` and `type`, keeps
+    /// the app's JS thread busy for this many milliseconds, as a slow JS thread is under load,
+    /// so what reaches JS meanwhile waits in its queue (and Fabric's event beats with it).
+    private let busyLogicAfterInput =
+      Int(ProcessInfo.processInfo.environment["SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS"] ?? "") ?? 0
+
+    /// Queues a busy wait on the JS thread (`busy`, src/testing/bridge.ts); nobody waits for
+    /// its answer (id -1).
+    private func keepJSBusy(_ ms: Int) {
+      guard ms > 0, jsReady else { return }
+      SolEmitter.sharedInstance.dispatch(
+        name: "e2eRequest", body: ["id": -1, "cmd": "busy", "args": ["ms": ms]])
+    }
 
     private final class BusyLoop {
       let until: Double
@@ -348,12 +362,25 @@
           }
         }
         attempt()
+      case "show", "hide":
+        // Like input, acts once the app has caught up with what came before (see deliver);
+        // then settles, as the global hotkey's user only types once the panel has appeared:
+        // the app has handled onShow / onHide and rendered what they changed (a hide clears
+        // the query), so the field holds what the app shows, not a stale text.
+        deliver({
+          if cmd == "show" { PanelManager.shared.showWindow() } else { PanelManager.shared.hideWindow() }
+        }) { result in
+          if case .failure = result { return done(result) }
+          self.settle(done)
+        }
       case "key", "type":
-        // Input keeps its order with the input before it: delivered only once Fabric has
-        // passed on the UI events queued so far (see afterQueuedUIEvents).
+        // Input keeps its order with what came before it: see deliver.
         do {
           deliver(try input(cmd, request)) { result in
-            if case .success = result { self.keepMainLoopBusy(self.busyAfterInput) }
+            if case .success = result {
+              self.keepMainLoopBusy(self.busyAfterInput)
+              self.keepJSBusy(self.busyLogicAfterInput)
+            }
             done(result)
           }
         } catch {
@@ -388,12 +415,6 @@
           "protocol": E2EBridge.protocolVersion, "app": "sol",
           "pid": Int(ProcessInfo.processInfo.processIdentifier),
         ]
-      case "show":
-        PanelManager.shared.showWindow()
-        return [:]
-      case "hide":
-        PanelManager.shared.hideWindow()
-        return [:]
       case "tree":
         guard let content = panel?.contentView else { return [] }
         var nodes: [[String: Any]] = []
@@ -446,13 +467,23 @@
       return { for ch in text { try self.typeCharacter(ch) } }
     }
 
-    /// Runs `input` once the UI events queued before it have been passed on, then replies.
+    /// Runs `input` once JS has caught up with everything the app received before it, then
+    /// replies. Two orders are at stake (docs/fork/e2e-step5.md, "The settled flake" and "The
+    /// search flake"):
+    /// - UI events Fabric still holds (typed text) must reach JS before what the input sends
+    ///   at once (a key's handler, the panel's onShow / onHide). askJS sends `caughtUp` only
+    ///   after Fabric has passed them on.
+    /// - What the app sent JS before (the panel's onHide when it hid itself, a key's handler)
+    ///   must reach JS before the input's UI events. Fabric hands its events over in a beat,
+    ///   and a beat already in JS's queue takes every event queued until it runs: while JS is
+    ///   busy, typed text joined a beat queued before the onHide and overtook it. Once JS has
+    ///   answered `caughtUp`, no beat from before is left waiting, and the app's reactions to
+    ///   what came before (a render from onHide, say) are already queued ahead of the input.
+    /// The input runs from the main queue, so Fabric passes on its events when the main run
+    /// loop next goes idle.
     private func deliver(_ input: @escaping () throws -> Void, _ done: @escaping (Result<Any, Error>) -> Void) {
-      afterQueuedUIEvents {
-        // This runs while the main run loop is about to wait, after Fabric's observer of that
-        // moment: woken, the loop takes one more turn and Fabric passes on what the input
-        // queued, instead of keeping it until something else wakes the loop.
-        defer { CFRunLoopWakeUp(CFRunLoopGetMain()) }
+      askJS("caughtUp") { caughtUp in
+        if case .failure(let error) = caughtUp { return done(.failure(error)) }
         done(Result { try input() }.map { [:] as Any })
       }
     }

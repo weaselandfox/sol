@@ -84,6 +84,20 @@ function countRequests() {
 const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 	coverage,
 
+	/** Answers at once: JS has run everything queued before this request. */
+	async caughtUp() {
+		return {};
+	},
+
+	/** The busy-logic knob (SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS): holds the JS thread for `ms`. */
+	async busy({ ms }) {
+		const end = Date.now() + (typeof ms === "number" ? ms : 0);
+		while (Date.now() < end) {
+			// Busy on purpose: nothing else runs on the JS thread meanwhile.
+		}
+		return {};
+	},
+
 	async settled() {
 		await settle();
 		return {};

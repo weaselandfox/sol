@@ -370,6 +370,87 @@ None needed a change beyond the fix.
 which the field editor handles natively). The first two were exposed to the same race; the
 bridge fix covers them, so none needed a change.
 
+## The search flake
+
+Seen once by Track D's CI on `main` at `8c255cf` (GitHub run 50652972028, a hosted runner,
+the app slower since step 4's coverage): `search.test.ts` "prefix matches list
+alphabetically until one is used; then it comes first" timed out at its second `expectRow`
+(line 66): `search-row-0` stayed empty for 2 s. The same test passed at `c7bf3ff`. The failure
+artifacts showed what happened: the test typed "cal", pressed Down and Enter (the app
+launched Calendar and hid itself), then `show`, ⌘A, `type("cal")` and `settled` (145 ms),
+and for the next 2 s the field and the app's query (`debug-state.json`) were both empty. Not a
+slow app, so not a 2 s limit that is too tight: the typed text was wiped.
+
+**Root cause: typed text overtook the panel's onHide inside the app.** The app's `onHide`
+(`src/stores/ui.store.tsx:915-925`) clears the query. `PanelManager.hideWindow`
+(`macos/sol-macOS/managers/PanelManager.swift:44-49`) sends it to JS as a device event
+(`SolEmitter.onHide` → `enqueueJSCall`), queued for the JS thread at once; `showWindow` sends
+`onShow` the same way. Typed text goes the other way, through Fabric's event queue and a beat
+(see *The settled flake*). A beat that is already in JS's queue takes every event queued until
+it runs (`isBeatCallbackScheduled_`, `EventBeat.cpp:55-59`). So when JS is busy and a beat from
+before the hide is still waiting in its queue, text typed after `show` joins that beat and
+reaches JS before `onHide` and `onShow`: JS sets the query to "cal", then `onHide` clears it,
+and the render of "" also clears the field (its event count matches by then). The input-order
+fix of *The settled flake* didn't cover this direction: it kept typed text ahead of what is
+sent after it, not behind what was sent before it.
+
+Confirmed with a JS-side trace (an experiment, not committed: the app recorded `onHide`,
+`onShow` and every `setQuery` as effects). In a passing run JS saw `hide`, `onHide` (query
+cleared), `show`, `onShow`, then "c", "ca", "cal". In the three local failures (below) the
+`hide` and `show` effects were recorded on the main thread before the typing, but JS saw "c",
+"ca", "cal" first, then `onHide` (query cleared) and `onShow`: the CI failure exactly.
+
+**Real users** can in principle hit the same race: Sol launches something with Enter and
+hides, the user brings Sol back with the hotkey and types, all while the JS thread is still
+busy with work from before the hide and a beat is waiting in its queue. The typed text then
+disappears. A person takes far longer than the test's 5 ms to reopen Sol and type, so this
+needs a JS thread stalled for that long (heavy load); it has not been reported. It is an
+ordering property of React Native (device events and Fabric events have no order between
+them) that the app's `onHide` exposes; an app-side guard would be to skip the clearing in
+`onHide` when the panel is visible again by the time it runs. Not changed here: this step
+fixes the test seam, where the suite drives input faster than any user.
+
+**Reproduced.** Under CPU load (12 `yes` processes, load average up to 72, holding the lock),
+`bun test e2e/characterization/search.test.ts -t "prefix matches" --rerun-each 40` failed 3
+of 40 on `main`'s code with exactly the CI symptom; without load, 40 of 40 passed. A new knob
+makes it deterministic: `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS` keeps the JS thread busy for that
+long after each `key` and `type` (the bridge queues a `busy` request to JS), as a slow JS
+thread is under load.
+
+**Fix (test seam).** `key`, `type`, `show` and `hide` now act only once JS has caught up: the
+bridge first sends JS a `caughtUp` request (after Fabric has passed on its queued events, as
+every request does) and acts when JS answers. By then JS has run everything queued before,
+including any beat from before and the app's own `onHide`, so the input's events start a new
+beat behind them. `show` and `hide` then also settle before replying, as a user of the global
+hotkey only types once the panel is there: the app has handled `onShow` / `onHide` and
+rendered what they changed (the cleared field), so what is typed next lands in the field the
+app shows. `click` already settled first. `PROTOCOL.md` § Settled states the rule for all of
+them (input and the panel's changes act only once the app has caught up with everything before
+them, what the app did on its own included), the `show` and `hide` rows say they settle, and
+§ Launching documents the new knob by behaviour. The guarantee is new for an implementation, so
+the protocol goes to version 6, in its own commit. Cost: one JS round trip per `key` and
+`type`, and a settle per `show` and `hide` (see *Timings*).
+
+**Regression proof:** `e2e/settled.test.ts` gains, in its busy-main-thread app and in a second
+app with the busy-logic knob at 300 ms, two tests each: type "cal", hide the panel (with `hide`,
+or with Escape, the app hiding itself), `show`, type "x", `settled`, then the field must hold
+"x" and the panel be visible. With the old order (an experiment-only switch, not committed,
+that delivered as before this fix) all four failed in each of 5 runs: "calx" twice (the hide's
+clearing came before the text typed before it, or too late for the field), the panel hidden at
+the end (the app's `onHide` after `onShow`), and, with the busy JS thread and Escape, an empty
+field: the CI failure. With the fix all six tests of the file passed in each of 4 runs.
+
+**Sweep: input right after `show`, without a settle.** Every `show` in the e2e tests, with the
+driver call after it: only `search.test.ts:64` (the flaky test: `show`, then `search`, which
+types before it settles) typed straight after the app had hidden itself. Every other `show` is
+followed by `settled` (`clipboard.test.ts:13`, `emoji.test.ts:10`, `scratchpad.test.ts:10`,
+`search.test.ts:137`, `settings.test.ts:10`, `window-manager.test.ts:11`, `protocol.test.ts:268,280`,
+`spike.test.ts:51`, `spec-03.test.ts:41`, `spec-04.test.ts:32`, `spec-05.test.ts:54`), whose
+request also runs after the waiting beat and the `onHide`, or by a wait with no input
+(`search.test.ts:127`). Keys after typed text whose own JS handler could be overtaken the same
+way (`scratchpad.test.ts:22-24`, `quick-links.test.ts:64-66`) are covered by the same fix; in
+both the key's handler doesn't depend on the text. No test needed a change.
+
 ## Timings
 
 Measured on 2026-12-20 on the shared Mac (Apple Silicon, 10 cores) **while other sessions

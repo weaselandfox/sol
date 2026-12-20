@@ -3,12 +3,32 @@
 // build's knob SOL_E2E_BUSY_AFTER_INPUT_MS: after each key or typed text its main run loop
 // stays busy that long, as under heavy load, so React Native holds the text field's change
 // events back. Reading straight after `settled` must still show the typed text's result, and
-// a key pressed after typed text must act on that text.
+// a key pressed after typed text must act on that text. A second app runs with
+// SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: after each key or typed text its JS thread stays busy
+// that long, so what reaches JS meanwhile waits in its queue (the search flake). In both,
+// hiding and showing the panel must keep their order with the text typed before and after.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { Sol } from "./driver";
 
 const BUSY_MS = 300;
+
+/**
+ * Types, hides the panel (with `hide`, or with Escape, the app hiding itself), shows it and
+ * types again without waiting. The hide clears the query, so only the text typed after it is
+ * left, as when a user does the same.
+ */
+async function typeHideShowType(sol: Sol, hideWith: "hide" | "escape") {
+	await sol.type("cal");
+	if (hideWith === "hide") await sol.hide();
+	else await sol.press("escape");
+	await sol.show();
+	await sol.type("x");
+	await sol.settled();
+	expect((await sol.textsOf("search-input"))?.[0]).toBe("x");
+	expect((await sol.window()).visible).toBe(true);
+	await sol.expectNoErrors();
+}
 
 describe("settled while the main thread is busy", () => {
 	let sol: Sol;
@@ -52,5 +72,37 @@ describe("settled while the main thread is busy", () => {
 		await sol.expectEffects([{ kind: "toast", text: "Copied to clipboard" }]);
 		expect(await sol.clipboard()).toBe("9 (3*3)");
 		await sol.expectNoErrors();
+	}, 15_000);
+
+	test("hide and show keep their order with the text typed around them", async () => {
+		await typeHideShowType(sol, "hide");
+	}, 15_000);
+
+	test("the app's own hide (Escape) keeps its order with the text typed around it", async () => {
+		await typeHideShowType(sol, "escape");
+	}, 15_000);
+});
+
+describe("input while the app's logic is busy", () => {
+	let sol: Sol;
+
+	beforeAll(async () => {
+		sol = await Sol.launch({ env: { SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: String(BUSY_MS) } });
+	}, 30_000);
+
+	afterAll(async () => {
+		await sol?.quit();
+	});
+
+	beforeEach(async () => {
+		await sol.reset();
+	});
+
+	test("hide and show keep their order with the text typed around them", async () => {
+		await typeHideShowType(sol, "hide");
+	}, 15_000);
+
+	test("the app's own hide (Escape) keeps its order with the text typed around it", async () => {
+		await typeHideShowType(sol, "escape");
 	}, 15_000);
 });
