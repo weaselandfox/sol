@@ -105,6 +105,8 @@ export function untrack(app: ArtifactSource) {
 export type TestInfo = {
 	file: string;
 	name: string;
+	/** The names of the enclosing describes and the test's (`name` joins them with " > "). */
+	parts?: string[];
 	finished?: boolean;
 	/** What the test body threw, kept for gathering after the test (outside its time limit). */
 	error?: unknown;
@@ -118,9 +120,9 @@ export function testStarted(test: TestInfo) {
 	lastTest = test;
 }
 
-/** The full name of the test that ran last (describes and test joined by " > "), if any. */
-export function lastTestName(): string | undefined {
-	return lastTest?.name;
+/** The name parts of the test that ran last (its describes', then its own), if any. */
+export function lastTestParts(): string[] | undefined {
+	return lastTest?.parts;
 }
 
 /** Bun loads a file's tests, then runs them, then the next file: the last file seen is the one running. */

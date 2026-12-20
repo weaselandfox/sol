@@ -498,11 +498,16 @@ async function fullRun(writesMap: boolean): Promise<number> {
 		...paths(git(["ls-files", "-z", "--others", "--exclude-standard"])),
 	].sort();
 	const started = performance.now();
-	const junit = ["junit.xml", "junit-quarantine.xml"]
-		.map((name) => join(RUN, name))
-		.filter((path) => existsSync(path))
-		.flatMap((path) => junitTests(readFileSync(path, "utf8")));
-	const map = await buildMap({ records, junit, app: APP, commit, uncommitted });
+	const report = (name: string) => {
+		const path = join(RUN, name);
+		return existsSync(path) ? junitTests(readFileSync(path, "utf8")) : [];
+	};
+	// Quarantined tests ran apart and never gate: one that failed or timed out (bun killed its
+	// app, so no record) stays out of the map, and is selected as "not in the map yet".
+	const quarantined = report("junit-quarantine.xml");
+	const leaveOut = quarantined.filter((test) => test.failed);
+	const junit = [...report("junit.xml"), ...quarantined];
+	const map = await buildMap({ records, junit, leaveOut, app: APP, commit, uncommitted });
 	writeMap(MAP, map);
 	const tests = Object.values(map.files).reduce((sum, file) => sum + Object.keys(file?.tests ?? {}).length, 0);
 	console.log(

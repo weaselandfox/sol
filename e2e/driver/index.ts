@@ -689,8 +689,8 @@ export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
 	afterEach(async () => {
 		// A failed test's artifacts first: the error check below clears the test errors.
 		await gatherAfterTest();
-		if (sol) await collectCoverage(sol, file, "test");
 		try {
+			if (sol) await collectCoverage(sol, file, "test"); // per-test coverage, when a run collects it
 			await sol?.expectNoErrors();
 		} catch (error) {
 			await collectHookFailure("after-test", error);

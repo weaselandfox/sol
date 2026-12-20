@@ -216,8 +216,17 @@ first; this branch was rebased onto it. How the two fit:
   stays last: the selection runs once the gates passed.
 - **Records are named** by the preload (above), so the map doesn't depend on test order.
 - **A `bun test` that a test starts itself** (`artifacts.test.ts` runs fixtures in a child
-  run) inherits `SOL_E2E_COVERAGE_DIR` but collects nothing: the first bun process that
-  loads the driver owns the collection (`SOL_E2E_COVERAGE_OWNER`).
+  run) inherits `SOL_E2E_COVERAGE_DIR` but collects nothing: the bun process that asked
+  for coverage claims it (`SOL_E2E_COVERAGE_OWNER`, its pid) in the preload, before any test
+  file loads. Claiming it when the driver first loads wasn't enough: in random order
+  `artifacts.test.ts`, which doesn't load the driver, can run first, and its child run then
+  claimed the collection and wrote records for no test of the run, so the map build failed
+  (about one full run in 15). `e2e/tools/affected.test.ts` runs a driver-less fixture that
+  starts a child run first and checks that only the parent collects.
+- **Quarantined tests never gate the map either.** A quarantined test that fails or times
+  out (bun kills its app, so it leaves no record) is left out of the map on both sides of
+  the match, so the map is still written and the test counts as "not in the map yet" (any
+  code change selects it). A quarantined test that passes is mapped like any other.
 - **Kinds of step 5's files:** `e2e/tools/` (gates, run wrapper, quarantine, their tests and
   fixtures), `e2e/quarantine.json` and the three `scripts/e2e-*.sh` are infrastructure (a
   full run); `e2e/driver/artifacts.ts`, `preload.ts` and `sweep.ts` are under `e2e/driver/`,
@@ -229,10 +238,11 @@ first; this branch was rebased onto it. How the two fit:
   `protocol.test.ts > coverage > refuses a profile path that isn't absolute` (it asserts the
   bridge's error reply, like the two protocol tests already listed). The seams list needs
   nothing new (`E2ECoverage.swift` and `src/testing/coverage*` are in the test-mode folders).
-- **`[acceptance-change]`:** this branch changes `e2e/driver/` (the coverage hook, and
-  `lastTestName()` in `artifacts.ts`) and `e2e/tools/` (the moved tests, the exemption), so
-  the `acceptance` gate wants the tag; the integration commit carries it, and the change
-  needs the maintainer's OK as step 5's docs say.
+- **`[acceptance-change]`:** this branch changes `e2e/driver/` (the coverage hook; in
+  step 5's files, the test's name parts in `preload.ts` and `artifacts.ts` →
+  `lastTestParts()`, and the preload loading `coverage.ts`) and `e2e/tools/` (the moved
+  tests, a fixture, the exemption), so the `acceptance` gate wants the tag; the commits that
+  change them carry it, and the change needs the maintainer's OK as step 5's docs say.
 
 Measured after the rebase (`eae3651`, holding the lock, load 3.5 to 6.5):
 
@@ -245,9 +255,10 @@ Measured after the rebase (`eae3651`, holding the lock, load 3.5 to 6.5):
 ## Decisions and deviations
 
 - **Coverage is always on in the E2E build**, not a separate instrumented build. Measured
-  below: it costs about 5 s (+15 %) of a ~35 s full suite and +25 % of the per-test median on the full suite and about 4 s on a build, so one build
-  serves normal runs and map rebuilds alike, and a full run never needs a second, cold build
-  (a separate derived-data directory would rebuild every pod first). What the E2E
+  below: it costs about 5 s (+15 %) of a ~35 s full suite, +25 % of the per-test median and
+  about 4 s on a build, so one build serves normal runs and map rebuilds alike, and a full
+  run never needs a second, cold build (a separate derived-data directory would rebuild
+  every pod first). What the E2E
   configuration sets in `project.pbxproj`: `CLANG_COVERAGE_MAPPING = YES` (Xcode's own
   coverage switch: `-profile-generate -profile-coverage-mapping` for Swift,
   `-fprofile-instr-generate -fcoverage-mapping` for clang, the profile runtime at link time,
@@ -258,39 +269,45 @@ Measured after the rebase (`eae3651`, holding the lock, load 3.5 to 6.5):
 - **JS instrumentation through its own Metro config**, not `babel.config.js`: the config wraps
   `metro.config.js` and swaps in `src/testing/coverage-transformer.js` (React Native's Babel
   transformer plus `babel-plugin-istanbul` for `src/`), so no upstream file changes.
-  `babel-plugin-istanbul` comes with `babel-jest`, already a dev dependency; adding it to
-  `package.json` made bun re-hoist unrelated packages in `bun.lock` (`js-yaml` 4 → 3 at the
-  top), so it stays a transitive one.
+  `babel-plugin-istanbul` is a dev dependency, pinned to 6.1.1, the version `babel-jest`
+  already brought: one line in `package.json` and one in `bun.lock` (the root's
+  dependencies; the package itself was already in the lock). A first try with
+  `bun add -d` re-hoisted unrelated packages in `bun.lock` (`js-yaml` 4 → 3), so the lock
+  line was added by hand; `bun install --frozen-lockfile` and a plain `bun install` accept
+  it and leave the lock as it is.
 - **The instrumented bundle doesn't use Metro's shared cache** (`cacheStores: []`). Metro's
   cache key leaves out `babelTransformerPath` (NativeWind's transformer has no
   `getCacheKey`), and the cache lives in `$TMPDIR`, shared by every Sol build on the Mac. The
   first instrumented build without this came out with only 30 of its 78 `src/` modules
   instrumented (run alone, the transformer instruments all of them): most likely the other
   48 came from a build running at the same time in another worktree, which in turn could
-  have picked up the 30 instrumented ones. The bundle script passes `--reset-cache` anyway, so nothing is lost. (Any build that
-  ran next to that one, on 2026-12-20 around 13:13, is worth rebuilding.)
+  have picked up the 30 instrumented ones. The bundle script passes `--reset-cache` anyway,
+  so nothing is lost. (Any build that ran next to that one, on 2026-12-20 around 13:13, is
+  worth rebuilding.)
 - **Native files from functions:** one `llvm-cov export` gives each instrumented function's
   file; each test's profile then needs only `llvm-profdata show --covered` (file-local
   functions carry their file in their name). That takes the map build from about 1.5 s per
   test (`llvm-cov export` per profile) to under half a second for the whole run.
 - **Which test a record belongs to:** bun gives an `afterEach` no test name, but step 5's
-  preload (`e2e/driver/preload.ts`) notes each test's full name, so a test record carries it
-  (`artifacts.ts` → `lastTestName()`). The map build checks the records of each file against
+  preload (`e2e/driver/preload.ts`) notes each test's name parts, so a test record carries
+  the full name as `-t` sees it (`artifacts.ts` → `lastTestParts()`, joined by spaces, so a
+  ` > ` inside a name stays as it is). The map build checks the records of each file against
   bun's JUnit report: the same tests, each as often as it ran; otherwise the map isn't
   written (it must never name the wrong test). That holds in step 5's random order, where
   pairing by order would depend on the report listing tests as they ran. (The first version
-  paired by order, before step 5 was in.) Only a passing full run writes the map. The driver finds the test file on the stack;
-  a record it can't place (`relaunch()` called through an async helper, say) fails the map
-  build instead of being dropped.
+  paired by order, before step 5 was in.) Only a passing full run writes the map. The
+  driver finds the test file on the stack; a record it can't place (`relaunch()` called
+  through an async helper, say) fails the map build instead of being dropped.
 - **The app runs in its config root.** The LLVM profile runtime creates an empty
   `default.profraw` in the working directory at launch; the driver now starts the app with
   its config root as working directory (`PROTOCOL.md` → *Launching*), so nothing lands in the
   repo.
 - **Selection is per test, not per file.** The map has test granularity, and a test file
   holds tests of many areas (`search.test.ts` has 17), so a file-level selection would run
-  most of the suite for most changes. One `scripts/e2e-run.sh <files> -t '^(?:…)$'` runs the selected
-  tests; a name shared by two selected files runs in both (a harmless extra). bun still
-  launches one app per file that has a selected test, which dominates small selections.
+  most of the suite for most changes. One `scripts/e2e-run.sh <files> -t '^(?:…)$'` runs
+  the selected tests; a name shared by two selected files runs in both (a harmless extra).
+  bun still launches one app per file that has a selected test, which dominates small
+  selections.
 - **Launch coverage.** What the app runs while starting (module top levels, store
   constructors, listeners being registered) runs once per file, before any test, so it
   can't be put on one test. The map keeps it per file, and a changed file the start ran
@@ -341,7 +358,8 @@ Measured after the rebase (`eae3651`, holding the lock, load 3.5 to 6.5):
   lands second takes the next number and adds its line to `PROTOCOL.md`'s version notes
   (the number lives in `E2EBridge.swift` and `e2e/driver/index.ts`); expect a merge conflict
   there.
-- Upstream files: none. Fork hot spots: `E2EBridge.swift` (protocol 4, one `case`),
+- Upstream files: `package.json` and `bun.lock` (one line each, the dev dependency). Fork
+  hot spots: `E2EBridge.swift` (protocol 4, one `case`),
   `src/testing/bridge.ts` (one handler), `e2e/driver/index.ts` (protocol 4, the hooks in
   `setupSol` and `relaunch`, the working directory), `project.pbxproj` (the new file and three
   settings of the E2E configuration), `check.sh` (one line).
@@ -381,10 +399,6 @@ Other runs:
 
 ## Still open
 
-- `babel-plugin-istanbul` is used as `babel-jest`'s dependency, not declared in
-  `package.json` (declaring it re-hoisted `bun.lock`, above). If `babel-jest` stops bringing
-  it, the E2E build fails with an error that says so; declaring it (and accepting the
-  re-hoist) is the maintainer's call.
 - Line-level selection (istanbul and LLVM both know lines) would tell a change to a file's
   start-up code from one in a function a test runs, and select less for big files like
   `ui.store.tsx`; now that launch files select their whole test file, it would also take

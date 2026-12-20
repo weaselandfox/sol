@@ -49,7 +49,7 @@ export function mappedFiles(map: CoverageMap): Set<string> {
 
 // MARK: JUnit
 
-export type JUnitTest = { file: string; name: string; skipped: boolean };
+export type JUnitTest = { file: string; name: string; skipped: boolean; failed: boolean };
 
 function attributes(tag: string): Record<string, string> {
 	const decode = (value: string) =>
@@ -69,7 +69,9 @@ export function junitTests(xml: string): JUnitTest[] {
 	const suites: string[] = [];
 	let file = "";
 	let open: JUnitTest | null = null;
-	for (const [tag, close, kind, attrs, selfClosing] of xml.matchAll(/<(\/?)(testsuite|testcase|skipped)\b([^>]*?)(\/?)>/g)) {
+	for (const [tag, close, kind, attrs, selfClosing] of xml.matchAll(
+		/<(\/?)(testsuite|testcase|skipped|failure|error)\b([^>]*?)(\/?)>/g,
+	)) {
 		if (kind === "testsuite") {
 			if (close) suites.pop();
 			else {
@@ -83,11 +85,13 @@ export function junitTests(xml: string): JUnitTest[] {
 				open = null;
 				continue;
 			}
-			const test = { file, name: [...suites.slice(1), attributes(attrs).name].join(" "), skipped: false };
+			const test = { file, name: [...suites.slice(1), attributes(attrs).name].join(" "), skipped: false, failed: false };
 			if (selfClosing) tests.push(test);
 			else open = test;
 		} else if (kind === "skipped" && open) {
 			open.skipped = true;
+		} else if ((kind === "failure" || kind === "error") && open && !close) {
+			open.failed = true;
 		}
 	}
 	return tests;
@@ -165,6 +169,11 @@ export function appSource(path: string): string | null {
 export async function buildMap(options: {
 	records: CoverageRecord[];
 	junit: JUnitTest[];
+	/**
+	 * Tests left out of the map on both sides (quarantined tests that failed or timed out:
+	 * no record, or a partial one); the selection then treats them as not in the map yet.
+	 */
+	leaveOut?: { file: string; name: string }[];
 	app: string;
 	commit: string;
 	uncommitted: string[];
@@ -187,7 +196,8 @@ export async function buildMap(options: {
 		);
 	}
 	for (const testFile of testFiles) {
-		const ran = options.junit.filter((test) => test.file === testFile && !test.skipped);
+		const leftOut = new Set((options.leaveOut ?? []).filter((test) => test.file === testFile).map((test) => test.name));
+		const ran = options.junit.filter((test) => test.file === testFile && !test.skipped && !leftOut.has(test.name));
 		const records = options.records.filter((record) => record.file === testFile);
 		if (records.length === 0) {
 			files[testFile] = null; // tests that launch their own apps (launch, spike)
@@ -206,21 +216,22 @@ export async function buildMap(options: {
 				}
 			}
 		}
+		const kept = perTest.filter((test) => !leftOut.has(test.name));
 		// The same tests, each as often as it ran (--rerun-each, a name used twice).
-		const recorded = perTest.map((test) => test.name).sort();
+		const recorded = kept.map((test) => test.name).sort();
 		const reported = ran.map((test) => test.name).sort();
 		if (recorded.join("\n") !== reported.join("\n")) {
 			const missing = reported.filter((name) => !recorded.includes(name));
 			const extra = recorded.filter((name) => !reported.includes(name));
 			throw new Error(
-				`${testFile}: ${perTest.length} coverage records for ${ran.length} tests that ran` +
+				`${testFile}: ${kept.length} coverage records for ${ran.length} tests that ran` +
 					(missing.length > 0 ? `; no record for ${missing.join(", ")}` : "") +
 					(extra.length > 0 ? `; records for tests the report doesn't list: ${extra.join(", ")}` : "") +
 					"; the run must pass in full to build the map",
 			);
 		}
 		const tests: Record<string, string[]> = {};
-		for (const { name, files: ran } of perTest) tests[name] = [...new Set([...(tests[name] ?? []), ...ran])].sort();
+		for (const { name, files: ran } of kept) tests[name] = [...new Set([...(tests[name] ?? []), ...ran])].sort();
 		files[testFile] = { launch: [...launch].sort(), tests };
 	}
 	return {

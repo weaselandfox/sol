@@ -2,7 +2,10 @@
 // means, bunfig.toml's acceptance exception and bun's JUnit report.
 
 import { describe, expect, test } from "bun:test";
-import { type CoverageMap, junitTests } from "../affected/map";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildMap, type CoverageMap, junitTests } from "../affected/map";
 import {
 	acceptanceTurnedOn,
 	classify,
@@ -177,7 +180,7 @@ ${lines}`;
 	});
 });
 
-test("junitTests reads full names in report order, skipped ones marked", () => {
+test("junitTests reads full names in report order, skipped and failed ones marked", () => {
 	const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <testsuites name="bun test" tests="3">
   <testsuite name="e2e/a.test.ts" file="e2e/a.test.ts" tests="3">
@@ -195,10 +198,62 @@ test("junitTests reads full names in report order, skipped ones marked", () => {
   </testsuite>
 </testsuites>`;
 	expect(junitTests(xml)).toEqual([
-		{ file: "e2e/a.test.ts", name: "t5", skipped: true },
-		{ file: "e2e/a.test.ts", name: "d & e f t > 2", skipped: false },
-		{ file: "e2e/a.test.ts", name: "t1", skipped: false },
+		{ file: "e2e/a.test.ts", name: "t5", skipped: true, failed: false },
+		{ file: "e2e/a.test.ts", name: "d & e f t > 2", skipped: false, failed: false },
+		{ file: "e2e/a.test.ts", name: "t1", skipped: false, failed: true },
 	]);
+});
+
+test("the run that asks for coverage collects it, not a bun test that a driver-less test file starts first", () => {
+	const dir = mkdtempSync(join(tmpdir(), "sol-coverage-owner-"));
+	try {
+		const env: Record<string, string | undefined> = {
+			...process.env,
+			SOL_E2E_COVERAGE_DIR: dir,
+			COVERAGE_OWNER_OUT: join(dir, "owner"),
+		};
+		delete env.SOL_E2E_COVERAGE_OWNER;
+		const run = Bun.spawnSync(["bun", "test", "./e2e/tools/fixtures/coverage-owner.fixture.ts"], {
+			cwd: join(import.meta.dir, "../.."),
+			env,
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		expect(run.exitCode, run.stderr.toString()).toBe(0);
+		expect(readFileSync(join(dir, "owner.parent"), "utf8")).toBe("true");
+		expect(readFileSync(join(dir, "owner.child"), "utf8")).toBe("false");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}, 30_000);
+
+describe("buildMap", () => {
+	const junit = [
+		{ file: "e2e/a.test.ts", name: "d one", skipped: false, failed: false },
+		{ file: "e2e/a.test.ts", name: "d two", skipped: false, failed: true }, // quarantined, failed
+	];
+	const record = (kind: "launch" | "test", files: string[], test?: string) => ({
+		file: "e2e/a.test.ts",
+		kind,
+		files, // app paths resolve against the repo
+		profile: null,
+		test,
+	});
+	const build = (records: ReturnType<typeof record>[], leaveOut?: { file: string; name: string }[]) =>
+		buildMap({ records, junit, leaveOut, app: "", commit: "c", uncommitted: [] });
+
+	test("a quarantined test that timed out (no record) is left out of the map, not a failed build", async () => {
+		const records = [record("launch", ["src/start.ts"]), record("test", ["src/one.ts"], "d one")];
+		await expect(build(records)).rejects.toThrow("no record for d two");
+		const map = await build(records, [{ file: "e2e/a.test.ts", name: "d two" }]);
+		expect(map.files["e2e/a.test.ts"]?.tests).toEqual({ "d one": ["src/one.ts"] });
+	});
+
+	test("a quarantined test that failed with its app alive: its partial record is dropped", async () => {
+		const records = [record("test", ["src/one.ts"], "d one"), record("test", ["src/two.ts"], "d two")];
+		const map = await build(records, [{ file: "e2e/a.test.ts", name: "d two" }]);
+		expect(Object.keys(map.files["e2e/a.test.ts"]?.tests ?? {})).toEqual(["d one"]);
+	});
 });
 
 describe("selection through the map", () => {
