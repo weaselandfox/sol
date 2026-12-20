@@ -6,10 +6,11 @@
 // `bunfig.toml` leaves `e2e/os/` out of every normal run, and `scripts/e2e-os.sh test` (how CI
 // runs this file) prints a skip anywhere else. Never run it on a developer's Mac.
 //
-// One Sol and one TextEdit document for the whole file; each test leaves the panel hidden and
-// TextEdit frontmost.
+// One Sol and one TextEdit document per pass of the file; before each test `resetScene` hides
+// the panel, brings TextEdit to the front and empties its document, so the tests stand alone
+// (any order, `--rerun-each`).
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import * as os from "../driver/os";
 
 const TEST_MS = 60_000;
@@ -19,7 +20,9 @@ beforeAll(async () => {
 	await os.launchSol();
 }, 120_000);
 
-afterAll(() => os.quitAll());
+beforeEach(() => os.resetScene(), 30_000);
+
+afterAll(() => os.quitAll(), 30_000);
 
 /** Opens the panel with the global hotkey and empties its search field. */
 async function openSearch() {
@@ -31,11 +34,7 @@ async function openSearch() {
 }
 
 describe("OS smoke", () => {
-	test("⌥Space, the global hotkey, hides and shows the panel", async () => {
-		// Sol shows its panel when it starts.
-		await os.expectPanel(os.SEARCH_PLACEHOLDER);
-		await os.pressKey(os.KEY.space, ["option"]);
-		await os.expectPanelHidden();
+	test("⌥Space, the global hotkey, shows and hides the panel", async () => {
 		await os.pressKey(os.KEY.space, ["option"]);
 		await os.expectPanel(os.SEARCH_PLACEHOLDER);
 		await os.pressKey(os.KEY.space, ["option"]);
@@ -50,7 +49,7 @@ describe("OS smoke", () => {
 		await os.expectPanel(os.SEARCH_PLACEHOLDER, "1234*3");
 		await os.pressKey(os.KEY.return);
 		await os.expectPanelHidden();
-		expect(await os.clipboard()).toContain("3702");
+		await os.expectClipboard("3702");
 		// The panel never took the keys from TextEdit's document.
 		expect(await os.textEditText()).toBe("");
 	}, TEST_MS);
@@ -59,7 +58,6 @@ describe("OS smoke", () => {
 		await openSearch();
 		await os.activate("Finder");
 		await os.expectPanelHidden();
-		await os.activate("TextEdit");
 	}, TEST_MS);
 
 	test("Paste as JSON pastes into TextEdit, the frontmost app", async () => {

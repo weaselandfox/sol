@@ -1,4 +1,5 @@
-# Runs the e2e jobs (e2e-jobs.yml) on every push to a fork/** branch, and by hand.
+# Runs the e2e jobs (e2e-jobs.yml) on every push to a fork/** branch, and by hand. Dispatch it
+# on main to seed the DerivedData caches every branch restores (docs/fork/e2e-step7.md).
 # Phase 2 adds pull requests, main and a nightly run by calling the same jobs.
 name: E2E
 
@@ -6,6 +7,15 @@ on:
   push:
     branches: ["fork/**"]
   workflow_dispatch:
+    inputs:
+      os_rerun_each:
+        description: Passes of the OS smoke file (bun --rerun-each)
+        type: number
+        default: 1
+      os_random:
+        description: Run the OS smoke in random order (seed printed)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,3 +27,6 @@ concurrency:
 jobs:
   e2e:
     uses: ./.github/workflows/e2e-jobs.yml
+    with:
+      os-rerun-each: ${{ inputs.os_rerun_each || 1 }}
+      os-random: ${{ inputs.os_random || false }}

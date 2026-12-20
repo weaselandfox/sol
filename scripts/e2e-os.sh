@@ -10,16 +10,20 @@
 #                                   smoke skips and its helpers refuse, and no OS tool is called
 #   scripts/e2e-os.sh build         Debug build with the JS bundled, signed ad hoc
 #   scripts/e2e-os.sh grant         Accessibility, Post Event, Input Monitoring for that build
-#   scripts/e2e-os.sh test          bun test e2e/os
+#   scripts/e2e-os.sh test [N [random]]   bun test e2e/os, each pass N times (--rerun-each),
+#                                   in random order with a printed seed if "random"
 #   scripts/e2e-os.sh artifacts     screenshot, Sol's log, crash reports into build/ci-artifacts/os
 set -u
 cd "$(dirname "$0")/.."
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
 # OS-SMOKE-GUARD: all three, as only a GitHub-hosted runner sets them (same check in e2e/driver/os.ts).
+# A skip exits 0 on a developer's machine, but fails inside GitHub Actions (a self-hosted runner,
+# a missing variable): there a green job with nothing run would be a silent pass.
 if [ "${CI:-}" != "true" ] || [ "${GITHUB_ACTIONS:-}" != "true" ] || [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ]; then
   echo "OS smoke SKIPPED (OS-SMOKE-GUARD): it takes over the keyboard and mouse, so it runs only on a"
   echo "GitHub-hosted runner (CI=true, GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted). Nothing was run."
+  [ "${GITHUB_ACTIONS:-}" = "true" ] && { echo "Failing: in GitHub Actions a skip must not pass."; exit 1; }
   exit 0
 fi
 
@@ -31,7 +35,7 @@ check_guard() {
   shims=$(mktemp -d)
   calls="$shims/calls.log"
   # Every tool the OS smoke drives the machine with: a call would land in calls.log.
-  for tool in osascript open pbcopy pbpaste pkill screencapture sqlite3 sudo; do
+  for tool in osascript open pbcopy pbpaste pgrep pkill defaults screencapture sqlite3 sudo; do
     printf '#!/bin/sh\necho "%s $*" >> "%s"\nexit 1\n' "$tool" "$calls" > "$shims/$tool"
     chmod +x "$shims/$tool"
   done
@@ -47,8 +51,10 @@ check_guard() {
     fi
   }
   expect "the script skips" zero "OS smoke SKIPPED (OS-SMOKE-GUARD)" -- sh scripts/e2e-os.sh test
-  expect "the script skips on a self-hosted runner" zero "OS smoke SKIPPED (OS-SMOKE-GUARD)" -- \
+  expect "the script fails its skip on a self-hosted runner" nonzero "OS smoke SKIPPED (OS-SMOKE-GUARD)" -- \
     env CI=true GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted sh scripts/e2e-os.sh grant
+  expect "the script fails its skip in Actions without RUNNER_ENVIRONMENT" nonzero "OS smoke SKIPPED (OS-SMOKE-GUARD)" -- \
+    env CI=true GITHUB_ACTIONS=true sh scripts/e2e-os.sh test
   expect "bunfig.toml leaves e2e/os out" nonzero "did not match any test files" -- bun test e2e/os
   expect "the helpers refuse to load" nonzero "OS-SMOKE-GUARD: refusing to load" -- \
     bun test e2e/os --path-ignore-patterns=
@@ -124,11 +130,24 @@ artifacts() {
   cp build/os-build.log "$ARTIFACTS/" 2>/dev/null || true
 }
 
+run_tests() { # run_tests <passes> [random]
+  case "$1" in ''|*[!0-9]*) echo "passes must be a number: $1"; exit 2 ;; esac
+  set -- --rerun-each="$1" "$2"
+  if [ "$2" = random ]; then
+    seed=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')
+    echo "random order, seed $seed (repeat with: bun test e2e/os --path-ignore-patterns= --randomize --seed=$seed)"
+    set -- "$1" --randomize --seed="$seed"
+  else
+    set -- "$1"
+  fi
+  bun test e2e/os --path-ignore-patterns= "$@"
+}
+
 case "${1:-test}" in
   check-guard) check_guard ;;
   build) build ;;
   grant) grant ;;
-  test) [ $# -gt 0 ] && shift; bun test e2e/os --path-ignore-patterns= "$@" ;;
+  test) run_tests "${2:-1}" "${3:-}" ;;
   artifacts) artifacts ;;
   *) echo "usage: scripts/e2e-os.sh check-guard|build|grant|test|artifacts"; exit 2 ;;
 esac

@@ -7,7 +7,7 @@
 // the check below runs before any of its code can, so importing it elsewhere throws and drives
 // nothing. Never run the OS smoke on a developer's Mac; `scripts/e2e-os.sh` is how CI runs it.
 
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { waitFor } from "./index";
@@ -35,6 +35,8 @@ export const SOL_APP = process.env.SOL_OS_APP ?? join(REPO, "build/Build/Product
 export const SOL_BUNDLE_ID = "com.ospfranco.sol.debug";
 /** Where every Sol build keeps its settings; seeded on the runner, never touched elsewhere. */
 const CONFIG_ROOT = join(homedir(), ".config", "sol");
+/** Marks a config root the OS smoke seeded: only such a one may be replaced or removed. */
+const SEEDED_MARKER = join(CONFIG_ROOT, ".seeded-by-os-smoke");
 /** Real input and the apps' reactions are slower than the bridge: waits poll up to this long. */
 export const OS_WAIT_MS = 10_000;
 
@@ -178,6 +180,20 @@ export function clipboard(): Promise<string> {
 	return run(["pbpaste"]);
 }
 
+/** Waits until the system clipboard's text contains `text`; returns the whole text. */
+export async function expectClipboard(text: string, timeout = OS_WAIT_MS): Promise<string> {
+	let last = "";
+	return waitFor(
+		async () => {
+			last = await clipboard();
+			return last.includes(text) ? last : undefined;
+		},
+		() => `the system clipboard to contain ${JSON.stringify(text)} (holds: ${JSON.stringify(last)})`,
+		timeout,
+		100,
+	);
+}
+
 /** Puts text on the system clipboard. */
 export async function setClipboard(text: string): Promise<void> {
 	await run(["pbcopy"], text);
@@ -213,6 +229,8 @@ export async function expectTextEdit(expected: string, timeout = OS_WAIT_MS): Pr
 
 /** Opens an empty plain-text document in TextEdit and waits until it is frontmost and editable. */
 export async function openTextEdit(): Promise<void> {
+	// No windows restored from an earlier pass: the front window must be this document.
+	await run(["defaults", "write", "com.apple.TextEdit", "ApplePersistenceIgnoreState", "-bool", "YES"]);
 	const file = join(mkdtempSync(join(tmpdir(), "sol-os-smoke-")), "note.txt");
 	writeFileSync(file, "");
 	await run(["open", "-a", "TextEdit", file]);
@@ -221,13 +239,18 @@ export async function openTextEdit(): Promise<void> {
 }
 
 /**
- * Seeds ~/.config/sol (it must not exist yet: the runner is fresh), launches Sol in the
- * background, as a login item would, and waits until it has loaded its settings and registered
- * its hotkeys: it writes state.json right after (`ui.store` hydrate → persist).
+ * Seeds ~/.config/sol, launches Sol in the background, as a login item would, and waits until it
+ * has loaded its settings and registered its hotkeys: it writes state.json right after
+ * (`ui.store` hydrate → persist). Replaces a config root only if the OS smoke seeded it (an
+ * earlier pass of `--rerun-each`); any other one is refused.
  */
 export async function launchSol(): Promise<void> {
-	if (existsSync(CONFIG_ROOT)) throw new Error(`${CONFIG_ROOT} exists: refusing to overwrite a Sol configuration`);
+	if (existsSync(CONFIG_ROOT)) {
+		if (!existsSync(SEEDED_MARKER)) throw new Error(`${CONFIG_ROOT} exists: refusing to overwrite a Sol configuration`);
+		rmSync(CONFIG_ROOT, { recursive: true, force: true });
+	}
 	mkdirSync(CONFIG_ROOT, { recursive: true });
+	writeFileSync(SEEDED_MARKER, "");
 	writeFileSync(join(CONFIG_ROOT, "config.json"), JSON.stringify(SOL_CONFIG, null, 2));
 	await run(["open", "-g", SOL_APP]);
 	await waitFor(
@@ -238,9 +261,47 @@ export async function launchSol(): Promise<void> {
 	);
 }
 
-/** Ends Sol and TextEdit (TextEdit would ask to save the edited document). */
+/** Whether a process with this exact name runs. */
+async function running(name: string): Promise<boolean> {
+	return run(["pgrep", "-x", name]).then(
+		() => true,
+		() => false,
+	);
+}
+
+/**
+ * Before each test: the panel hidden, TextEdit frontmost with an empty document. Every key
+ * goes in as real input; the document is emptied with ⌘A and Delete.
+ */
+export async function resetScene(): Promise<void> {
+	let state: PanelState | undefined;
+	await waitFor(
+		async () => {
+			state = await panel();
+			return state.changing ? undefined : state;
+		},
+		"a steady read of Sol's panel",
+		OS_WAIT_MS,
+		100,
+	);
+	if (state && state.fields.length > 0) {
+		await pressKey(KEY.space, ["option"]);
+		await expectPanelHidden();
+	}
+	await activate("TextEdit");
+	await pressKey(KEY.a, ["command"]);
+	await pressKey(KEY.delete);
+	await expectTextEdit("");
+}
+
+/**
+ * Kills Sol and TextEdit (TextEdit would ask to save the edited document), waits until both are
+ * gone, and removes the config root the OS smoke seeded, so a next pass starts the same way.
+ */
 export async function quitAll(): Promise<void> {
 	for (const name of ["sol-debug", "TextEdit"]) {
-		await run(["pkill", "-x", name]).catch(() => undefined);
+		await run(["pkill", "-KILL", "-x", name]).catch(() => undefined);
+		await waitFor(async () => ((await running(name)) ? undefined : true), `${name} to quit`, OS_WAIT_MS, 100);
 	}
+	if (existsSync(SEEDED_MARKER)) rmSync(CONFIG_ROOT, { recursive: true, force: true });
 }

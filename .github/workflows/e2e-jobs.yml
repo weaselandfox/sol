@@ -1,21 +1,34 @@
 # The e2e jobs (spec 0, step 7; docs/fork/e2e-step7.md), reusable: e2e.yml calls them on pushes
-# to fork/** branches, and later triggers (pull requests, main, nightly) call the same file.
+# to fork/** branches and by hand, and later triggers (pull requests, main, nightly) call the
+# same file.
 #   suite     builds the E2E app and runs the contract suite (bun test e2e, acceptance excluded)
 #   os-smoke  builds the Debug app and drives it with real macOS input (e2e/os/, CI only)
 # Standard GitHub-hosted runners only (never self-hosted: the repo is public), no secrets.
+#
+# DerivedData caches (1.5 GB each) are saved only from main: GitHub scopes caches per branch,
+# and every branch can restore main's. Their key holds Xcode's build number, the month (so
+# they are rebuilt monthly instead of growing) and the dependency files.
 name: E2E jobs
 
 on:
   workflow_call:
+    inputs:
+      os-rerun-each:
+        description: Passes of the OS smoke file (bun --rerun-each).
+        type: number
+        default: 1
+      os-random:
+        description: Run the OS smoke in random order (seed printed).
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
-  # The xcode-27 image (macOS 27, arm64) with the Xcode the fork is developed with.
-  # Its default Xcode is 27.1; 27.3 is the same build (27C47) as the maintainer's.
+  # The xcode-27 image (macOS 27, arm64) with the Xcode the fork is developed with: 27.3, the
+  # same build (27C47) as the maintainer's. The image's default is 27.1.
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
-  XCODE: "27.3"
   LANG: en_US.UTF-8
   LC_ALL: en_US.UTF-8
 
@@ -30,22 +43,23 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-sol
+        id: setup
 
       - name: Restore DerivedData (E2E)
         id: derived-data
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
-          key: derived-data-v2-e2e-xcode${{ env.XCODE }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
-          restore-keys: derived-data-v2-e2e-xcode${{ env.XCODE }}-
+          key: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
+          restore-keys: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-
 
       - name: Build the E2E app
         # Compilation caching: Xcode keys compiles by their inputs' content, so the cached
         # DerivedData still pays off with a fresh checkout's new file times.
         run: ./scripts/e2e-build.sh COMPILATION_CACHE_ENABLE_CACHING=YES
 
-      - name: Save DerivedData (E2E)
-        if: steps.derived-data.outputs.cache-hit != 'true'
+      - name: Save DerivedData (E2E, main only)
+        if: steps.derived-data.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
@@ -85,6 +99,7 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-sol
+        id: setup
 
       - name: Guard check (outside a hosted runner the smoke skips and drives nothing)
         run: ./scripts/e2e-os.sh check-guard
@@ -94,14 +109,14 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
-          key: derived-data-v2-debug-xcode${{ env.XCODE }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
-          restore-keys: derived-data-v2-debug-xcode${{ env.XCODE }}-
+          key: derived-data-v3-debug-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
+          restore-keys: derived-data-v3-debug-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-
 
       - name: Build the Debug app (JS bundled, ad-hoc signed)
         run: ./scripts/e2e-os.sh build
 
-      - name: Save DerivedData (Debug)
-        if: steps.derived-data.outputs.cache-hit != 'true'
+      - name: Save DerivedData (Debug, main only)
+        if: steps.derived-data.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
@@ -111,7 +126,10 @@ jobs:
         run: ./scripts/e2e-os.sh grant
 
       - name: OS smoke (bun test e2e/os)
-        run: ./scripts/e2e-os.sh test
+        env:
+          PASSES: ${{ inputs.os-rerun-each }}
+          ORDER: ${{ inputs.os-random && 'random' || '' }}
+        run: ./scripts/e2e-os.sh test "$PASSES" "$ORDER"
 
       - name: Collect failure artifacts
         if: failure()

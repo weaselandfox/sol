@@ -16,7 +16,7 @@ and the OS smoke tests in `e2e/os/`. Pull requests, `main` and the nightly run a
   | Job | What it does |
   |---|---|
   | **E2E suite** | builds the E2E app (`./scripts/e2e-build.sh`), then `bun test e2e`: the contract suite, acceptance and OS smoke left out by `bunfig.toml` as locally (95 tests); a JUnit report goes with the failure artifacts |
-  | **OS smoke** | proves the OS smoke's guard (below), builds the Debug app with its JS bundled, grants it Accessibility, then `bun test e2e/os` (4 tests) |
+  | **OS smoke** | proves the OS smoke's guard (below), builds the Debug app with its JS bundled, grants it Accessibility, then `bun test e2e/os` (4 tests; by hand, `--rerun-each N` and random order: *OS smoke*) |
 
 - **Shared setup** in `.github/actions/setup-sol` (a composite action), like
   `scripts/worktree-setup.sh`: bun 1.4.5, `src/env.ts` from the example (Sentry off),
@@ -79,14 +79,30 @@ doesn't lose them):
 |---|---|---|
 | `node_modules` | `bun.lock`, `package.json`, `patches/` | 96 MB |
 | `macos/Pods` | `Podfile`, `Podfile.lock`, `bun.lock`, `patches/` | 105 MB |
-| DerivedData (`build/`), one per configuration | Xcode version, `Podfile.lock`, `bun.lock`, `project.pbxproj` | 1.4–1.5 GB each |
+| DerivedData (`build/`), one per configuration | Xcode's build number (`xcodebuild -version`, 27C47), the month, `Podfile.lock`, `bun.lock`, `project.pbxproj` | 1.4–1.5 GB each |
 
-Hit rate over the six runs (two jobs each, three caches per job): run 1 missed all; run 2 hit
-all; run 3 hit `node_modules` and Pods and missed DerivedData on purpose (new `v2` key, for
-compilation caching); runs 4 to 6 (6 is a rerun of 5) hit all. So a run hits everything unless the dependencies or the
-Xcode version changed. DerivedData is saved only when its key missed, so it holds the
-dependencies' build; app sources compile again on every run, mostly from the compilation
-cache below.
+**Where caches come from.** GitHub scopes caches per branch: a run restores caches saved on
+its own branch or on the default branch (`main`), never another branch's. So:
+
+- **DerivedData is saved only on `main`**, and every branch restores `main`'s. Per-branch
+  saves would put two 1.5 GB caches on each branch: four spec-0 branches in parallel would
+  pass the repository's 10 GB budget and evict each other.
+- **`node_modules` and Pods are saved on any branch** (about 100 MB each, 0.2 GB per branch):
+  a branch's second run then sets up in under a minute, and they fit the budget many times.
+- **Seeding:** this workflow doesn't run on `main` yet, so today there is no DerivedData to
+  restore: **every branch run is cold** (about 15 min), and that is accepted. Once this lands,
+  the coordinator dispatches the workflow on `main` (`gh workflow run e2e.yml --ref main`) to
+  seed both DerivedData caches; Phase 2's `push` to `main` trigger keeps them fresh. From then
+  on a branch run is warm (5–6 min) unless its dependencies or Xcode differ from `main`'s.
+- **Refresh:** an exact key hit never saves again, so the key holds the month: the first
+  `main` run of a month builds cold and saves anew, which keeps the restored build from
+  drifting too far behind `main`'s sources.
+
+The warm timings above were measured while this branch still saved its own DerivedData
+(before the change above): run 1 missed all; run 2 hit all; run 3 missed DerivedData on
+purpose (new `v2` key, for compilation caching); runs 4 to 6 hit all. They are what a branch
+run gets from `main`'s caches. DerivedData holds the dependencies' build; app sources compile
+again on every run, mostly from the compilation cache below.
 
 **Compilation caching.** A plain DerivedData cache didn't help: the second run restored it and
 still built for 9.5 min, because a fresh checkout and restored caches give files new times,
@@ -99,7 +115,13 @@ there).
 ## OS smoke (`e2e/os/`)
 
 Four tests, through real macOS input, in one file (`os-smoke.test.ts`; one Sol and one TextEdit
-document for the whole file):
+document per pass of the file). Each test stands alone: before it, `resetScene` hides the
+panel, brings TextEdit to the front and empties its document (⌘A, Delete, then reads it back
+as empty), so they pass in any order and under `--rerun-each`. `launchSol` writes a marker in
+the `~/.config/sol` it seeds and `quitAll` removes that folder again; a folder without the
+marker is still refused. By hand, `workflow_dispatch` takes `os_rerun_each` (passes of the
+file, default 1) and `os_random` (random order, seed printed), for a CI burn-in (*Still
+open*).
 
 | Test | Proves |
 |---|---|
@@ -133,7 +155,7 @@ The last one needs the Accessibility grant (below); the others need none for Sol
   `RCT_NO_LAUNCH_PACKAGER=1`, and ad-hoc signing through an xcconfig (`CODE_SIGN_IDENTITY
   = -`, also per SDK, which the command line can't set; no team; hardened runtime off, as in
   the E2E configuration). No new app seams. `~/.config/sol/config.json` is seeded (the
-  runner is a fresh VM; the helper refuses if the folder exists): ⌥Space, onboarding
+  runner is a fresh VM; the helper refuses a folder it didn't seed): ⌥Space, onboarding
   skipped, no login item, calendar, media keys, hyper key or file index. Sol is opened with
   `open -g`, and the tests wait until it writes `state.json`, which it does right after
   loading its settings and registering the hotkeys.
@@ -172,7 +194,9 @@ The OS smoke takes over the keyboard, the frontmost app, the clipboard and
    the burn-in).
 2. `scripts/e2e-os.sh`, the only way CI runs it, prints `OS smoke SKIPPED (OS-SMOKE-GUARD)`
    and does nothing unless `CI=true`, `GITHUB_ACTIONS=true` and
-   `RUNNER_ENVIRONMENT=github-hosted` are all set: a visible skip, not a pass.
+   `RUNNER_ENVIRONMENT=github-hosted` are all set: a visible skip, not a pass. On a
+   developer's machine the skip exits 0; inside GitHub Actions (`GITHUB_ACTIONS=true`, say
+   on a self-hosted runner) it exits 1, so a job can't go green with nothing run.
 3. `e2e/driver/os.ts` throws on import unless the same three are set, before any of its code
    can run, so `bun test e2e/os --path-ignore-patterns=` anywhere else fails with the reason
    and drives nothing (a failure, not a silent pass). So `bun test e2e --path-ignore-patterns=`
@@ -182,9 +206,10 @@ The OS smoke takes over the keyboard, the frontmost app, the clipboard and
 The skip lives in the script and the helper, not in the tests (`test.skip`), which step 5's
 guard-rails reject. **CI proves the guard** on every run before it builds anything
 (`scripts/e2e-os.sh check-guard`): with the three variables unset, and every tool the smoke
-drives the machine with (`osascript`, `open`, `pbcopy`, `pbpaste`, `pkill`, `screencapture`,
-`sqlite3`, `sudo`) replaced by a stub that logs its call, it checks that the script skips
-(also with `RUNNER_ENVIRONMENT=self-hosted`), that `bun test e2e/os` finds no test, that
+drives the machine with (`osascript`, `open`, `pbcopy`, `pbpaste`, `pgrep`, `pkill`,
+`defaults`, `screencapture`, `sqlite3`, `sudo`) replaced by a stub that logs its call, it
+checks that the script skips with exit 0, that it fails its skip inside Actions
+(`RUNNER_ENVIRONMENT=self-hosted`, or unset), that `bun test e2e/os` finds no test, that
 lifting the ignore list fails on the helper's refusal, and that no stub was called. It was
 never run locally.
 
@@ -215,8 +240,11 @@ never run locally.
   team's certificate).
 - **Paste as JSON instead of the clipboard history** for the paste test (*What it doesn't
   cover*). It reads the clipboard when it runs, so its result is known exactly.
-- **DerivedData saved per dependency set only**, not per commit: a per-commit save would
-  upload 1.5 GB twice per push and crowd the repository's 10 GB cache budget.
+- **DerivedData saved per dependency set and month, from `main` only** (*Timings*), not per
+  commit or branch: a per-commit save would upload 1.5 GB twice per push, and per-branch
+  saves would overflow the repository's 10 GB cache budget.
+- **Xcode chosen once:** `DEVELOPER_DIR` names it; the cache keys take its build number
+  from `xcodebuild -version`, so nothing states the version twice.
 - `scripts/e2e-build.sh` passes extra arguments to `xcodebuild` (CI's compilation caching);
   without arguments it is unchanged.
 - A temporary workflow built the E2E app on `macos-26` once to answer the image question; it
@@ -247,13 +275,21 @@ For Phase 2 (the rest of step 7):
   (steps 5 and 6).
 - **Failure artifacts:** point the upload at step 5's artifact folder once it lands (the
   workflow guesses `build/e2e-artifacts`).
-- **Cache budget:** each dependency change adds two 1.5 GB DerivedData caches; old ones age
-  out after 7 days unused (two pre-compilation-caching ones from this work, `derived-data-*`
-  without `v2`, will). If the 10 GB budget gets tight, drop `ModuleCache.noindex` and
-  `Index.noindex` from the cached path.
-- **OS smoke burn-in on CI:** it passed all three runs since the read fix (three of four tests
-  passed in the run before, where a window closing during a read failed the fourth), but
-  hasn't run 20 times; a nightly would show flakiness.
+- **Seed the caches on `main`** after landing: `gh workflow run e2e.yml --ref main` (the
+  coordinator). Until then, and until Phase 2 runs on `main`, branch runs build cold.
+- **Cache budget:** `main` holds two 1.5 GB DerivedData caches per dependency set and month;
+  old ones age out after 7 days unused (this branch's own `derived-data-v1-*` and `v2-*`
+  will). If the 10 GB budget gets tight, drop `ModuleCache.noindex` and `Index.noindex` from
+  the cached path.
+- **OS smoke burn-in:** CI run(s) with `os_rerun_each` and `os_random` are under *Local runs*
+  below; the nightly can pass the same inputs.
+- **Track B (anti-flake guard-rails) overlaps this track:** its worktree has an uncommitted
+  `[test] preload` in `bunfig.toml` and edits to the same `CLAUDE.md` paragraph. Once it
+  lands, that preload wraps `e2e/os` too: rerun `check-guard` in CI, and stub in it any tool
+  the preload's failure-artifacts code calls (`screencapture`, for example), so the guard
+  check still proves nothing touched the machine. Merge the `CLAUDE.md` paragraph by hand.
+- **Shared file:** `scripts/e2e-build.sh` (now forwarding build settings to `xcodebuild`) is
+  touched by this track; other tracks changing it should keep that.
 - **`scripts/check.sh` can start Metro:** its debug build runs the project's "Start Packager"
   phase, which opens Metro in Terminal when nothing listens on port 8081, unless
   `RCT_NO_LAUNCH_PACKAGER` is set (CLAUDE.md says not to start Metro in parallel sessions).
