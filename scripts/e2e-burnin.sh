@@ -20,13 +20,27 @@ lock="${tmp%/}/sol-e2e-burnin.lock"
 take_lock() {
   mkdir "$lock" 2>/dev/null && echo $$ >"$lock/pid"
 }
+# Takes over the lock of a burn-in that is gone ($1: its pid). Two burn-ins may find the same
+# stale lock: the takeover is done under a second lock, so only one of them removes it, and only
+# after checking again, under that lock, that the pid in it is still the dead one.
+take_over() {
+  mkdir "$lock.takeover" 2>/dev/null || return 1
+  ok=1
+  if [ "$(cat "$lock/pid" 2>/dev/null)" = "$1" ] && ! kill -0 "$1" 2>/dev/null; then
+    echo "burn-in: removing the lock of a burn-in that is gone (pid $1)"
+    rm -f "$lock/pid" && rmdir "$lock" 2>/dev/null && take_lock && ok=0
+  fi
+  rmdir "$lock.takeover"
+  return $ok
+}
 if ! take_lock; then
   holder=$(cat "$lock/pid" 2>/dev/null || true)
   # A burn-in killed with SIGKILL leaves its pid behind; anyone else's lock (a plain mkdir) has none.
   if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-    echo "burn-in: removing the lock of a burn-in that is gone (pid $holder)"
-    rm -f "$lock/pid" && rmdir "$lock" 2>/dev/null
-    take_lock || { echo "burn-in: $lock is taken; try again later"; exit 2; }
+    take_over "$holder" || {
+      echo "burn-in: $lock is taken (another burn-in took it over just now; if no burn-in runs, remove $lock.takeover); try again later"
+      exit 2
+    }
   else
     echo "burn-in: $lock is taken (${holder:+pid $holder, }another session is burning in or measuring); try again later"
     exit 2

@@ -9,7 +9,7 @@
 // Run as a script (`bun e2e/driver/sweep.ts`) it sweeps $TMPDIR and prints what it removed.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -110,8 +110,11 @@ function appPid(root: string): number | undefined {
 function lastTouched(root: string, rootMtime: number): number {
 	let newest = rootMtime;
 	for (const file of ["app.log", "app.err.log", "e2e-bridge.json"]) {
-		const path = join(root, file);
-		if (existsSync(path)) newest = Math.max(newest, statSync(path).mtimeMs);
+		try {
+			newest = Math.max(newest, statSync(join(root, file)).mtimeMs);
+		} catch {
+			// not there (or another sweep just removed it)
+		}
 	}
 	return newest;
 }

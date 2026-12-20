@@ -78,6 +78,21 @@ describe("burn-in", () => {
 		expect(output).toContain("burn-in: all 1 runs passed");
 		expect(status).toBe(0);
 		expect(existsSync(s.lock)).toBe(false);
+		expect(existsSync(`${s.lock}.takeover`)).toBe(false);
+	});
+
+	test("leaves a stale lock alone while another burn-in is taking it over", () => {
+		const s = setup();
+		mkdirSync(s.lock);
+		const gone = spawnSync("/usr/bin/true").pid;
+		writeFileSync(join(s.lock, "pid"), `${gone}\n`);
+		mkdirSync(`${s.lock}.takeover`); // the other burn-in, between its check and its mkdir
+		const { status, output } = burnin("1", "order", s);
+		expect(status).toBe(2);
+		expect(output).toContain("is taken (another burn-in took it over just now");
+		expect(output).not.toContain("run 1/1");
+		expect(readFileSync(join(s.lock, "pid"), "utf8").trim()).toBe(String(gone));
+		expect(existsSync(`${s.lock}.takeover`)).toBe(true);
 	});
 
 	test("releases the lock when it is stopped", async () => {
