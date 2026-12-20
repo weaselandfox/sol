@@ -166,6 +166,7 @@ function makePlan(base: string, forceFull: boolean): Plan {
 	const isIgnored = (path: string) => ignored.some((glob) => glob.match(path));
 	const testFiles = lines(git(["ls-files", "--cached", "--others", "--exclude-standard", "--", "e2e"]))
 		.filter((path) => /\.test\.ts$/.test(path) && existsSync(join(REPO, path)) && !isIgnored(path))
+		.filter((path) => !path.startsWith("e2e/affected/")) // the selection's own tests (no app)
 		.sort();
 	const parsed = new Map(testFiles.map((file) => [file, parseTests(readFileSync(join(REPO, file), "utf8"), file)]));
 	const total = [...parsed.values()].reduce((sum, file) => sum + file.tests.length, 0);
@@ -234,7 +235,6 @@ function makePlan(base: string, forceFull: boolean): Plan {
 		const short = (files: string[]) =>
 			files.length <= 2 ? files.join(", ") : `${files.slice(0, 2).join(", ")} +${files.length - 2}`;
 		for (const [file, head] of parsed) {
-			if (file.startsWith("e2e/affected/")) continue; // the selection's own tests (no app)
 			const coverage = map.files[file];
 			if (coverage === null) {
 				for (const test of head.tests) pick(file, test, "collects no coverage (launches its own apps); code changed");
