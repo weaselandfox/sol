@@ -175,7 +175,10 @@ field, not cleared by the hide. (Sol's key handling and the panel's onShow and o
 JS at once, while Fabric holds text changes and hands them to JS in batches; a batch already
 waiting in JS's queue takes every change made until it runs. The bridge acts only once JS
 has answered a request sent after Fabric's latest batch: see `docs/fork/e2e-step5.md`, "The
-settled flake" and "The search flake".) A client that sends a command before the previous
+settled flake" and "The search flake".) "What the app did on its own" covers what the app's
+logic does in the same step as the event it reacts to, as Sol's key handler hides the panel;
+a reaction behind an asynchronous step (a promise, a timer) may still come later, like the
+outside work above: wait for its result. A client that sends a command before the previous
 one has replied gets no order between them. Within one `type`, the keys arrive together, as
 from a fast typist, and the order of its keys and its text changes isn't guaranteed; a test
 that needs the app to react between keys sends them as separate commands.

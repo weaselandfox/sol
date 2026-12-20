@@ -16,7 +16,9 @@ const BUSY_MS = 300;
 /**
  * Types, hides the panel (with `hide`, or with Escape, the app hiding itself), shows it and
  * types again without waiting. The hide clears the query, so only the text typed after it is
- * left, as when a user does the same.
+ * left, as when a user does the same. Escape reaches the same synchronous
+ * `solNative.hideWindow()` in keystroke.store.ts as Enter launching an app (the CI failure),
+ * so this covers that path without launching anything.
  */
 async function typeHideShowType(sol: Sol, hideWith: "hide" | "escape") {
 	await sol.type("cal");
