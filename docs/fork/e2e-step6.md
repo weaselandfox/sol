@@ -8,9 +8,10 @@ session.
 ## Result
 
 - **Sabotage set** (`e2e/sabotage/*.patch`, 11 patches): each breaks one critical behaviour
-  in a few lines. **9 of 11 turn the suite red; 2 survive**, both findings (below):
-  `loadingbar-js-driver` (a rare crash race) and `reset-skips-index-wait` (a race the
-  suite's polling hides).
+  in a few lines. **9 of 11 turn the suite red; 2 are known survivors** (below), races that
+  no black-box test can catch deterministically: `loadingbar-js-driver` (a rare crash) and
+  `reset-skips-index-wait` (a search can't get ahead of the indexing). The runner marks them
+  as such and reports them on every run.
 - **Runner** (`scripts/sabotage.sh`): builds the unpatched app and requires a green suite,
   then for each patch applies it, builds, runs `bun test e2e` (acceptance tests excluded, as
   always) and requires at least one failing test, then restores the tree. The full set took
@@ -42,23 +43,52 @@ The runner:
   timestamps were unchanged after the runs below);
 - restores the tree right after each build (the suite doesn't read the sources) and again on
   every exit: success, failure, `INT`, `TERM`, `HUP`. Restoring checks out exactly the files
-  the patch names, so it works however far `git apply` got. A build or test run in progress
-  is stopped first. It runs both in the background and waits, because `sh` runs a trap only
-  between commands;
+  the patch names, so it works however far `git apply` got. On exit it ignores further
+  signals (a second Ctrl-C, or `INT` then `TERM` from a CI cancel), restores first, and only
+  then stops the build or test run in progress, so nothing can block before the tree is back;
+  then it removes its temp file and the lock;
+- runs each build and test run in the background in its own process group (`set -m`) and
+  waits: `sh` runs a trap only between commands, and stopping the group also stops what the
+  command started (the apps `bun` launched);
 - checks that the app's JS bundle is newer than the patch (the bundle phase runs on every
   build), so a stale bundle can't make a JS patch "survive";
-- prints per patch: applied, build time, RED with the failing tests (at most 15; the rest in
-  `build/sabotage/logs/<patch>.failed`), SURVIVED, BUILD FAILED or ERROR (the suite failed
-  with no failing test), and the time; then a summary. It exits 1 unless every patch turned
-  red, 2 for a setup error (dirty tree, patch doesn't apply, lock taken, baseline not green).
-  A build failure counts as a failure of the run, never as red;
-- logs everything in `build/sabotage/logs/` (`<patch>.build.log`, `.test.log`, `.failed`).
+- reads the red tests from bun's JUnit report (`--reporter=junit`), not its console lines;
+- prints per patch the patch's comment, `applied`, the build time, one verdict and the time,
+  then a summary. The verdicts:
 
-Tested: interrupted mid-build with `INT` and `TERM` (exit 130 and 143; `git status` clean;
-no `xcodebuild` left) and mid-suite with `INT` (exit 130; tree clean; no `sol-e2e` from
-`build/sabotage` left running). A shell started in the background with `&` ignores `INT`, and
-`sh` can't trap a signal ignored on entry: stop such a run with `TERM`, or start it in the
-foreground.
+  | Verdict | Meaning | Fails the run |
+  |---|---|---|
+  | `RED` | at least one failing test (listed, at most 15; all in `<patch>.failed`); with exactly one, a hint to check that test isn't flaky | no |
+  | `SURVIVED` | the suite stayed green | yes |
+  | `SURVIVED (known)` | a known survivor stayed green (below); printed with its reason, and listed again at the end of every run | no |
+  | `RED (known)` | a known survivor turned red: if that holds, drop its mark | no |
+  | `APPLY FAILED` | `git apply` failed after the check (the tree changed meanwhile) | yes |
+  | `BUILD FAILED` | the build failed (never counted as red) | yes |
+  | `BUILD STALE` | the app's JS bundle is older than the patch | yes |
+  | `ERROR` | the suite failed with no failing test (a crash outside a test) | yes |
+
+  It exits 1 if any patch fails the run, 2 for a setup error (dirty tree, a patch that
+  doesn't apply, lock taken, baseline not green);
+- logs everything in `build/sabotage/logs/` (`<patch>.build.log`, `.test.log`, `.junit.xml`,
+  `.failed`).
+
+**Known survivors.** A line `Known survivor: <reason>` in a patch's comment marks a patch no
+black-box test can catch. It stays in the set and is built and run every time, so a change
+that makes it catchable shows up as `RED (known)`; it doesn't fail the run. Decided on
+2026-12-20 for the two races below; a new mark needs the same kind of argument in this doc.
+
+Tested (each time `git status` clean afterwards, no temp file, the lock gone):
+
+- mid-build with `INT`, and with `TERM` (exit 130, 143; no `xcodebuild` left);
+- mid-build with `TERM`, then within 50 ms a second `TERM`, an `INT` and a `HUP` while the
+  cleanup ran (exit 143; tree restored; nothing left in the build's process group). Before
+  the fix a second signal there killed the shell with the patch still applied;
+- mid-build with two `INT`s while `swift-frontend` compiled (exit 130; no process with the
+  worktree's path left);
+- mid-suite with `INT` (exit 130; no `sol-e2e` from `build/sabotage` left running).
+
+A shell started in the background with `&` ignores `INT`, and `sh` can't trap a signal
+ignored on entry: stop such a run with `TERM`, or start it in the foreground.
 
 **The shared lock.** The runner takes `$TMPDIR/sol-e2e-burnin.lock` itself and fails at
 once (exit 2) if another session holds it; it never waits. It skips the lock when `CI` is
@@ -78,8 +108,8 @@ which `git apply` ignores), was made with `git diff -U1` from the worktree, and 
 | `enter-not-swallowed` | The key monitor stops swallowing Enter (`handledKeys` in `HotKeyManager.swift`) | 58 | Enter reaches the field, which loses the focus; the next test's `reset` then can't focus the search field (56 of the 58 fail there) |
 | `onhide-not-emitted` | `hideWindow` no longer emits `onHide` (native, `PanelManager.swift`) | 3 | keyboard navigation: Escape hides Sol and clears the query; clipboard history: typing filters…; emoji: a used emoji comes first… |
 | `config-root-ignored` | `config.json` and `state.json` go to the default location, `~/.config/sol` of the home directory (`src/stores/config.ts`) | 93 | The fixture's config isn't read, so Sol starts with onboarding and `reset` can't focus the search field; only 2 tests pass |
-| `reset-skips-index-wait` | `reset` no longer waits for the file index (`src/testing/bridge.ts`: no `await` on `indexPaths`, no `hasIndexedContent`) | **0** | survived |
-| `loadingbar-js-driver` | `LoadingBar` back on the JS driver (`useNativeDriver: false`) | **0** | survived |
+| `reset-skips-index-wait` | `reset` no longer waits for the file index (`src/testing/bridge.ts`: no `await` on `indexPaths`, no `hasIndexedContent`) | 0 | known survivor (below) |
+| `loadingbar-js-driver` | `LoadingBar` back on the JS driver (`useNativeDriver: false`) | 0 | known survivor (below) |
 | `escape-does-not-hide` | Escape no longer hides from search, emoji, scratchpad, clipboard (`keystroke.store.ts`) | 3 | Escape hides Sol and clears the query; scratchpad: … Escape hides and keeps it; spike: Escape goes through the native key handler |
 | `down-does-not-move` | Down (and Ctrl+N/J) no longer moves the search selection | 4 | Down and Up move…; Ctrl+N and Ctrl+P…; prefix matches…; Today: with a disabled item… |
 | `clipboard-history-not-recorded` | Copied text no longer enters the clipboard history (`clipboard.store.tsx`) | 4 | the four clipboard-history tests that copy |
@@ -106,25 +136,33 @@ Choices the task left open:
 - **Reset's index wait**: both waits go (the `await` the step-3 fix added and the queue sync
   after it), the strongest form of "reset doesn't wait".
 
-### The two survivors (findings)
+### The two known survivors
 
-- **`loadingbar-js-driver`.** Expected: the crash it brings back is a data race in React
-  Native 0.81, about 1 in 2,000–3,000 tests (`e2e-step3.md`, *The app crashes*). One suite run
-  (95 tests) almost never hits it. Only a burn-in would, and then as a crash, not a failing
-  assertion. The patch stays in the set as asked; a stress test that mounts the loading bar
-  while the panel resizes, many times, could raise the odds but would still be probabilistic.
-- **`reset-skips-index-wait`.** The wait guards a race, not a behaviour: the fixture folders
-  are tiny (four files), indexing them takes milliseconds, and every file-search test types
-  for well over 100 ms before the search that needs the index. The fix came from one
-  unexplained failure in step 3's first timing runs. No black-box test can see "reset returned before indexing"
-  deterministically: `settled` doesn't await native promises, and tests must wait for a row
-  anyway. Making it observable would need a much larger fixture folder (slower resets for
-  every file-search test) or a protocol field such as `reset`'s result reporting the index
-  state, which tests may not assert on today.
+Both patches break a wait that guards a race, not a behaviour a user or a test can see on
+demand. Both stay in the set, marked as known survivors.
 
-Because of these two, **`./scripts/sabotage.sh` with no arguments exits 1 today**. Whether
-the nightly should keep them (and stay red), move them to an "expected to survive" list, or
-drop them is the maintainer's call; the runner treats every patch alike for now.
+- **`loadingbar-js-driver`.** The crash it brings back is a data race in React Native 0.81,
+  about 1 in 2,000–3,000 tests (`e2e-step3.md`, *The app crashes*). Through the protocol the
+  two drivers look the same: the tree has no colours, the screenshot doesn't draw view
+  borders, and both drivers end on the same colour after the same 500 ms. What differs is
+  that each JS-driven frame goes through `setNativeProps`, which only the race makes
+  visible, as a crash. A stress test (mount the bar while the panel resizes, many times)
+  would raise the odds but stay probabilistic, and a test that crashes by chance is a flaky
+  test. One suite run (95 tests) almost never hits it; the burn-ins would, as a crash.
+- **`reset-skips-index-wait`.** What `reset` waits for: `indexPaths` hops through a global
+  queue (utility QoS) before it queues the indexing on the index's serial queue, and
+  `hasIndexedContent` then waits on that queue. Every file search (`searchFiles`) also runs
+  on that serial queue (`queue.sync`), so a search queued after the indexing waits for it
+  and finds every file. The earliest observable is the first file search after `reset`, and
+  the fastest a test can get there is opening the File Search widget and typing (tens of
+  ms), while the hop takes well under a millisecond on an idle Mac. So with the patch the
+  search still waits behind the indexing; only a heavily loaded machine that delays the
+  utility-QoS hop past the test's typing would show it, by chance. Measured: against the
+  sabotaged build, `file-search.test.ts` passed **150 of 150** tests in 50 runs (each test
+  searches right after a reset). A faster variant (the query typed with `insert`, no wait
+  for the widget) isn't a valid test: it failed on the clean build too, because it types
+  before the widget is there. Making the race observable would need a protocol field (the
+  index state in `reset`'s result), which tests may not assert on.
 
 ### Gaps the set showed
 
@@ -141,7 +179,8 @@ drop them is the maintainer's call; the runner treats every patch alike for now.
 `scripts/mutation.sh [base-ref] [pathspec ...]`:
 
 - Finds the added or modified lines under `src/` since the merge base (committed and
-  uncommitted), leaving out tests, `src/testing/` (the e2e bridge: no unit test reaches it)
+  uncommitted; a renamed file counts as new) and untracked files as a whole, leaving out
+  tests, `src/testing/` (the e2e bridge: no unit test reaches it)
   and `src/env*.ts`, and passes them to Stryker as `file:start-end` ranges.
 - Runs Stryker **10.2.0 through `bunx`** (pinned in the script), so `package.json` and
   `bun.lock` stay untouched (other tracks edit them). Its config is
@@ -154,7 +193,9 @@ drop them is the maintainer's call; the runner treats every patch alike for now.
   0.2 s.
 - The sandbox holds only `src/`, `package.json`, `tsconfig.json` and `bunfig.toml`
   (`node_modules` is linked): copying `build/` and `macos/Pods` would take minutes. It lives
-  in `build/mutation/stryker-tmp/` and is removed after the run.
+  in `build/mutation/stryker-tmp/`; Stryker removes it when it finishes, and the script
+  removes what is left once Stryker has exited, also when the run is stopped (the root
+  `tsconfig.json` would type-check the instrumented copies).
 - Prints Stryker's table and the score against the advisory 70% line, writes
   `build/mutation/report.html` and `report.json`, and exits 0 unless Stryker fails (a failing
   dry run, say).
@@ -193,12 +234,12 @@ would need:
    files that cover the mutant's file: the mutant id maps to its file through the instrumented
    sandbox) with `SOL_E2E_APP` set to the instrumented app.
 
-Cost: the full suite per mutant is 32–65 s; with four Stryker workers (four suites at
-once, each launching its own apps) about 10–15 s per mutant. The fork's 43 mutants would take
-7–11 min; a typical spec PR (20–60 mutants) 4–15 min, or about 1–3 min with the coverage map
-selecting one or two test files per mutant. Fine for the nightly run or a PR report, too slow
-for `check.sh`. Building it is a step of its own (the seam touches native, `install.ts` and
-the protocol).
+Cost: the full suite per mutant is 32–65 s; with four Stryker workers (four suites at once,
+each launching its own apps) about 10–15 s per mutant. The fork's 43 mutants would take 7–11
+min; a typical spec PR (20–60 mutants) 4–15 min, or about 1–3 min with the coverage map
+selecting one or two test files per mutant. Fine for the nightly run or a PR report, too
+slow for `check.sh`. Building it is a step of its own (the seam touches native, `install.ts`
+and the protocol).
 
 ## Burn-in
 
@@ -228,8 +269,10 @@ burn-in ran the build from before them).
 For Phase 2 (another session):
 
 - The red→green proof (`scripts/check.sh --prove`) and the nightly workflow that runs
-  `scripts/sabotage.sh` (with `CI` set it skips the lock; cancel it with `TERM` if it runs in the background).
-- What the nightly does with the two survivors (above).
+  `scripts/sabotage.sh` (with `CI` set it skips the lock; cancel it with `TERM` if it runs
+  in the background).
+- An overall time limit: the runner has none on `xcodebuild` or `bun test` (a hung build
+  would hang the run). Set the job's `timeout-minutes` in the workflow.
 
 Later:
 

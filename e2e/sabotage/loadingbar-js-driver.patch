@@ -1,6 +1,7 @@
 Sabotage: LoadingBar animates on the JS driver again: every frame goes through
 setNativeProps, which races the main thread's layout in React Native 0.81 (a rare crash,
 about 1 in 2,000-3,000 tests; docs/fork/e2e-step3.md, "The app crashes").
+Known survivor: a rare React Native crash race (about 1 test in 2,000-3,000), no deterministic test
 
 diff --git a/src/components/LoadingBar.tsx b/src/components/LoadingBar.tsx
 index b7de558..9882574 100644

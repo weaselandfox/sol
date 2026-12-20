@@ -1,5 +1,6 @@
 Sabotage: reset no longer waits for the file index (neither the indexPaths promise nor
 the index queue), so a test can start before its fixture folder is indexed.
+Known survivor: searches queue behind the indexing, so no test can search before it
 
 diff --git a/src/testing/bridge.ts b/src/testing/bridge.ts
 index 5cc7ad3..ecf99fd 100644
