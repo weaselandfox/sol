@@ -13,7 +13,9 @@
 # Sabotaged apps are built into build/sabotage/ (reused across patches, so only the first
 # build is cold) and run through SOL_E2E_APP; build/Build/Products/E2E/ is never touched.
 # Logs: build/sabotage/logs/. Exits non-zero if a patch fails to apply or build, turns
-# nothing red, or the unpatched build isn't green. Nightly, not part of check.sh.
+# nothing red, or the unpatched build isn't green. A patch whose comment has a line
+# `Known survivor: <reason>` is expected to stay green (no black-box test can catch it): it
+# is reported every time but doesn't fail the run. Nightly, not part of check.sh.
 # Docs: docs/fork/e2e-step6.md.
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -81,14 +83,9 @@ done
 # --- Lock, restore on every exit --------------------------------------------------------
 
 locked=0
-if [ $use_lock -eq 1 ]; then
-  mkdir "$LOCK" 2>/dev/null || die "the shared e2e lock is taken ($LOCK): another run is measuring; try later"
-  locked=1
-fi
-
 applied=""   # the patch currently applied, if any
-child=""     # the build or test run in progress
-results=$(mktemp "${TMPDIR:-/tmp}/sol-sabotage.XXXXXX")
+child=""     # the build or test run in progress (its own process group)
+results=""
 
 restore() {
   if [ -n "$applied" ]; then
@@ -103,14 +100,18 @@ restore() {
 
 cleanup() {
   status=$?
-  trap - EXIT INT TERM HUP
+  # Ignore further signals (a second Ctrl-C, CI's INT then TERM) instead of resetting
+  # them, so nothing can stop the cleanup halfway; and restore first, before anything that
+  # could block.
+  trap - EXIT
+  trap '' INT TERM HUP
+  restore
   if [ -n "$child" ]; then
-    kill "$child" 2>/dev/null
+    kill -TERM -- "-$child" 2>/dev/null # xcodebuild or bun, with everything they started
     wait "$child" 2>/dev/null
     child=""
   fi
-  restore
-  rm -f "$results"
+  [ -n "$results" ] && rm -f "$results"
   [ $locked -eq 1 ] && rmdir "$LOCK" 2>/dev/null
   if [ -n "$(git status --porcelain)" ]; then
     echo "sabotage: the tree is not clean after restoring:" >&2
@@ -123,6 +124,17 @@ trap cleanup EXIT
 trap 'echo; echo "sabotage: interrupted, restoring"; exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
+
+if [ $use_lock -eq 1 ]; then
+  mkdir "$LOCK" 2>/dev/null ||
+    die "the shared e2e lock is taken ($LOCK): another run is measuring; try later (if no run holds it, clear it with: rmdir \"$LOCK\")"
+  locked=1
+fi
+results=$(mktemp "${TMPDIR:-/tmp}/sol-sabotage.XXXXXX") || die "could not create a temporary file"
+
+# Background jobs get their own process group, so cleanup can stop a build or test run
+# with everything it started (swift-frontend, the bundle phase's node, the apps).
+set -m
 
 # Runs a command with its output in log $1, in the background, and waits: a signal stops
 # the wait at once (sh runs traps only between commands) and cleanup stops the command.
@@ -152,15 +164,32 @@ build() {
   }
 }
 
-# Runs the suite against build/sabotage. $1: log name. Sets $failed (count) and writes the
-# failing tests' names to $LOGS/$1.failed.
+# Runs the suite against build/sabotage. $1: log name. Sets $failed (count), $suite_rc and
+# $summary, and writes the failing tests' names to $LOGS/$1.failed, read from bun's JUnit
+# report (structured: no console colours to strip).
 suite() {
   log=$LOGS/$1.test.log
-  run "$log" env SOL_E2E_APP="$PWD/$APP" bun test e2e
+  junit=$LOGS/$1.junit.xml
+  rm -f "$junit"
+  run "$log" env SOL_E2E_APP="$PWD/$APP" bun test e2e --reporter=junit --reporter-outfile="$junit"
   suite_rc=$?
-  sed -n 's/^(fail) //p' "$log" | sed 's/ \[[0-9.]*m*s\]$//' | sort -u >"$LOGS/$1.failed"
+  : >"$LOGS/$1.failed"
+  # shellcheck disable=SC2016 # JavaScript, not shell
+  [ -f "$junit" ] && bun -e '
+    const xml = await Bun.file(process.argv[1]).text();
+    const unescape = (s) => s.replace(/&quot;/g, "\"").replace(/&apos;/g, "'"'"'")
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const attr = (tag, name) => unescape(tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "");
+    const names = new Set();
+    for (const m of xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+      if (!/<failure\b/.test(m[2] ?? "")) continue;
+      const suite = attr(m[1], "classname");
+      names.add(`${suite ? `${suite} > ` : ""}${attr(m[1], "name")}`);
+    }
+    console.log([...names].sort().join("\n"));
+  ' "$junit" | grep . >"$LOGS/$1.failed"
   failed=$(wc -l <"$LOGS/$1.failed" | tr -d ' ')
-  summary=$(grep -E '^ *[0-9]+ (pass|fail)$|^Ran [0-9]+ tests' "$log" | tr -s ' ' | tr '\n' ',' | sed 's/,$//; s/^ //')
+  summary=$(grep -E '^ *[0-9]+ (pass|fail)$|^Ran [0-9]+ tests' "$log" | tr -s ' ' | tr '\n' ',' | sed 's/,$//; s/^ //; s/,/, /g')
 }
 
 # --- Baseline: the unpatched build must be green -----------------------------------------
@@ -187,11 +216,13 @@ fi
 fails=0
 for p in $patches; do
   name=$(basename "$p" .patch)
+  known=$(sed -n '/^diff --git/q; s/^Known survivor: //p' "$p" | head -1)
   echo "== $name"
-  sed -n '/^diff --git/q; s/^/  # /p' "$p" | head -3
+  sed -n '/^diff --git/q; /^Known survivor: /d; /^$/d; s/^/  # /p' "$p" | head -3
+  [ -n "$known" ] && echo "  (known survivor: $known)"
   t0=$(now)
   applied=$p
-  git apply "$p" || { echo "  could not apply"; echo "$name|APPLY FAILED|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore; continue; }
+  git apply "$p" || { echo "  APPLY FAILED"; echo "$name|APPLY FAILED|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore; continue; }
   echo "  applied"
   marker=$LOGS/$name.applied
   touch "$marker"
@@ -208,13 +239,23 @@ for p in $patches; do
   restore # the app is built; the suite doesn't read the sources
   suite "$name"
   if [ "$failed" -gt 0 ]; then
-    echo "  RED: $failed failing ($summary)"
+    if [ -n "$known" ]; then
+      echo "  RED (a known survivor turned red: drop its mark if this holds): $failed failing ($summary)"
+      verdict="RED (known)"
+    else
+      echo "  RED: $failed failing ($summary)"
+      verdict=RED
+    fi
     sed -n 's/^/    - /; 1,15p' "$LOGS/$name.failed"
     [ "$failed" -gt 15 ] && echo "    ... and $((failed - 15)) more ($LOGS/$name.failed)"
-    echo "$name|RED|$failed|$(($(now) - t0))" >>"$results"
+    [ "$failed" -eq 1 ] && echo "    (one red test: check it isn't flaky on the clean build before trusting it)"
+    echo "$name|$verdict|$failed|$(($(now) - t0))" >>"$results"
   elif [ "$suite_rc" -ne 0 ]; then
     echo "  ERROR: the suite failed without a failing test (log: $LOGS/$name.test.log)"
     echo "$name|ERROR|0|$(($(now) - t0))" >>"$results"; fails=$((fails + 1))
+  elif [ -n "$known" ]; then
+    echo "  SURVIVED (known: $known)"
+    echo "$name|SURVIVED (known)|0|$(($(now) - t0))" >>"$results"
   else
     echo "  SURVIVED: the suite stayed green ($summary)"
     echo "$name|SURVIVED|0|$(($(now) - t0))" >>"$results"; fails=$((fails + 1))
@@ -227,10 +268,12 @@ done
 echo
 echo "== summary ($(($(now) - start_all)) s in all)"
 while IFS='|' read -r name verdict count secs; do
-  printf '  %-34s %-13s %3s failing  %4s s\n' "$name" "$verdict" "$count" "$secs"
+  printf '  %-34s %-17s %3s failing  %4s s\n' "$name" "$verdict" "$count" "$secs"
 done <"$results"
+known_list=$(grep '|SURVIVED (known)|\|RED (known)|' "$results" | cut -d'|' -f1 | tr '\n' ' ')
+[ -n "$known_list" ] && echo "== known survivors (no black-box test catches them; see e2e-step6.md): $known_list"
 if [ $fails -eq 0 ]; then
-  echo "== every patch turned the suite red"
+  echo "== every patch turned the suite red${known_list:+, except the known survivors}"
 else
   echo "== $fails patch(es) did not turn the suite red"
   exit 1
