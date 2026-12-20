@@ -350,8 +350,7 @@
         attempt()
       case "key", "type":
         // Input keeps its order with the input before it: delivered only once Fabric has
-        // passed on the UI events queued so far (see afterQueuedUIEvents), and each typed
-        // character on its own, as from a user typing.
+        // passed on the UI events queued so far (see afterQueuedUIEvents).
         do {
           deliver(try inputSteps(cmd, request)) { result in
             if case .success = result { self.keepMainLoopBusy(self.busyAfterInput) }
@@ -425,7 +424,10 @@
 
     // MARK: Input
 
-    /// What `key` or `type` delivers, one step per key (checked before anything is sent).
+    /// What `key` or `type` delivers (checked before anything is sent). A `type` is one step,
+    /// all its keys in one main run loop turn as before: a step per character (as a slow
+    /// typist's keys arrive) made JS handle and render every character on its own, which about
+    /// doubled the time of typing and settling (docs/fork/e2e-step5.md, "The settled flake").
     private func inputSteps(_ cmd: String, _ request: [String: Any]) throws -> [() throws -> Void] {
       if cmd == "key" {
         guard let code = (request["code"] as? Int).flatMap({ UInt16(exactly: $0) }) else {
@@ -439,7 +441,7 @@
       if (request["via"] as? String) == "insert" {
         return [{ try self.insert(text) }]
       }
-      return text.map { ch in { try self.typeCharacter(ch) } }
+      return [{ for ch in text { try self.typeCharacter(ch) } }]
     }
 
     /// Runs each step once the UI events queued before it have been passed on, then replies.

@@ -303,18 +303,25 @@ other read after `settled` exposed, and it would weaken what `PROTOCOL.md` promi
 `PROTOCOL.md` § Settled now says that input the UI framework still holds counts as received,
 and why.
 
-**Keys overtook typed text the same way.** Sol's key handling (`HotKeyManager`'s local
-keyDown monitor → `SolEmitter.keyDown`) sends its event to JS with `enqueueJSCall` too, at
-once, while the text typed before it may still sit in Fabric's queue. Under load,
-`type("3*3")` then `press("enter")` copied the previous result: the Enter key reached JS
-before "3*3" did. The bridge now delivers `key` and `type` from the same observer: each key
-(each typed character on its own, as from a user typing) is pressed only once Fabric has
-passed on the UI events queued before it, and the command replies after its last key. A step
-runs after Fabric's observer of that loop turn, so the bridge wakes the main run loop after
-it: the next turn passes on what the step queued. `click` was already covered (it settles
-first), and `type` after `key` keeps its order because the key's event is in the JS queue
-before `key` replies. `PROTOCOL.md` § Settled now states the rule: commands that deliver
-input keep their order with input sent before them.
+**Keys overtook typed text the same way.** Sol's key handling (`HotKeyManager`'s local keyDown
+monitor → `SolEmitter.keyDown`) sends its event to JS with `enqueueJSCall` too, at once, while
+the text typed before it may still sit in Fabric's queue. Under load, `type("3*3")` then
+`press("enter")` copied the previous result: the Enter key reached JS before "3*3" did. The
+bridge now delivers `key` and `type` from the same observer: a command's keys are pressed only
+once Fabric has passed on the UI events queued before it, and the command replies after its
+last key. The delivery runs after Fabric's observer of that loop turn, so the bridge wakes the
+main run loop after it: the next turn passes on what it queued. A `type` delivers all its keys
+in that one turn, as before. One turn per character (as a slow typist's keys arrive) was
+tried: JS then handled and rendered every character on its own. 60 × (`press("cmd+a")`, `type`
+of 5 to 17 characters, `settled`) took 3.0 to 3.6 s that way, against 1.6 to 1.8 s with one
+turn per `type` and the same with no ordering at all (one experiment build, the three back to
+back; not under the lock, as another session held it, so noisy), and a 3-run burn-in of the
+per-character version took 42 to 44 s a run, median per test 190 to 199 ms. That cost buys an
+order no test relies on (a key's handler seeing the characters typed before it in the same
+command), so `PROTOCOL.md` says the keys of one `type` arrive together. `click` was already
+covered (it settles first), and `type` after `key` keeps its order because the key's event is
+in the JS queue before `key` replies. `PROTOCOL.md` § Settled now states the rule: commands
+that deliver input keep their order with input sent before them.
 
 **Protocol version 4.** The launch knob is a new duty for any implementation (a rewrite at
 version 3 would ignore it, and `settled.test.ts` would fail although the rewrite keeps the
@@ -323,13 +330,13 @@ documents the knob under *Launching*, by its behaviour. Track A's branch, not la
 also takes 4 (for `coverage`); whichever lands second takes 5. The bump is its own commit.
 
 **Regression proof:** `e2e/settled.test.ts` launches its own app with the knob at 300 ms and,
-for three queries, reads `textsOf` straight after `settled` and checks that `settled` took
-at least 150 ms (so the knob really held the text back). With the fix switched off it fails
-(stale result, `settled` in 1–3 ms); with it, it passes. Its second test types "2+2",
-settles, selects all, types "3*3" and presses Enter at once, then checks the clipboard
-holds `9 (3*3)`. With keys delivered straight away (an experiment-only switch, not
-committed) it failed 6 of 6 runs with `4 (2+2)`; with the fix it passed 6 of 6. The file
-costs about 3 s (one launch, a reset per test, the busy windows).
+for three queries, reads `textsOf` straight after `settled` and checks that `settled` took at
+least 150 ms (so the knob really held the text back). With the fix switched off it fails
+(stale result, `settled` in 1–3 ms); with it, it passes. Its second test types "2+2", settles,
+selects all, types "3*3" and presses Enter at once, then checks the clipboard holds `9 (3*3)`.
+With keys delivered straight away (an experiment-only switch, not committed) it failed 6 of 6
+runs with `4 (2+2)`; with the fix it passed 6 of 6, and 6 of 6 again once `type` went back to
+one turn (above). The file costs about 3 s (one launch, a reset per test, the busy windows).
 The driver's `Sol.launch` gained an `env` option for this (E2E-only knobs).
 
 **Sweep: reads right after an action, without a driver wait.** Every `textsOf`, `tree`,
