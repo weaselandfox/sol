@@ -412,6 +412,11 @@ passed (seeds 557154011, 1739652434, 2780470213), 37 to 38 s a run, median per t
 181 ms, slowest test 1.7 s: the same as before the fix within the noise. `settled.test.ts`
 adds about 2 s (its own launch and the 300 ms busy windows).
 
+With the input order as well (103 tests, `c0a175f`), `scripts/e2e-burnin.sh 3` holding the
+lock: all 3 runs passed (seeds 3955338980, 2374582549, 4003072412), 39 to 40 s a run, median
+per test 153 to 158 ms, slowest test 2.3 s. Another session's 20-run burn-in had just ended;
+the load average was about 4.
+
 The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (57); `e2e-run.sh` adds
 about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
 
