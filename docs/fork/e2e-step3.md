@@ -8,7 +8,10 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
 
 - **Characterization tests** (`e2e/characterization/`, 63 tests) pin today's behaviour, bugs
   included, for every area in spec 0 § C. A test whose name starts with "Today:" pins
-  something a spec or a bug fix is expected to change; that PR updates the test.
+  something a spec or a bug fix is expected to change; that PR updates the test. Tests not
+  marked so assert nothing a spec is meant to change: where a spec changes an order or a
+  copied text, they use rows whose order holds under the spec too (keyboard navigation), or
+  read the copy back instead of writing it out (`clipboard.test.ts`).
 
   | Area | File | Tests |
   |---|---|---|
@@ -35,7 +38,8 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
   spec's acceptance criteria. They fail for the right reason today (below) and are kept out of
   normal runs by `bunfig.toml`.
 - **Protocol 3:** `click` (an element by identifier or exact text, once settled; a text
-  field takes the focus instead); `settled` runs the app's clipboard check, so clipboard tests
+  field takes the focus instead; while the element is covered it retries for up to a second;
+  it refuses native AppKit controls); `settled` runs the app's clipboard check, so clipboard tests
   no longer wait for the 1 s poller; `reset` shows a hidden panel before it waits (a fix,
   below); identifiers `quick-link-name` and `quick-link-link`.
 - **Driver:** `click`, `relaunch()` for `@relaunch` tests, and `SOL_E2E_TIMINGS=<file>`, which
@@ -59,6 +63,8 @@ As in step 2 (`e2e-step2.md` → *Writing a test*), plus:
   clicks the first visible element with that exact text (a button, a dropdown option).
 - Read lists through identifiers (`search-row-<n>`), not tree order: recycled rows can come
   in any order in the tree.
+- Don't write out what a spec will change: read a copy back with `clipboard()`, and pick
+  rows whose order the specs keep (spec 4 sorts never-opened prefix matches alphabetically).
 - A query that should give "nothing": `expect(await sol().textsOf(id) ?? []).not.toContain(x)`
   after `settled()`; never wait for an absence.
 - Tag a test `@smoke` in its name when it guards a core flow and runs in well under a second.
@@ -101,30 +107,66 @@ Notes:
   which the spec must migrate, or openings made through the UI with the clock moved.
 - A missing row waits the full 2 s, so the acceptance run takes about 35 s while it fails.
 
-## Timings (20× burn-in, 96 tests, Apple Silicon, 10 cores)
+## Timings (20× burn-in, 95 tests, Apple Silicon, 10 cores)
 
-Burn-in: `bun test e2e --rerun-each 20`, **1920 of 1920 passed**, 620 s (31 s per full run of
-96 tests, 14 app launches included). Per-test times from bun's JUnit report; command round
-trips from `SOL_E2E_TIMINGS` over 13 further full runs.
+The final burn-in: `bun test e2e --rerun-each 20`, 1900 tests (95 × 20: 63 characterization,
+25 protocol, 7 in `launch` and `spike`), 611 s, about 31 s per full run with 14 app
+launches. **1892 passed, 8 failed:** the app crashed once, in React Native (see *The app
+crashes* below), and the 8 failures are the search file's remaining tests in that run, which
+found no app. Per-test times are from bun's JUnit report, command round trips from
+`SOL_E2E_TIMINGS` over the same run.
 
 | | median | max |
 |---|---|---|
-| Per test, all 96 | 159 ms | 1.7 s |
-| Per test, characterization (63) | 186 ms | 1.7 s |
-| Per test, `@smoke` (11) | 250 ms | 1.0 s |
-| `reset` | 80 ms | 451 ms |
-| `settled` | 18 ms | 165 ms |
-| `click` (settle included) | 7 ms | 13 ms |
-| Full suite (`bun test e2e`) | ~32 s | |
-| `@smoke` set | ~10 s | |
+| Per test, all 95 | 160 ms | 1.55 s |
+| Per test, characterization (63) | 185 ms | 1.55 s |
+| Per test, protocol (25) | 135 ms | 0.36 s |
+| Per test, `@smoke` (11) | 246 ms | 0.81 s |
+| `reset` | 73 ms | 170 ms |
+| `settled` | 16 ms | 118 ms |
+| `click` (settle included) | 7 ms | 16 ms |
+| Full suite (`bun test e2e`) | ~31 s | |
+| `@smoke` set (`bun test e2e -t @smoke`) | 9.6–9.9 s | |
 
 The slowest tests: the `@relaunch` test (1.5 s median: quit and relaunch), and the three
-window-manager tests (0.65–0.9 s: they run 5–7 commands each).
+window-manager tests (0.6–0.9 s: they run 5–7 commands each).
 
-One more failure was seen outside the burn-in: 1 test of 288 in a 3× timing run right after
-it, whose output was not kept. The 3× and 10× runs after it (1248 tests) passed. Which test
-failed is unknown; see *Still open*.
+Earlier burn-ins: 1920 of 1920 (round 1), 949 of 950 (the covered Add folder button, fixed
+with `click`'s retry), and one more run stopped by the same React Native crash. The one
+failure seen in the first round's 3× timing run (output not kept) was most likely the reset
+indexing race, fixed since.
 
+### The app crashes
+
+Eleven crash reports of `sol-e2e` came from earlier runs, plus one from the final burn-in.
+Two kinds:
+
+- **At quit (ten, ours, fixed).** `E2EProcess.exit()` called `exit()`, which runs C++ static
+  destructors on the main thread while React Native's JavaScript thread is still applying
+  an Animated frame (`UIManager::setNativeProps_DEPRECATED` → `ShadowNode::clone`), which
+  then calls into a destroyed component descriptor (`__cxa_pure_virtual`). No test failed,
+  but each left a crash report. It now calls `_exit()` after flushing stdio; the final
+  burn-in (280 quits) left no crash report at quit.
+- **During a test (two, upstream React Native).** The main thread lays the surface out
+  (`RCTSurfaceHostingView layoutSubviews` → `RCTFabricSurface setMinimumSize` →
+  `ShadowTree::commit` → `YogaLayoutableShadowNode::cloneChildInPlace` →
+  `ShadowNode::clone`) and copies the view's `family.nativeProps_DEPRECATED`, while the
+  JavaScript thread replaces it in `UIManager::setNativeProps_DEPRECATED`. React Native
+  0.81 writes that field with no lock (`UIManager.cpp` 429–442, outside `ShadowTree::commit`;
+  `ShadowNodeFamily.h` 118, a `mutable unique_ptr`), and `ShadowNode::clone`
+  (`ShadowNode.cpp` 143–149) reads it from whichever thread commits. The final burn-in's
+  report catches both threads in the act: main in `folly::dynamic`'s copy constructor under
+  `ShadowNode::clone`, JavaScript in `setNativeProps_DEPRECATED` parsing a border colour
+  of a `View`. The earlier one aborted in `RawPropsParser::preparse` on the same path.
+  In Sol the only caller is `LoadingBar` (`components/LoadingBar.tsx`): an `Animated.timing`
+  of `borderColor` with `useNativeDriver: false`, which under Fabric calls
+  `setNativeProps` every frame for 500 ms whenever the bar mounts or `isLoading` /
+  `isIndexing` changes; the layout comes from the panel resizing to its content. Nothing in
+  the test seams lays views out or calls into React Native off the main thread (`click`,
+  `tree`, `key`, `type`: the bridge handles every command on the main queue; only
+  `screenshot` draws). Real Sol takes the same
+  path on every panel open and widget switch, so it can crash the same way; the suite just
+  opens the panel thousands of times. About 1 crash in 2,000–3,000 tests.
 ## Decisions and deviations
 
 - **Acceptance tests out of normal runs through `bunfig.toml`,** not `test.failing` or a tag:
@@ -138,12 +180,30 @@ failed is unknown; see *Still open*.
   handler before React re-rendered with the typed text (the quick-link form saved the old
   name).
 - **`click` focuses text fields** with `makeFirstResponder` instead of a synthetic mouse
-  click: AppKit's mouse tracking inside a field froze the reply.
+  click: AppKit's mouse tracking inside a field froze the reply. For the same reason it
+  refuses other native controls (`NSControl`: buttons, switches, sliders, pop-up menus).
+  React Native views (`Pressable`, `Touchable…`), which every tested screen uses, are fine;
+  React Native macOS's `Switch` is an `NSSwitch` and is refused. A test for that refusal
+  needs a switch with an identifier, which no screen has without one more hook in an
+  upstream file, so only the "no such element" error is tested.
+- **`click` hit-tests and retries while covered.** It checks that the element's centre would
+  get the click; while something else would (a view still moving after the commit), it
+  settles and retries, for up to a second. The retry came from a 10× run: 1 test in 950
+  (Settings → Add folder) failed because an `RCTViewComponentView` covered the button. With
+  the retry, `settings.test.ts` passed 60 runs in a row (180 tests); no click failed since.
+- **Reset waits for the file index.** `indexPaths` hops through a global queue before it
+  queues the work on the index's serial queue, so reset now awaits it before the sync
+  `hasIndexedContent()` that waits for that queue. Before, reset could return with an empty
+  index: the likely cause of the one unexplained failure in the first round (below).
+- **What `reset` and `settled` don't wait for:** JS's idle check counts pending HTTP requests
+  only, not native promises (`getApplications`, `searchFilesIndexed`, `indexPaths`). Tests
+  therefore wait for what those produce (a row, a text), never for an absence; reset awaits
+  the ones it starts itself.
 - **Seams reviewed** (`click`, the `settled` clipboard check): `click` sends `NSEvent`s to
   the panel only (no CGEvent, so no Accessibility or Input Monitoring prompt); the panel
   stays non-key and the app inactive (`protocol.test.ts` checks it). Modal panels a click
-  can open are already recorded (`filePicker`, `alert`). A click that opened a native menu
-  (NSPopUpButton, NSMenu) would block in menu tracking; no screen tested has one. Neither
+  can open are already recorded (`filePicker`, `alert`). Native controls, whose mouse
+  tracking would block, are refused with an error. Neither
   seam talks to the network or Metro. The clipboard check reads the app's private pasteboard
   only.
 - Upstream files got three `// Fork:` hooks: `ClipboardHelper` (exposes its check),
@@ -163,6 +223,7 @@ failed is unknown; see *Still open*.
 | Down is bounded by all matches, disabled items included, so the selection can pass the last row; Enter then does nothing (analysis § 8.10). | `keystroke.store.ts` | search "Today: with a disabled item…" |
 | ⌘1–⌘9 do nothing: native swallows them and the JS handling is commented out. | `HotKeyManager.swift`, `keystroke.store.ts` | search "Today: ⌘1–⌘9…" |
 | Scripts added or edited while Sol runs are never picked up: the folder watcher's host object isn't kept, so it is garbage-collected and its FSEvents stream stops. Keeping a reference (tried, not committed) made a new script appear within a second. Likely in every build, not only E2E. | `scripts.store.tsx` (`createFolderWatcher`) | not pinned: an absence needs a wait. A fix comes with a test that waits for the new script's row. |
+| Sol can crash (SIGABRT) when the panel lays out while `LoadingBar` animates: a data race in React Native 0.81's `setNativeProps_DEPRECATED` (above). Not ours to fix in React Native; Sol can avoid it. | `components/LoadingBar.tsx`; React Native `UIManager.cpp` | not pinned: a race, not testable; it shows as a burn-in failure (*Still open*) |
 | Number formats (spec 1), copied text (spec 2), `[ ]` for no results (spec 3), ranking and typo matches (spec 4): known, specced. | | the "Today:" tests in `calculator.test.ts` and `search.test.ts` |
 
 Smaller oddities, pinned as they are: `10 usd to eur` falls through to a fuzzy search
@@ -178,8 +239,12 @@ For step 4:
   line from `bunfig.toml`.
 - A test for the scripts folder watcher once the bug is fixed (it then waits for a row).
 
-- An unidentified flake: 1 failure in about 3,450 test runs (above). Step 5's failure
-  artifacts would name it; until then, keep the output of every burn-in.
+- **The React Native crash** (*The app crashes*) keeps the burn-in from zero failures: about
+  1 test run in 2,000–3,000 crashes the app. The maintainer decides the fix: in Sol, keep
+  `LoadingBar` off `setNativeProps` (animate on the native driver, or don't animate when
+  the value doesn't change) as its own fork change, which also protects real Sol; or a
+  React Native upgrade or patch that locks `nativeProps_DEPRECATED`. The tests don't retry
+  or relaunch around it.
 
 Later:
 
