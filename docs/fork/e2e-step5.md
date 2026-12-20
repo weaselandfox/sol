@@ -27,8 +27,11 @@ version 3.
   commands in `build/e2e-artifacts/<run>/<file>/<test>/`, and prints the folder.
 - **Sweep:** config roots abandoned by killed runs are removed at the start of each run (and
   by the gate); a live run's root never is.
-- The suite has 101 tests now: the 95 of step 3 and `artifacts.test.ts` (6), which proves the
-  artifacts on tests that fail on purpose.
+- The suite has 102 tests now: the 95 of step 3, `artifacts.test.ts` (6), which proves the
+  artifacts on tests that fail on purpose, and `settled.test.ts` (1), the regression test of
+  the settled flake (below).
+- **The settled flake** seen on CI is fixed in the bridge: `settled` (and `click`, `reset`)
+  no longer answer before the app has handled typed text. See *The settled flake*.
 
 ## Using it
 
@@ -222,6 +225,92 @@ arguments (the app is started with `-SolConfigRoot <root>`).
   `"""` strings; a `//` inside those is cut as a comment (it can only hide a pattern after it
   on that line, not invent one).
 
+## The settled flake
+
+Seen once by Track D's CI (GitHub run 50634438069, a slower hosted macOS runner): 1 of 95
+tests failed, `calculator.test.ts` "Today: units of length…": `result("5 kg to lb")` read the
+previous query's row (100 km → mi). `result()` is `press("cmd+a")`, `type(query)`,
+`settled()`, then `textsOf("search-temporary-result")`, so `settled` had replied before the
+app showed the new query.
+
+**Root cause: `settled` overtook the typed text inside the app.** Typed text and the
+bridge's requests reach JS by two paths with no order between them:
+
+- The text field's change event (`RCTTextInputComponentView.mm:614-630`, `textInputDidChange`
+  → `TextInputEventEmitter::onChange`) goes into Fabric's event queue
+  (`EventQueue.cpp:29-84`), which only flags that a beat is wanted (`EventBeat.cpp:21-26`).
+  The beat that hands the queue to the JS thread is scheduled when the main run loop is about
+  to wait (`AppleEventBeat.cpp:24-28`, a `BeforeWaiting` observer of order 0 created in
+  `RCTSurfacePresenter.mm:261-264` and `PlatformRunLoopObserver.mm:54-79`; `EventBeat.cpp:44-80`
+  then calls `runtimeScheduler.scheduleWork`).
+- The bridge's requests go out as a device event (`SolEmitter.dispatch` →
+  `RCTEventEmitter.m:66` → `RCTCxxBridge.mm:1357-1394`, `enqueueJSCall`), queued for the JS
+  thread at once.
+
+Both end in the same FIFO JS queue, but the beat only enters it once the main run loop is
+about to wait. While the main thread is kept busy (a handled run loop source skips the
+"about to wait" step of that loop turn: CFRunLoop notifies `BeforeWaiting` only when it
+didn't just handle a source), a `settled` sent meanwhile is queued first: JS answers it, and
+`textsOf` reads the old screen. On a fast idle Mac the main run loop goes idle between
+`type`'s reply and `settled`'s arrival, so the beat always went first; under load it may not.
+JS's own `settle` (a microtask and two animation frames) doesn't help: with the main loop
+busy, those frames passed in 1–3 ms.
+
+**Reproduced.** An E2E-only knob, `SOL_E2E_BUSY_AFTER_INPUT_MS` (read at launch by
+`E2EBridge.swift`), keeps the main run loop busy for that long after `key` and `type` with a
+run loop source that keeps signalling itself: the main queue and timers still run, but the
+loop never gets to "about to wait". With the knob at 300 ms and the fix switched off
+(an experiment-only switch, not committed), `settled` answered in 1–3 ms and the result
+still showed the previous query ("2+2" → 4 while "3*3" was typed), the CI failure exactly;
+with the fix, `settled` took about 300 ms and showed the new result every time.
+CPU load alone did not reproduce it here: with 12 `yes` processes (load average up to 48)
+`calculator.test.ts --rerun-each 30` passed 390 of 390 without the fix, and again with it;
+one full random-order run under that load passed too (seed 2604796225, 102 tests, 58.1 s).
+What the race needs is a main thread that keeps working through the moment it would go idle,
+not a slow CPU as such. The hosted CI runner presumably met it (what kept its main thread
+busy isn't known); this Mac under `yes` doesn't. The knob makes that condition on purpose.
+
+**Fix (option a: make `settled` keep its promise).** The bridge sends every request to JS
+from a one-shot `BeforeWaiting` observer ordered after React Native's (`CFIndex.max`), so
+the request enters the JS queue after the beat that carries the UI events received before
+it, and JS handles them first. It is in `askJS` (`E2EBridge.swift`), so it covers `settled`,
+`click` (which settles first) and `reset` (its quiesce `idle` and `resetBegin` /
+`resetLoad`). Cost: at most one main run loop turn per request; the burn-in medians are
+unchanged within noise. Option b (helpers poll after `settled`) was not chosen: it can't
+work for reads that expect no result (`result(…)` returning `undefined`), it would leave every
+other read after `settled` exposed, and it would weaken what `PROTOCOL.md` promises.
+`PROTOCOL.md` § Settled now says that input the UI framework still holds counts as received,
+and why; the contract itself didn't change, so the protocol stays at version 3.
+
+**Regression proof:** `e2e/settled.test.ts` launches its own app with the knob at 300 ms and,
+for three queries, reads `textsOf` straight after `settled` and checks that `settled` took
+at least 150 ms (so the knob really held the text back). With the fix switched off it fails
+(stale result, `settled` in 1–3 ms); with it, it passes. It costs about 2 s (one launch).
+The driver's `Sol.launch` gained an `env` option for this (E2E-only knobs).
+
+**Sweep: reads right after an action, without a driver wait.** Every `textsOf`, `tree`,
+`byId`, `clipboard`, `effects`, `window`, `screenshot` or `errors` call in the e2e tests,
+with the driver call before it (found with a small TypeScript-AST script over the test files):
+
+- After `settled()` (directly or in a helper that ends with it), covered by the fix:
+  `calculator.test.ts:16` (`result`), `clipboard.test.ts` `entries()` after `settled`,
+  `emoji.test.ts:78`, `file-search.test.ts:59`, `network.test.ts:69`,
+  `quick-links.test.ts:98,108`, `scripts.test.ts:46`, `search.test.ts:117,149,150,163`,
+  `settings.test.ts` (`search()` ends with `settled`), `protocol.test.ts:75,127,326`, and in
+  the not-yet-enabled acceptance tests `spec-01.test.ts:15`, `spec-04.test.ts` (`search()` then
+  `rows()`), `spec-05.test.ts:42,61,72` (`search()` ends with `settled`).
+- After a driver wait (`expectRow`, `expectElement`, `expectEffects`, `waitForText`, `waitFor`)
+  on the same screen: anchored by the wait, not affected (31 reads, e.g. `emoji.test.ts`
+  `emojis()` after `waitForText`, `spec-03.test.ts` `texts()` after `expectRow`).
+- After `reset` (start of a test): `protocol.test.ts:58-62`; `reset` ends with its own settle,
+  covered.
+- After an action whose result is native state, not JS: `protocol.test.ts:136` (`clipboard`
+  after ⌘C: the field editor copies synchronously on the main thread), `spike.test.ts:43`
+  (`window` after `show`), `spike.test.ts:82,88,96` (after `press`, each behind a `waitFor`).
+  Not affected.
+
+None needed a change beyond the fix.
+
 ## Timings
 
 Measured on 2026-12-20 on the shared Mac (Apple Silicon, 10 cores) **while other sessions
@@ -260,6 +349,11 @@ median per test 150 to 164 ms, slowest test 1.68 s (the `@relaunch` test). Seeds
 3569107379, 4129638263, 1833535136, 1437101458, 103349163, 1043513577, 2979092184, 2990629908,
 2709111234, 3805709840, 3438166711, 3226580006, 681406120, 3381117900, 1635376410, 4206679826,
 2928027471, 3794424483, 2901238989, 3636187459.
+
+With the settled fix (102 tests), `scripts/e2e-burnin.sh 3` holding the lock: all 3 runs
+passed (seeds 557154011, 1739652434, 2780470213), 37 to 38 s a run, median per test 157 to
+181 ms, slowest test 1.7 s: the same as before the fix within the noise. `settled.test.ts`
+adds about 2 s (its own launch and the 300 ms busy windows).
 
 The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (57); `e2e-run.sh` adds
 about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
