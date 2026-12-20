@@ -50,9 +50,10 @@ step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
   (no app at that path is a failure).
 - **`check.sh --no-build`** skips both builds: e2e runs against the E2E app already in
   `build/` (with a warning if it may be older than the changes) or, if there is none, is
-  skipped with a note. A full run then doesn't rebuild the map unless the app is the one
-  this script last built from the same sources (nor from a `$SOL_E2E_APP` app). Use it for a
-  quick pass; "done" needs a check without it.
+  skipped with a note. A full run then collects no coverage and doesn't rebuild the map
+  unless the app is the one this script last built from the same sources (never with a
+  `$SOL_E2E_APP` app); the plan says which. Use it for a quick pass; "done" needs a check
+  without it.
 - In `check.sh` the unit tests run in full in check.sh's own first step, so the script leaves
   them out there (`--check`); on its own it runs `bun test --changed=<base> src`.
 - **Reading the output:** each changed file gets a note (`app code`, `docs`, `test file: 2 new
@@ -75,7 +76,8 @@ Then: **always the `@smoke` set**; **full run** also when there is no map yet, i
 isn't in the repository, or a commit message in `base..HEAD` says `[full-e2e]`. **Changes
 since the map was built** count as well (`git diff <map commit>` and the files uncommitted
 when it was built): app code there is intersected with the map like the branch's own
-changes, infrastructure there is a full run. With app code changed, also every test of a file
+changes, tests changed there run (`← changed since the map was built`, not burned in, not
+in `--changed-tests`: they aren't the branch's), infrastructure there is a full run. With app code changed, also every test of a file
 that collects no coverage (`launch.test.ts`, `spike.test.ts`: they launch their own apps) and
 every test the map doesn't know yet. A full run rebuilds the map when it passes. Docs-only
 changes run the smoke set alone.
@@ -260,11 +262,14 @@ lists them) aren't new behaviour and can't go red.
   `main` is merged in after it was built and its changes make a test run a file the branch
   then changes, the diff against the new merge base doesn't show `main`'s changes. So the
   code changed since the map's commit (and its uncommitted files) counts too: a test that
-  ran any file changed since can run differently now, so it is selected. That keeps a
+  ran any file changed since can run differently now, so it is selected. The same holds for
+  a test whose own body changed since (it may run other files than the map says), so those
+  tests run as well; a test file uncommitted when the map was built counts in full. That keeps a
   selection after merging `main` (rather than a full run every time), and a full run
   rebuilds the map anyway. Infrastructure changed since the map, or a map commit the
   repository doesn't have, is a full run. No map is written from an app that may be older
-  than its sources (`--no-build` with a changed tree, or `$SOL_E2E_APP`).
+  than its sources (`--no-build` with a changed tree, or `$SOL_E2E_APP`), and such a full
+  run doesn't ask for coverage (an app without it still passes).
 - **`e2e/fixtures/` changes run everything**: a fixture is input to every test that uses it,
   and the map doesn't record which fixture files a test read.
 - **`bun test --changed=<base>`** (bun 1.4.5) runs the test files that import a changed file,
@@ -276,7 +281,9 @@ lists them) aren't new behaviour and can't go red.
   base's; a change outside the tests counts for all of them. `test.each`, `test.if`,
   `test.skipIf` and `describe.each` are read as tests too; a `.each` name's placeholders
   (`%s`, `$name`) match anything in the pattern, as a computed part does.
-- **The selection's own tests** (`e2e/affected/affected.test.ts`, 29 tests, no app) live in
+- **The selection's own tests** (`e2e/affected/affected.test.ts`, 35 tests, no app; the map
+  intersection and the drift rules are pure functions there, `mapSelection` and
+  `driftEffects`) live in
   `e2e/` for its tsconfig and bun types, so `bun test e2e` runs them; the selection never
   picks them (a change to `e2e/affected/` is a full run anyway). They import the selection's
   modules, not `e2e/driver/`: an exception to "tests import only `e2e/driver/`". Guard-rails
