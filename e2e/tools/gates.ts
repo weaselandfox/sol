@@ -2,8 +2,8 @@
 // none of them needs the app. Each check takes the repository root, so the tests in this folder
 // can run it on a fixture repository.
 //
-//   patterns    no .skip / .only / .todo / .failing / conditional skips / retries in e2e tests,
-//               no retry in bunfig.toml or the scripts
+//   patterns    no .skip / .only / .todo / .failing / conditional skips / retries in e2e tests
+//               (the driver: no skips), no retry in bunfig.toml or the scripts
 //   seams       only the files in e2e/tools/test-mode-seams.txt refer to the E2E test mode
 //   asserts     every e2e test asserts something (expect, or a driver expectation or wait)
 //   acceptance  e2e/acceptance/, e2e/driver/, e2e/sabotage/ and bunfig.toml change only with
@@ -47,18 +47,22 @@ function lines(root: string, file: string): string[] {
 
 // MARK: patterns
 
-const FORBIDDEN_IN_TESTS: [RegExp, string][] = [
-	[/\b(?:test|it|describe)\s*\.\s*(?:skip|only|todo|failing|skipIf|todoIf|if)\b/, "skips, focuses or expects a failure"],
-	[/\b(?:xit|xtest|xdescribe)\s*\(/, "skips (x-prefixed)"],
-	[/\bretry\b/, "retries"],
+/** Pattern, what it does, and whether the driver is checked for it too. */
+const FORBIDDEN_IN_TESTS: [RegExp, string, boolean][] = [
+	[/\b(?:test|it|describe)\s*\.\s*(?:skip|only|todo|failing|skipIf|todoIf|if)\b/, "skips, focuses or expects a failure", true],
+	[/\b(?:xit|xtest|xdescribe)\s*\(/, "skips (x-prefixed)", true],
+	// The driver may say "retry" (click retries while its element is covered: a wait, not a rerun).
+	[/\bretry\b/, "retries", false],
 ];
 
 export function checkPatterns(root = REPO): string[] {
 	const problems: string[] = [];
-	for (const file of e2eTestSources(root)) {
+	const driver = walk(root, "e2e/driver", (path) => path.endsWith(".ts"));
+	for (const file of [...e2eTestSources(root), ...driver]) {
+		const inDriver = file.startsWith("e2e/driver/");
 		lines(root, file).forEach((line, i) => {
-			for (const [pattern, what] of FORBIDDEN_IN_TESTS) {
-				if (pattern.test(line)) problems.push(`${file}:${i + 1}: ${what}: ${line.trim()}`);
+			for (const [pattern, what, alsoDriver] of FORBIDDEN_IN_TESTS) {
+				if ((alsoDriver || !inDriver) && pattern.test(line)) problems.push(`${file}:${i + 1}: ${what}: ${line.trim()}`);
 			}
 		});
 	}

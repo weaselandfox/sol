@@ -47,7 +47,7 @@ test("2+2 shows 4 @smoke", async () => {
 `;
 
 describe("patterns", () => {
-	test("finds skips, focused tests, expected failures and retries in tests, not in the driver", () => {
+	test("finds skips, focused tests, expected failures and retries in tests (in the driver: skips only)", () => {
 		const root = fixture({
 			"e2e/a.test.ts": GOOD_TEST,
 			"e2e/characterization/b.test.ts": [
@@ -60,7 +60,7 @@ describe("patterns", () => {
 				'test("t", async () => {}, { retry: 3 });',
 				"// only one Down: the selection skips nothing (comments with the words are fine)",
 			].join("\n"),
-			"e2e/driver/index.ts": 'export const modifiers = ["skip", "only"]; const x = test.skip;',
+			"e2e/driver/index.ts": 'export const modifiers = ["skip", "only"]; // click: retry while covered\nconst x = test.only;',
 			"bunfig.toml": "[test]\nretry = 2\n",
 			"scripts/e2e-run.sh": "bun test --retry=3 e2e\n# --retry in a comment is fine\n",
 		});
@@ -74,7 +74,9 @@ describe("patterns", () => {
 			"6",
 			"7",
 		]);
-		expect(problems.some((p) => p.startsWith("e2e/driver/"))).toBe(false);
+		expect(problems.filter((p) => p.startsWith("e2e/driver/"))).toEqual([
+			"e2e/driver/index.ts:2: skips, focuses or expects a failure: const x = test.only;",
+		]);
 		expect(problems.some((p) => p.startsWith("e2e/a.test.ts"))).toBe(false);
 		expect(problems.filter((p) => p.startsWith("bunfig.toml:2"))).toHaveLength(1);
 		expect(problems.filter((p) => p.startsWith("scripts/e2e-run.sh"))).toEqual([
