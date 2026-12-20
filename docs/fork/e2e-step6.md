@@ -52,7 +52,7 @@ The runner:
 - restores the tree right after each build (the suite doesn't read the sources) and again on
   every exit: success, failure, `INT`, `TERM`, `HUP`. Restoring checks out exactly the files
   the patch names, so it works however far `git apply` got (a checkout that fails, say on
-  another git process's `index.lock`, is tried up to five times), and then requires a clean
+  another git process's `index.lock`, is retried up to five times), and then requires a clean
   tree (otherwise the run stops with exit 2 instead of building the next patch on top). Every
   signal trap and the exit trap start by ignoring `INT`, `TERM` and `HUP`, so a second
   signal (a second Ctrl-C, or `INT` then `TERM` from a CI cancel) is ignored from then on;
@@ -127,7 +127,9 @@ Tested (each time `git status` clean afterwards, no temp file, the lock gone):
   was killed after 2 s, so the patch and the lock stayed; it didn't come back in 300 more
   `TERM HUP` runs at the spawn, which recorded the state of a hung runner (none hung), so its
   cause is unknown. A runner killed like that is what the next run's dirty-tree check and
-  the stale-lock takeover handle;
+  the stale-lock takeover handle; while a hung runner is still alive it holds the shared
+  lock and other sessions are refused until someone kills it (the takeover only frees a
+  lock whose pid is gone);
 - round 3, in a pty (`script`, Ctrl-C typed as `^C`): during a foreground command the
   command and then the runner's trap ran (exit 130, tree restored, lock gone); during
   `run()` the child had its own process group, the Ctrl-C reached the trap, and the group
