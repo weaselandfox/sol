@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		3919C725599C8DA45324A5C6 /* libPods-macOS.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 1194CEEB2780EBB1CE91CBEB /* libPods-macOS.a */; };
 		4063E3EEE796D6A93FFD4395 /* E2E.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5083ED3FD21D4184A8069E5C /* E2E.swift */; };
+		875D6B89A4531E9094E60A6D /* E2ESeams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0593ADAAD760AA641C82672C /* E2ESeams.swift */; };
 		514201522437B4B40078DB4F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 514201512437B4B40078DB4F /* Assets.xcassets */; };
 		514201552437B4B40078DB4F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 514201532437B4B40078DB4F /* Main.storyboard */; };
 		7008230D296A9D5800E8978A /* BookmarkHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7008230C296A9D5800E8978A /* BookmarkHelper.swift */; };
@@ -83,6 +84,7 @@
 		40146ED57281CB0A2F3B4D6E /* Pods-macOS.e2e.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-macOS.e2e.xcconfig"; path = "Target Support Files/Pods-macOS/Pods-macOS.e2e.xcconfig"; sourceTree = "<group>"; };
 		434AA4134E3E6A10DF347D75 /* Pods-macOS.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-macOS.debug.xcconfig"; path = "Target Support Files/Pods-macOS/Pods-macOS.debug.xcconfig"; sourceTree = "<group>"; };
 		5083ED3FD21D4184A8069E5C /* E2E.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = E2E.swift; sourceTree = "<group>"; };
+		0593ADAAD760AA641C82672C /* E2ESeams.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = E2ESeams.swift; sourceTree = "<group>"; };
 		514201492437B4B30078DB4F /* sol-debug.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "sol-debug.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		514201512437B4B40078DB4F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		514201542437B4B40078DB4F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
@@ -185,6 +187,7 @@
 			children = (
 				5083ED3FD21D4184A8069E5C /* E2E.swift */,
 				1B64C3AFD372DE916C263887 /* E2EBridge.swift */,
+				0593ADAAD760AA641C82672C /* E2ESeams.swift */,
 			);
 			name = Testing;
 			path = Testing;
@@ -667,6 +670,7 @@
 				70B2D5902824254B0005D80A /* WindowManager.swift in Sources */,
 				4063E3EEE796D6A93FFD4395 /* E2E.swift in Sources */,
 				F5DF38DBEEAA8FF8CDF4E5C3 /* E2EBridge.swift in Sources */,
+				875D6B89A4531E9094E60A6D /* E2ESeams.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -95,6 +95,10 @@ void install(jsi::Runtime &rt,
   });
 
   auto getWifiPassword = HOSTFN("getWifiPassword", []) {
+    // Fork: the E2E build records it and never reads the Keychain or prompts for location.
+    if ([SolE2E intercept:@"getWifiPassword" payload:@{}]) {
+      throw std::runtime_error("Wi-Fi is not available in the E2E build");
+    }
 
     if (![CLLocationManager locationServicesEnabled]) {
       throw std::runtime_error(
@@ -148,6 +152,12 @@ void install(jsi::Runtime &rt,
   });
 
   auto getWifiInfo = HOSTFN("getWifiInfo", []) {
+    // Fork: the E2E build reports a fixed address and never asks for location access.
+    if ([SolE2E isOn]) {
+      auto res = jsi::Object(rt);
+      res.setProperty(rt, "ip", NSStringToJsiValue(rt, [SolE2E ipAddress]));
+      return res;
+    }
     if (@available(macOS 15.0, *)) {
       if (getLocationAuthorizationStatus() ==
           kCLAuthorizationStatusNotDetermined) {
@@ -649,6 +659,10 @@ void install(jsi::Runtime &rt,
 
   auto killProcess = HOSTFN("killProcess", []) {
     NSString *pid = sol::jsiValueToNSString(rt, arguments[0]);
+    // Fork: the E2E build records it instead of killing a process (Testing/E2E.swift).
+    if ([SolE2E intercept:@"killProcess" payload:@{@"pid" : pid}]) {
+      return {};
+    }
 
     NSTask *killTask = [[NSTask alloc] init];
 

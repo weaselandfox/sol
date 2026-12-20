@@ -98,6 +98,7 @@ export const createEmojiStore = (root: IRootStore) => {
 		//  | |__| | |_) \__ \  __/ |   \ V / (_| | |_) | |  __/\__ \
 		//   \____/|_.__/|___/\___|_|    \_/ \__,_|_.__/|_|\___||___/
 		frequentlyUsedEmojis: {} as Record<string, number>,
+		hydrate, // Fork: the e2e reset re-reads state.json (src/testing/)
 		//    _____                            _           _
 		//   / ____|                          | |         | |
 		//  | |     ___  _ __ ___  _ __  _   _| |_ ___  __| |

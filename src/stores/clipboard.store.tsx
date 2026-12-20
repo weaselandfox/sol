@@ -1,4 +1,5 @@
 import { captureException } from "@sentry/react-native";
+import { now as clockNow } from "lib/clock";
 import { solNative } from "lib/SolNative";
 import MiniSearch from "minisearch";
 import { autorun, makeAutoObservable, runInAction } from "mobx";
@@ -119,7 +120,7 @@ export const createClipboardStore = (root: IRootStore) => {
 		}) => {
 			const newItem: PasteItem = {
 				id: +Date.now(),
-				datetime: Date.now(),
+				datetime: clockNow(), // Fork: lib/clock (the id stays unique on the real clock)
 				...obj,
 			};
 
@@ -153,7 +154,7 @@ export const createClipboardStore = (root: IRootStore) => {
 
 			const newItem: PasteItem = {
 				id: Date.now().valueOf(),
-				datetime: Date.now(),
+				datetime: clockNow(), // Fork: lib/clock (the id stays unique on the real clock)
 				...obj,
 			};
 
@@ -183,7 +184,7 @@ export const createClipboardStore = (root: IRootStore) => {
 			}
 
 			// Boost recent items in search results
-			const now = Date.now();
+			const now = clockNow(); // Fork: lib/clock
 			const query = root.ui.query;
 			const results = minisearch.search(query, {
 				boostDocument: (_, __, storedFields) => {
@@ -278,7 +279,7 @@ export const createClipboardStore = (root: IRootStore) => {
 					datetime:
 						typeof item.datetime === "number" && !Number.isNaN(item.datetime)
 							? item.datetime
-							: item.id || Date.now(), // fallback: use id or now
+							: item.id || clockNow(), // fallback: use id or now (Fork: lib/clock)
 				}));
 				runInAction(() => {
 					store.items = items;
@@ -302,7 +303,7 @@ export const createClipboardStore = (root: IRootStore) => {
 				datetime:
 					typeof item.datetime === "number" && !Number.isNaN(item.datetime)
 						? item.datetime
-						: item.id || Date.now(),
+						: item.id || clockNow(), // Fork: lib/clock
 			}));
 			try {
 				await solNative.securelyStore(

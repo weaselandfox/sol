@@ -64,6 +64,8 @@ func getChild(parent: AXUIElement, withTitle: String) -> AXUIElement? {
 
 public struct DoNotDisturb {
   static func toggle() {
+    // Fork: the E2E build records it; it clicks through Control Center via Accessibility.
+    if E2E.intercept("toggleDoNotDisturb") { return }
 
     let apps = NSWorkspace.shared.runningApplications
 

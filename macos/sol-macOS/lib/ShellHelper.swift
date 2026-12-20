@@ -3,6 +3,8 @@ import Foundation
 
 struct ShellHelper {
   static func shWithFloatingPanel(_ command: String) {
+    // Fork: the E2E build records the script instead of running it in an output window.
+    if E2E.intercept("shell", ["script": command]) { return }
     let task = Process()
     let pipe = Pipe()
 

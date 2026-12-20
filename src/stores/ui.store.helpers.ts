@@ -1,6 +1,7 @@
 import * as chrono from "chrono-node";
 import axios from "axios";
 import convert from "convert-units";
+import { nowDate } from "lib/clock";
 import { DateTime } from "luxon";
 
 export type TemporaryResult =
@@ -295,7 +296,7 @@ export function parseTimezoneConversion(query: string): TemporaryResult | null {
 
 	const parsedDate = chrono.parseDate(
 		`${timeExpression} ${sourceTz}`,
-		new Date(),
+		nowDate(), // Fork: lib/clock
 		{
 			timezones: TIMEZONE_ABBREVIATION_OFFSETS,
 		},

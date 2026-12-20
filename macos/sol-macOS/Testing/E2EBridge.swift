@@ -5,17 +5,19 @@
   // Fork: the E2E test bridge (docs/fork/specs/00-e2e-test-suite.md, protocol in
   // e2e/PROTOCOL.md). Compiled only into the E2E build. A WebSocket server on 127.0.0.1
   // that drives the app the way a user would (show, keys, typing) and reports only what a
-  // user could observe: the view tree and recorded side effects.
+  // user could observe: the view tree, the clipboard and recorded side effects.
   final class E2EBridge {
     static let shared = E2EBridge()
-    static let protocolVersion = 1
+    static let protocolVersion = 2
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.weaselandfox.sol.e2e.bridge")
-    // Effects come from the main thread and from React Native's module queues.
-    private let effectsLock = NSLock()
+    // Effects and test errors come from the main thread, React Native's module queues and
+    // URL loading threads.
+    private let lock = NSLock()
     private var effects: [[String: Any]] = []
     private var effectSeq = 0
+    private var errors: [[String: Any]] = []
 
     // MARK: Startup
 
@@ -29,6 +31,7 @@
       let parameters = NWParameters.tcp
       let ws = NWProtocolWebSocket.Options()
       ws.autoReplyPing = true
+      ws.maximumMessageSize = 64 * 1024 * 1024
       parameters.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
       parameters.requiredLocalEndpoint = .hostPort(
         host: "127.0.0.1", port: NWEndpoint.Port(rawValue: requested) ?? .any)
@@ -102,15 +105,16 @@
             let id = request["id"] ?? NSNull()
             let cmd = request["cmd"] as? String ?? ""
             DispatchQueue.main.async {
-              let reply: [String: Any]
-              do {
-                reply = ["id": id, "ok": true, "result": try self.handle(cmd, request)]
-              } catch {
-                reply = ["id": id, "ok": false, "error": "\(error)"]
-              }
-              self.send(connection, reply)
-              if cmd == "quit" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { E2EProcess.exit() }
+              self.handle(cmd, request) { result in
+                switch result {
+                case .success(let value):
+                  self.send(connection, ["id": id, "ok": true, "result": value])
+                case .failure(let error):
+                  self.send(connection, ["id": id, "ok": false, "error": "\(error)"])
+                }
+                if cmd == "quit" {
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { E2EProcess.exit() }
+                }
               }
             }
           }
@@ -128,11 +132,11 @@
       connection.send(content: data, contentContext: context, isComplete: true, completion: .idempotent)
     }
 
-    // MARK: Effects
+    // MARK: Effects and test errors
 
     func record(_ kind: String, _ payload: [String: Any]) {
-      effectsLock.lock()
-      defer { effectsLock.unlock() }
+      lock.lock()
+      defer { lock.unlock() }
       effectSeq += 1
       var effect = payload
       effect["kind"] = kind
@@ -140,10 +144,96 @@
       effects.append(effect)
     }
 
+    /// Something a test must not do (an unrecorded network request, a JS exception): the
+    /// driver fails the test.
+    func testError(_ kind: String, _ message: String, _ details: [String: Any] = [:]) {
+      lock.lock()
+      defer { lock.unlock() }
+      var error = details
+      error["kind"] = kind
+      error["message"] = message
+      errors.append(error)
+      NSLog("sol-e2e: test error: %@", message)
+    }
+
     private func effects(since: Int) -> [[String: Any]] {
-      effectsLock.lock()
-      defer { effectsLock.unlock() }
+      lock.lock()
+      defer { lock.unlock() }
       return effects.filter { ($0["seq"] as? Int ?? 0) > since }
+    }
+
+    private func clearEffects() {
+      lock.lock()
+      defer { lock.unlock() }
+      effects = []
+    }
+
+    private func currentErrors(clear: Bool = false) -> [[String: Any]] {
+      lock.lock()
+      defer { lock.unlock() }
+      let current = errors
+      if clear { errors = [] }
+      return current
+    }
+
+    // MARK: The JS side (src/testing/)
+
+    // Requests go to JS as `e2eRequest` events through the app's emitter; JS answers with
+    // `SolNative.e2eRespond(id, json)`. Id 0 is JS saying it is listening. Main thread only.
+    private var jsReady = false
+    private var jsBacklog: [() -> Void] = []
+    private var jsWaiters: [Int: (Result<Any, Error>) -> Void] = [:]
+    private var nextJSId = 1
+
+    func askJS(
+      _ cmd: String, _ args: [String: Any] = [:], timeout: TimeInterval = 5,
+      _ done: @escaping (Result<Any, Error>) -> Void
+    ) {
+      let id = nextJSId
+      nextJSId += 1
+      jsWaiters[id] = done
+      let send = {
+        SolEmitter.sharedInstance.dispatch(
+          name: "e2eRequest", body: ["id": id, "cmd": cmd, "args": args])
+      }
+      if jsReady { send() } else { jsBacklog.append(send) }
+      DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+        if let waiter = self.jsWaiters.removeValue(forKey: id) {
+          waiter(.failure(BridgeError(description: "JS did not answer \(cmd) within \(timeout) s")))
+        }
+      }
+    }
+
+    /// From React Native's module queue.
+    func jsResponded(_ id: Int, _ json: String) {
+      let reply = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+      DispatchQueue.main.async {
+        if id == 0 {
+          self.jsReady = true
+          let backlog = self.jsBacklog
+          self.jsBacklog = []
+          backlog.forEach { $0() }
+          return
+        }
+        guard let waiter = self.jsWaiters.removeValue(forKey: id) else { return }
+        if let reply, reply["ok"] as? Bool == true {
+          waiter(.success(reply["result"] ?? [:]))
+        } else {
+          waiter(.failure(BridgeError(description: "JS: \(reply?["error"] ?? json)")))
+        }
+      }
+    }
+
+    /// From React Native's module queue: `{"kind", ...}` is an effect, `{"error", ...}` a
+    /// test error.
+    func jsRecorded(_ json: String) {
+      guard var object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+      else { return }
+      if let message = object.removeValue(forKey: "error") as? String {
+        testError("js", message, object)
+      } else if let kind = object.removeValue(forKey: "kind") as? String {
+        record(kind, object)
+      }
     }
 
     // MARK: Commands (main thread)
@@ -156,7 +246,36 @@
       NSApp.windows.first { $0 is Panel }
     }
 
-    private func handle(_ cmd: String, _ request: [String: Any]) throws -> Any {
+    private func now() -> Double { ProcessInfo.processInfo.systemUptime }
+
+    private func handle(
+      _ cmd: String, _ request: [String: Any], _ done: @escaping (Result<Any, Error>) -> Void
+    ) {
+      switch cmd {
+      case "settled":
+        let start = now()
+        settle { result in
+          done(result.map { _ in ["ms": Int((self.now() - start) * 1000)] })
+        }
+      case "reset":
+        reset(request, done)
+      case "clock":
+        var args: [String: Any] = [:]
+        if let set = request["set"] { args["set"] = set }
+        if let advance = request["advance"] { args["advance"] = advance }
+        askJS("clock", args, done)
+      case "state":
+        askJS("state", [:], done)
+      default:
+        do {
+          done(.success(try handleNow(cmd, request)))
+        } catch {
+          done(.failure(error))
+        }
+      }
+    }
+
+    private func handleNow(_ cmd: String, _ request: [String: Any]) throws -> Any {
       switch cmd {
       case "hello":
         guard request["protocol"] as? Int == E2EBridge.protocolVersion else {
@@ -192,7 +311,7 @@
       case "tree":
         guard let content = panel?.contentView else { return [] }
         var nodes: [[String: Any]] = []
-        walk(content, into: &nodes)
+        walk(content, parent: -1, into: &nodes)
         return nodes
       case "clipboard":
         // NSPasteboard.general is this instance's private pasteboard (E2E.configureProcess).
@@ -200,6 +319,8 @@
         return ["string": string]
       case "effects":
         return effects(since: request["since"] as? Int ?? 0)
+      case "errors":
+        return currentErrors(clear: request["clear"] as? Bool ?? false)
       case "window":
         guard let panel else { return [:] }
         return [
@@ -208,6 +329,8 @@
           "inputFocused": panel.firstResponder is NSTextInputClient,
           "firstResponder": panel.firstResponder.map { String(describing: type(of: $0)) } ?? NSNull(),
         ]
+      case "screenshot":
+        return try screenshot()
       case "quit":
         return [:]
       default:
@@ -215,10 +338,155 @@
       }
     }
 
+    // MARK: Settled
+
+    /// JS reactions run and React committed (src/testing/), then the main queue drained, so
+    /// Fabric has mounted what JS committed.
+    private func settle(_ done: @escaping (Result<Any, Error>) -> Void) {
+      askJS("settled") { result in
+        switch result {
+        case .failure(let error):
+          done(.failure(error))
+        case .success:
+          DispatchQueue.main.async { done(.success([:])) }
+        }
+      }
+    }
+
+    // MARK: Reset
+
+    /// Back to the state right after launch, with the given fixture, without relaunching:
+    /// whatever the previous test started settles first (its late effects are dropped and
+    /// its late test errors are returned as `lateErrors`), JS forgets its in-memory state,
+    /// the config root's files are replaced by the fixture's, JS loads them, and the effects,
+    /// clipboard and in-memory secrets start empty. Test errors raised by the reset itself
+    /// stay for the next `errors`. A failure names its step.
+    private func reset(_ request: [String: Any], _ done: @escaping (Result<Any, Error>) -> Void) {
+      let start = now()
+      let fixture = request["fixture"] as? String
+      let files = request["files"] as? [String: String] ?? [:]
+      func fail(_ step: String, _ error: Any) {
+        done(.failure(BridgeError(description: "reset failed while \(step): \(error)")))
+      }
+      // Cleared first: a copy the clipboard poller hasn't seen yet then reads as empty.
+      NSPasteboard.general.clearContents()
+      quiesce(timeout: 3) { quiet in
+        guard quiet else { return fail("waiting for the previous test's work to settle", "timed out after 3 s") }
+        let late = self.currentErrors(clear: true)
+        self.askJS("resetBegin") { begun in
+          if case .failure(let error) = begun { return fail("forgetting the app's state", error) }
+          self.clearEffects()
+          do {
+            try self.replaceConfigRoot(fixture: fixture, files: files)
+          } catch {
+            return fail("writing the fixture", error)
+          }
+          E2E.clearSecrets()
+          NSPasteboard.general.clearContents()
+          if self.panel?.isVisible != true { PanelManager.shared.showWindow() }
+          let clock: Any = E2EFixtures.clock() ?? NSNull()
+          self.askJS("resetLoad", ["clock": clock]) { loaded in
+            if case .failure(let error) = loaded { return fail("loading the fixture", error) }
+            self.waitUntil({ self.panel?.firstResponder is NSTextInputClient }, timeout: 2) { ready in
+              guard ready else { return fail("focusing the search field", "timed out after 2 s") }
+              self.clearEffects()
+              done(.success(["ms": Int((self.now() - start) * 1000), "lateErrors": late]))
+            }
+          }
+        }
+      }
+    }
+
+    /// Waits until nothing is left in flight: JS has no pending requests and has settled,
+    /// and a further round records no new effect or test error. Bounded by `timeout`.
+    private func quiesce(timeout: TimeInterval, _ done: @escaping (Bool) -> Void) {
+      let deadline = now() + timeout
+      func counters() -> [Int] {
+        lock.lock()
+        defer { lock.unlock() }
+        return [effectSeq, errors.count]
+      }
+      func round(_ before: [Int]) {
+        let remaining = max(0.1, deadline - now())
+        askJS("idle", ["ms": Int(remaining * 1000)], timeout: remaining) { result in
+          // One more main-queue hop: native work JS started (a toast) lands first.
+          DispatchQueue.main.async {
+            let after = counters()
+            let idle = ((try? result.get()) as? [String: Any])?["pending"] as? Int == 0
+            if idle, after == before { return done(true) }
+            if self.now() > deadline { return done(false) }
+            round(after)
+          }
+        }
+      }
+      round(counters())
+    }
+
+    /// Files the bridge and the driver own survive a reset, and so does the file index's
+    /// open database (JS clears the index instead); everything else in the config root is
+    /// the app's and goes. The directories the app creates at launch are made again.
+    private static let kept: Set<String> = [
+      "e2e-bridge.json", "app.log", "app.err.log", "Application Support",
+    ]
+    private static let madeAtLaunch = ["scripts", "images_pasteboard"]
+
+    private func replaceConfigRoot(fixture: String?, files: [String: String]) throws {
+      let fm = FileManager.default
+      let root = E2E.configRoot
+      for name in try fm.contentsOfDirectory(atPath: root.path) where !E2EBridge.kept.contains(name) {
+        try fm.removeItem(at: root.appendingPathComponent(name))
+      }
+      if let fixture {
+        let source = URL(fileURLWithPath: fixture, isDirectory: true)
+        for name in try fm.contentsOfDirectory(atPath: source.path) {
+          try fm.copyItem(at: source.appendingPathComponent(name), to: root.appendingPathComponent(name))
+        }
+      }
+      for name in E2EBridge.madeAtLaunch {
+        try fm.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+      }
+      for (path, content) in files {
+        let url = root.appendingPathComponent(path)
+        guard url.standardizedFileURL.path.hasPrefix(root.path + "/") else {
+          throw BridgeError(description: "reset: \(path) is outside the config root")
+        }
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(content.utf8).write(to: url)
+      }
+    }
+
+    private func waitUntil(
+      _ condition: @escaping () -> Bool, timeout: TimeInterval, _ done: @escaping (Bool) -> Void
+    ) {
+      let deadline = now() + timeout
+      func check() {
+        if condition() { return done(true) }
+        if now() > deadline { return done(false) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.005, execute: check)
+      }
+      check()
+    }
+
+    // MARK: Screenshot
+
+    /// The panel's content as PNG, drawn by the app itself (no Screen Recording permission).
+    private func screenshot() throws -> Any {
+      guard let view = panel?.contentView,
+        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+      else { throw BridgeError(description: "no panel to draw") }
+      view.cacheDisplay(in: view.bounds, to: rep)
+      guard let png = rep.representation(using: .png, properties: [:]) else {
+        throw BridgeError(description: "could not encode the screenshot")
+      }
+      return ["png": png.base64EncodedString(), "width": rep.pixelsWide, "height": rep.pixelsHigh]
+    }
+
     // MARK: Input
 
-    /// Delivers a key the way AppKit does for the key window: the app's local keyDown
-    /// monitor (HotKeyManager) first, then, unless it swallowed the event, the panel.
+    /// Delivers a key the way AppKit does for the key window: modifier presses as
+    /// flagsChanged events, then the app's local keyDown monitor (HotKeyManager); unless that
+    /// swallowed the event, ⌘ keys go to the panel's and the main menu's key equivalents,
+    /// and what nobody handled to the panel (its first responder).
     private func press(keyCode: UInt16, characters: String?, mods: [String]) throws {
       guard let panel else { throw BridgeError(description: "no panel") }
       var flags: NSEvent.ModifierFlags = []
@@ -233,21 +501,51 @@
       }
       let chars = characters ?? E2EKeys.characters(for: keyCode) ?? ""
       let unmodified = E2EKeys.unshifted(chars)
-      func event(_ type: NSEvent.EventType) -> NSEvent? {
-        NSEvent.keyEvent(
+      func event(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags, code: UInt16) -> NSEvent? {
+        let isFlags = type == .flagsChanged
+        return NSEvent.keyEvent(
           with: type, location: .zero, modifierFlags: flags,
           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
-          context: nil, characters: chars, charactersIgnoringModifiers: unmodified,
-          isARepeat: false, keyCode: keyCode)
+          context: nil, characters: isFlags ? "" : chars,
+          charactersIgnoringModifiers: isFlags ? "" : unmodified,
+          isARepeat: false, keyCode: code)
       }
-      guard let down = event(.keyDown), let up = event(.keyUp) else {
+      guard let handler = HotKeyManager.shared.keyDownHandler,
+        let flagsHandler = HotKeyManager.shared.flagsChangedHandler
+      else {
+        throw BridgeError(description: "key handlers not installed")
+      }
+      guard let down = event(.keyDown, flags, code: keyCode), let up = event(.keyUp, flags, code: keyCode)
+      else {
         throw BridgeError(description: "could not make key event \(keyCode)")
       }
-      guard let handler = HotKeyManager.shared.keyDownHandler else {
-        throw BridgeError(description: "key handler not installed")
+      let modifierCode = E2EKeys.modifierKeyCode(flags)
+      if !flags.isEmpty, let changed = event(.flagsChanged, flags, code: modifierCode) {
+        if let passed = flagsHandler(changed) { panel.sendEvent(passed) }
       }
-      if let passed = handler(down) { panel.sendEvent(passed) }
+      if let passed = handler(down) {
+        if !flags.contains(.command) || !performKeyEquivalent(passed, in: panel) {
+          panel.sendEvent(passed)
+        }
+      }
       panel.sendEvent(up)
+      if !flags.isEmpty, let changed = event(.flagsChanged, [], code: modifierCode) {
+        if let passed = flagsHandler(changed) { panel.sendEvent(passed) }
+      }
+    }
+
+    /// AppKit gives ⌘ keys to the key window's views and then to the main menu. The E2E
+    /// panel is never key, so the bridge asks both itself; a menu item without a target
+    /// (Copy, Paste, Select All) acts on the panel's responder chain, as it would on the key
+    /// window's.
+    private func performKeyEquivalent(_ event: NSEvent, in panel: NSWindow) -> Bool {
+      if panel.performKeyEquivalent(with: event) { return true }
+      guard let item = E2EKeys.menuItem(for: event, in: NSApp.mainMenu), let action = item.action
+      else { return false }
+      if let target = item.target {
+        return NSApp.sendAction(action, to: target, from: item)
+      }
+      return panel.firstResponder?.tryToPerform(action, with: item) ?? false
     }
 
     private func typeCharacter(_ character: Character) throws {
@@ -269,7 +567,9 @@
 
     // MARK: Tree
 
-    private func walk(_ view: NSView, into nodes: inout [[String: Any]]) {
+    /// Views with an identifier or text, in document order; `parent` is the index of the
+    /// nearest such ancestor (-1 for none).
+    private func walk(_ view: NSView, parent: Int, into nodes: inout [[String: Any]]) {
       let id = view.accessibilityIdentifier()
       var text: String?
       if let field = view as? NSTextField {
@@ -279,14 +579,16 @@
       } else if let label = view.accessibilityLabel(), !label.isEmpty {
         text = label
       }
+      var index = parent
       if !id.isEmpty || text != nil {
-        var node: [String: Any] = ["class": String(describing: type(of: view))]
+        var node: [String: Any] = ["class": String(describing: type(of: view)), "parent": parent]
         if !id.isEmpty { node["id"] = id }
         if let text { node["text"] = text }
         node["hidden"] = view.isHiddenOrHasHiddenAncestor
+        index = nodes.count
         nodes.append(node)
       }
-      for sub in view.subviews { walk(sub, into: &nodes) }
+      for sub in view.subviews { walk(sub, parent: index, into: &nodes) }
     }
   }
 
@@ -331,6 +633,33 @@
       guard chars.count == 1, let c = chars.first else { return chars }
       if let base = shifted[c] { return String(base) }
       return c.isUppercase ? c.lowercased() : chars
+    }
+
+    /// The virtual key code of one of the pressed modifiers, for its flagsChanged event.
+    static func modifierKeyCode(_ flags: NSEvent.ModifierFlags) -> UInt16 {
+      if flags.contains(.command) { return 55 }
+      if flags.contains(.shift) { return 56 }
+      if flags.contains(.option) { return 58 }
+      if flags.contains(.control) { return 59 }
+      return 0
+    }
+
+    /// The menu item whose key equivalent is this event (an uppercase letter in a
+    /// key equivalent means Shift).
+    static func menuItem(for event: NSEvent, in menu: NSMenu?) -> NSMenuItem? {
+      guard let menu else { return nil }
+      let relevant: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
+      let pressed = event.modifierFlags.intersection(relevant)
+      let key = (event.charactersIgnoringModifiers ?? "").lowercased()
+      for item in menu.items {
+        if let found = menuItem(for: event, in: item.submenu) { return found }
+        let equivalent = item.keyEquivalent
+        guard !equivalent.isEmpty, equivalent.lowercased() == key else { continue }
+        var expected = item.keyEquivalentModifierMask.intersection(relevant)
+        if equivalent != equivalent.lowercased() { expected.insert(.shift) }
+        if expected == pressed { return item }
+      }
+      return nil
     }
   }
 #endif

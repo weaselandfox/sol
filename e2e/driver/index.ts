@@ -2,17 +2,33 @@
 // protocol in e2e/PROTOCOL.md. Tests import only this module, never src/, so the same
 // tests can verify any implementation of the protocol (a native rewrite included).
 
+import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
 import { type Subprocess, spawn } from "bun";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { inflateSync } from "node:zlib";
 
 const REPO = resolve(import.meta.dir, "../..");
 const DEFAULT_APP = join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
-const PROTOCOL = 1;
+const FIXTURES = resolve(import.meta.dir, "../fixtures");
+const PROTOCOL = 2;
+/** Default time a wait polls before it fails. */
+export const WAIT_MS = 2000;
 
-export type TreeNode = { id?: string; text?: string; class: string; hidden: boolean };
+export type TreeNode = { id?: string; text?: string; class: string; hidden: boolean; parent: number };
 export type Effect = { kind: string; seq: number; [key: string]: unknown };
+export type TestError = { kind: string; message: string; [key: string]: unknown };
 export type WindowState = {
 	visible: boolean;
 	key: boolean;
@@ -22,24 +38,52 @@ export type WindowState = {
 	firstResponder: string | null;
 };
 
-export type LaunchOptions = {
-	/** config.json written into the fresh config root before launch. */
+/** An app in the fixture's app list (`e2e/apps.json`). */
+export type FixtureApp = { name: string; path: string; localizedName?: string; isRunning?: boolean };
+
+/** A recorded HTTP response (`e2e/network.json`); `url` or `urlRegex` is required. */
+export type Recording = {
+	method?: string;
+	url?: string;
+	urlRegex?: string;
+	bodyRegex?: string;
+	status?: number;
+	headers?: Record<string, string>;
+	body?: string;
+	bodyBase64?: string;
+};
+
+/**
+ * What the app starts from (e2e/PROTOCOL.md → Fixtures). Everything is optional: `base` is a
+ * directory under e2e/fixtures/ (default `default`), the rest is written over it.
+ */
+export type Fixture = {
+	base?: string;
+	/** Merged over the base's config.json. */
 	config?: Record<string, unknown>;
+	/** state.json (Sol's runtime state), replacing the base's. */
+	state?: Record<string, unknown>;
+	apps?: FixtureApp[];
+	network?: Recording[];
+	/** ISO 8601 time the clock is frozen at; null for the real clock. */
+	clock?: string | null;
+	/** Files in scripts/, by name. */
+	scripts?: Record<string, string>;
+	/** Any other file under the config root, by relative path. */
+	files?: Record<string, string>;
+};
+
+/** A value an expectation accepts: equal, or a string matching a RegExp. */
+export type Match = unknown;
+export type EffectMatch = { kind: string | RegExp; [key: string]: Match };
+
+export type LaunchOptions = {
 	/** Path to the sol-e2e binary; defaults to the E2E build in build/, or $SOL_E2E_APP. */
 	app?: string;
 	/** Milliseconds to wait for the bridge to come up. */
 	startTimeout?: number;
-};
-
-/** A config that skips onboarding and turns off everything that reaches outside the app. */
-export const QUIET_CONFIG = {
-	globalShortcut: "option",
-	launchAtLogin: false,
-	calendarEnabled: false,
-	showUpcomingEvent: false,
-	mediaKeyForwardingEnabled: false,
-	hyperKeyEnabled: false,
-	searchFolders: [],
+	/** What the app starts from (default: the `default` fixture). */
+	fixture?: Fixture;
 };
 
 class BridgeError extends Error {}
@@ -76,17 +120,70 @@ export function watchFrontmost(interval = 50) {
 /** Polls `probe` until it returns a value that isn't undefined, or throws after `timeout` ms. */
 export async function waitFor<T>(
 	probe: () => Promise<T | undefined> | T | undefined,
-	what: string,
-	timeout = 2000,
+	what: string | (() => string | Promise<string>),
+	timeout = WAIT_MS,
 	interval = 10,
 ): Promise<T> {
 	const deadline = Date.now() + timeout;
 	for (;;) {
 		const value = await probe();
 		if (value !== undefined) return value;
-		if (Date.now() > deadline) throw new Error(`timed out after ${timeout} ms waiting for ${what}`);
+		if (Date.now() > deadline) {
+			const description = typeof what === "string" ? what : await what();
+			throw new Error(`timed out after ${timeout} ms waiting for ${description}`);
+		}
 		await Bun.sleep(interval);
 	}
+}
+
+/** `expected` matches `actual`: RegExp against a string, objects by their listed keys. */
+export function matches(actual: unknown, expected: Match): boolean {
+	if (expected instanceof RegExp) return typeof actual === "string" && expected.test(actual);
+	if (expected !== null && typeof expected === "object" && !Array.isArray(expected)) {
+		if (actual === null || typeof actual !== "object") return false;
+		return Object.entries(expected).every(([key, value]) => matches((actual as Record<string, unknown>)[key], value));
+	}
+	return isDeepStrictEqual(actual, expected);
+}
+
+/** Pairs each expected effect with a different recorded one, in any order; null if one is missing. */
+function matchEffects(effects: Effect[], expected: EffectMatch[]): Effect[] | null {
+	const used = new Set<number>();
+	const paired: Effect[] = [];
+	for (const want of expected) {
+		const index = effects.findIndex((effect, i) => !used.has(i) && matches(effect, want));
+		if (index < 0) return null;
+		used.add(index);
+		paired.push(effects[index]);
+	}
+	return paired;
+}
+
+const KEY_CODES: Record<string, number> = {
+	enter: 36, return: 36, tab: 48, space: 49, backspace: 51, delete: 51, escape: 53, esc: 53,
+	left: 123, right: 124, down: 125, up: 126,
+	a: 0, s: 1, d: 2, f: 3, h: 4, g: 5, z: 6, x: 7, c: 8, v: 9, b: 11, q: 12, w: 13, e: 14,
+	r: 15, y: 16, t: 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24,
+	"9": 25, "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, o: 31, u: 32, "[": 33, i: 34, p: 35,
+	l: 37, j: 38, "'": 39, k: 40, ";": 41, "\\": 42, ",": 43, "/": 44, n: 45, m: 46, ".": 47,
+	"`": 50,
+};
+const MODIFIERS: Record<string, string> = {
+	cmd: "cmd", command: "cmd", shift: "shift", ctrl: "ctrl", control: "ctrl", alt: "alt", option: "alt", opt: "alt",
+};
+
+/** "cmd+shift+a" → key code and modifiers for the `key` command. */
+export function parseKey(name: string): { code: number; mods: string[] } {
+	const parts = name.toLowerCase().split("+");
+	const key = parts.pop() ?? "";
+	const code = KEY_CODES[key];
+	if (code === undefined) throw new Error(`unknown key ${key} in ${name}`);
+	const mods = parts.map((part) => {
+		const mod = MODIFIERS[part];
+		if (!mod) throw new Error(`unknown modifier ${part} in ${name}`);
+		return mod;
+	});
+	return { code, mods };
 }
 
 function guardConfigRoot(root: string) {
@@ -96,6 +193,26 @@ function guardConfigRoot(root: string) {
 	if (resolved === realResolved || resolved.startsWith(`${realResolved}/`)) {
 		throw new Error(`refusing to run against the real config root ${realResolved}`);
 	}
+}
+
+/** The `reset` arguments for a fixture: its base directory and the files written over it. */
+export function fixtureFiles(fixture: Fixture = {}): { fixture: string; files: Record<string, string> } {
+	const base = join(FIXTURES, fixture.base ?? "default");
+	if (!existsSync(base)) throw new Error(`no fixture directory ${base}`);
+	const files: Record<string, string> = {};
+	const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+	if (fixture.config) {
+		const baseConfigPath = join(base, "config.json");
+		const baseConfig = existsSync(baseConfigPath) ? JSON.parse(readFileSync(baseConfigPath, "utf8")) : {};
+		files["config.json"] = json({ ...baseConfig, ...fixture.config });
+	}
+	if (fixture.state) files["state.json"] = json(fixture.state);
+	if (fixture.apps) files["e2e/apps.json"] = json(fixture.apps);
+	if (fixture.network) files["e2e/network.json"] = json(fixture.network);
+	if (fixture.clock !== undefined) files["e2e/clock.json"] = json(fixture.clock === null ? {} : { now: fixture.clock });
+	for (const [name, content] of Object.entries(fixture.scripts ?? {})) files[`scripts/${name}`] = content;
+	Object.assign(files, fixture.files);
+	return { fixture: base, files };
 }
 
 export class Sol {
@@ -124,18 +241,27 @@ export class Sol {
 		});
 	}
 
+	/** Starts an instance with the default fixture, ready for a test (search field focused). */
 	static async launch(options: LaunchOptions = {}): Promise<Sol> {
 		const app = options.app ?? process.env.SOL_E2E_APP ?? DEFAULT_APP;
 		if (!existsSync(app)) throw new Error(`no E2E build at ${app}: run scripts/e2e-build.sh`);
 		const root = mkdtempSync(join(tmpdir(), "sol-e2e-"));
 		guardConfigRoot(root);
-		writeFileSync(join(root, "config.json"), JSON.stringify(options.config ?? QUIET_CONFIG, null, 2));
+		const start = fixtureFiles(options.fixture);
+		cpSync(start.fixture, root, { recursive: true });
+		for (const [path, content] of Object.entries(start.files)) {
+			const file = join(root, path);
+			mkdirSync(dirname(file), { recursive: true });
+			writeFileSync(file, content);
+		}
 		const token = crypto.randomUUID();
 		const child = spawn({
 			cmd: [
 				app,
 				"-SolConfigRoot", root,
 				"-SolBridgePort", "0",
+				"-SolOSVersion", "26.0",
+				"-SolAppearance", "light",
 				"-AppleLanguages", "(en)",
 				"-AppleLocale", "en_US",
 			],
@@ -166,6 +292,7 @@ export class Sol {
 			sol.pid = hello.pid;
 			// Ready once the UI has rendered and focused its search field.
 			await waitFor(async () => ((await sol.window()).inputFocused ? true : undefined), "the search field to focus", 10_000);
+			await sol.expectNoErrors(); // e.g. a request made while starting up
 			return sol;
 		} catch (error) {
 			child.kill();
@@ -200,6 +327,28 @@ export class Sol {
 		});
 	}
 
+	// MARK: Commands
+
+	/**
+	 * Back to the ready state with `fixture`, without relaunching. Returns the app's time in
+	 * ms. Fails if test errors arrived after the previous test's check (late work of that test).
+	 */
+	async reset(fixture: Fixture = {}): Promise<number> {
+		// Above the app's own worst case (its steps time out first and say which one failed).
+		const result = (await this.send("reset", fixtureFiles(fixture), 30_000)) as { ms: number; lateErrors: TestError[] };
+		if (result.lateErrors.length > 0) {
+			throw new Error(
+				`test errors arrived after the previous test ended:\n${result.lateErrors.map((e) => `  ${e.kind}: ${e.message}`).join("\n")}`,
+			);
+		}
+		return result.ms;
+	}
+
+	/** Waits until the app has handled what it was sent and rendered the result. */
+	async settled(): Promise<number> {
+		return ((await this.send("settled")) as { ms: number }).ms;
+	}
+
 	show() {
 		return this.send("show");
 	}
@@ -213,7 +362,13 @@ export class Sol {
 		return this.send("type", { text, via });
 	}
 
-	press(code: number, mods: string[] = []) {
+	/** Presses a key by name: "enter", "escape", "down", "cmd+a", "cmd+shift+z", "ctrl+n", "cmd+1". */
+	press(name: string) {
+		return this.send("key", parseKey(name));
+	}
+
+	/** Presses a key by macOS virtual key code. */
+	key(code: number, mods: string[] = []) {
 		return this.send("key", { code, mods });
 	}
 
@@ -230,12 +385,49 @@ export class Sol {
 		return (await this.send("effects", { since })) as Effect[];
 	}
 
+	/** Test errors since the last reset (unrecorded network requests, JS exceptions). */
+	async errors(clear = false): Promise<TestError[]> {
+		return (await this.send("errors", { clear })) as TestError[];
+	}
+
 	async window(): Promise<WindowState> {
 		return (await this.send("window")) as WindowState;
 	}
 
+	/** The panel as PNG bytes. */
+	async screenshot(): Promise<{ png: Uint8Array; width: number; height: number }> {
+		const shot = (await this.send("screenshot")) as { png: string; width: number; height: number };
+		return { png: Buffer.from(shot.png, "base64"), width: shot.width, height: shot.height };
+	}
+
+	/** Freezes the app's clock at `set` (ISO 8601; null: the real clock) or moves it by `advance` ms. */
+	async clock(change: { set?: string | null; advance?: number }): Promise<string> {
+		return ((await this.send("clock", change)) as { now: string }).now;
+	}
+
+	/** Internal state, for debugging a failure only: tests must not assert on it. */
+	debugState(): Promise<unknown> {
+		return this.send("state");
+	}
+
+	// MARK: Reading the tree
+
+	/** Nodes with this id, visible ones first. */
+	async byId(id: string): Promise<{ node: TreeNode; texts: string[] }[]> {
+		const tree = await this.tree();
+		const found = tree.flatMap((node, index) => (node.id === id ? [{ node, texts: textsWithin(tree, index) }] : []));
+		return found.sort((a, b) => Number(a.node.hidden) - Number(b.node.hidden));
+	}
+
+	/** Texts inside the visible element with this id, or undefined if there is none. */
+	async textsOf(id: string): Promise<string[] | undefined> {
+		return (await this.byId(id)).find((found) => !found.node.hidden)?.texts;
+	}
+
+	// MARK: Expectations (they poll until true, or fail after `timeout` ms)
+
 	/** Waits until some visible node's text satisfies `match`, and returns that node. */
-	waitForText(match: string | RegExp | ((text: string) => boolean), timeout = 2000): Promise<TreeNode> {
+	waitForText(match: string | RegExp | ((text: string) => boolean), timeout = WAIT_MS): Promise<TreeNode> {
 		const test =
 			typeof match === "function"
 				? match
@@ -249,6 +441,74 @@ export class Sol {
 		);
 	}
 
+	/** Waits until visible element `id` exists and, with `text`, one of its texts matches. */
+	async expectElement(id: string, expected: { text?: string | RegExp } = {}, timeout = WAIT_MS): Promise<string[]> {
+		return waitFor(
+			async () => {
+				const texts = await this.textsOf(id);
+				if (!texts) return undefined;
+				if (expected.text === undefined || texts.some((t) => matches(t, expected.text))) return texts;
+				return undefined;
+			},
+			async () => `${id}${expected.text === undefined ? "" : ` with text ${String(expected.text)}`} (has ${JSON.stringify(await this.textsOf(id))})`,
+			timeout,
+		);
+	}
+
+	/** Waits until result row `index` (0 = top) shows `text` (one of its texts equals or matches it). */
+	expectRow(index: number, expected: { text: string | RegExp }, timeout = WAIT_MS): Promise<string[]> {
+		return this.expectElement(`search-row-${index}`, expected, timeout);
+	}
+
+	/** Waits until visible element `id` is gone. */
+	expectGone(id: string, timeout = WAIT_MS): Promise<true> {
+		return waitFor(async () => ((await this.textsOf(id)) === undefined ? true : undefined), `${id} to be gone`, timeout);
+	}
+
+	/** Waits until every expected effect has a matching recorded one (any order, extra effects allowed). */
+	async expectEffects(expected: EffectMatch[], options: { since?: number; timeout?: number } = {}): Promise<Effect[]> {
+		let last: Effect[] = [];
+		return waitFor(
+			async () => {
+				last = await this.effects(options.since ?? 0);
+				return matchEffects(last, expected) ?? undefined;
+			},
+			() => `effects ${format(expected)} (recorded: ${JSON.stringify(last)})`,
+			options.timeout ?? WAIT_MS,
+		);
+	}
+
+	/** The last effect's sequence number, to pass as `since` later. */
+	async effectsMark(): Promise<number> {
+		return (await this.effects()).at(-1)?.seq ?? 0;
+	}
+
+	/**
+	 * Waits until the app has reported test errors matching `expected` (any order), then clears
+	 * them: a test that expects an error handles it, so the check after the test passes.
+	 */
+	async expectErrors(expected: { kind: string | RegExp; [key: string]: Match }[], timeout = WAIT_MS): Promise<TestError[]> {
+		let last: TestError[] = [];
+		const found = await waitFor(
+			async () => {
+				last = await this.errors();
+				return matchEffects(last as unknown as Effect[], expected) ?? undefined;
+			},
+			() => `test errors ${format(expected)} (reported: ${JSON.stringify(last)})`,
+			timeout,
+		);
+		await this.errors(true);
+		return found as unknown as TestError[];
+	}
+
+	/** Fails if the app reported test errors; `setupSol` calls it after every test. */
+	async expectNoErrors(): Promise<void> {
+		const errors = await this.errors(true);
+		if (errors.length > 0) {
+			throw new Error(`the app reported test errors:\n${errors.map((e) => `  ${e.kind}: ${e.message}`).join("\n")}`);
+		}
+	}
+
 	/** Quits the app and removes its config root. */
 	async quit() {
 		try {
@@ -260,4 +520,101 @@ export class Sol {
 		if (exited === null) this.process.kill();
 		rmSync(this.configRoot, { recursive: true, force: true });
 	}
+}
+
+/** Decodes an 8-bit, non-interlaced RGB or RGBA PNG (what `screenshot` returns) to RGBA pixels. */
+export function decodePng(png: Uint8Array): { width: number; height: number; rgba: Uint8Array } {
+	const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+	let offset = 8;
+	let width = 0;
+	let height = 0;
+	let channels = 0;
+	const idat: Uint8Array[] = [];
+	while (offset < png.length) {
+		const length = view.getUint32(offset);
+		const type = String.fromCharCode(...png.subarray(offset + 4, offset + 8));
+		const data = png.subarray(offset + 8, offset + 8 + length);
+		if (type === "IHDR") {
+			width = view.getUint32(offset + 8);
+			height = view.getUint32(offset + 12);
+			const [depth, colorType, , , interlace] = data.subarray(8, 13);
+			channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
+			if (depth !== 8 || channels === 0 || interlace !== 0) {
+				throw new Error(`unsupported PNG (depth ${depth}, color type ${colorType}, interlace ${interlace})`);
+			}
+		} else if (type === "IDAT") {
+			idat.push(data);
+		}
+		offset += 12 + length;
+	}
+	const raw = inflateSync(Buffer.concat(idat));
+	const stride = width * channels;
+	const pixels = new Uint8Array(height * stride);
+	for (let y = 0; y < height; y++) {
+		const filter = raw[y * (stride + 1)];
+		for (let x = 0; x < stride; x++) {
+			const value = raw[y * (stride + 1) + 1 + x];
+			const left = x >= channels ? pixels[y * stride + x - channels] : 0;
+			const up = y > 0 ? pixels[(y - 1) * stride + x] : 0;
+			const upLeft = x >= channels && y > 0 ? pixels[(y - 1) * stride + x - channels] : 0;
+			let predicted = 0;
+			if (filter === 1) predicted = left;
+			else if (filter === 2) predicted = up;
+			else if (filter === 3) predicted = (left + up) >> 1;
+			else if (filter === 4) {
+				const p = left + up - upLeft;
+				const [pa, pb, pc] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - upLeft)];
+				predicted = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+			}
+			pixels[y * stride + x] = (value + predicted) & 0xff;
+		}
+	}
+	if (channels === 4) return { width, height, rgba: pixels };
+	const rgba = new Uint8Array(width * height * 4);
+	for (let i = 0; i < width * height; i++) {
+		rgba.set(pixels.subarray(i * 3, i * 3 + 3), i * 4);
+		rgba[i * 4 + 3] = 255;
+	}
+	return { width, height, rgba };
+}
+
+function format(expected: EffectMatch[]): string {
+	return JSON.stringify(expected, (_key, value) => (value instanceof RegExp ? String(value) : value));
+}
+
+function textsWithin(tree: TreeNode[], root: number): string[] {
+	const inside = new Set([root]);
+	const texts: string[] = [];
+	for (let i = root; i < tree.length; i++) {
+		if (i !== root && !inside.has(tree[i].parent)) break; // past the subtree (document order)
+		inside.add(i);
+		const text = tree[i].text;
+		// The element's own text counts even when empty (an empty search field reads [""]).
+		if (text !== undefined && (text !== "" || i === root) && !tree[i].hidden) texts.push(text);
+	}
+	return texts;
+}
+
+/**
+ * One app instance for the test file: launched once, reset to `fixture` before every test,
+ * checked for test errors after every test, quit at the end.
+ */
+export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
+	let sol: Sol | undefined;
+	beforeAll(async () => {
+		sol = await Sol.launch();
+	}, 30_000);
+	beforeEach(async () => {
+		await sol?.reset(typeof fixture === "function" ? fixture() : fixture);
+	}, 30_000); // above reset's own limit
+	afterEach(async () => {
+		await sol?.expectNoErrors();
+	});
+	afterAll(async () => {
+		await sol?.quit();
+	});
+	return () => {
+		if (!sol) throw new Error("Sol did not launch (see the beforeAll error)");
+		return sol;
+	};
 }
