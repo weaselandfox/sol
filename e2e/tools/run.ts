@@ -13,7 +13,6 @@
 // characterization/search.test.ts`), `-t <pattern>`, `--rerun-each N`. Paths with a dot need
 // "./" or a directory to be read as paths, as in bun.
 
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { sweepRoots } from "../driver/sweep";
@@ -154,17 +153,20 @@ export function readJunit(path: string): Report {
 
 /**
  * Quarantine entries in scope whose name doesn't pick out exactly one test: none of the run's
- * tests has it (a typo, a renamed test), or another test has it too (and would be left out too).
- * The blocking run's report lists every test of the files it ran, filtered-out ones included.
+ * tests has it (a typo, a renamed test), or another test matches it too and would be left out
+ * too. bun's -t sees a full name with its parts joined by spaces, so "x > a b" also matches a
+ * test "x a > b": names are compared that way. The blocking run's report lists every test of
+ * the files it ran, filtered-out ones included.
  */
 export function ambiguousEntries(scoped: Entry[], report: Report): string[] {
+	const spaced = (name: string) => name.split(" > ").join(" ");
 	return scoped.flatMap((entry) => {
-		const named = report.cases.filter((c) => c.name === entry.test);
-		const here = named.filter((c) => c.file === entry.file).length;
-		if (here === 0) return [`"${entry.test}" is not a test in ${entry.file}`];
-		if (here > 1) return [`"${entry.test}" names ${here} tests in ${entry.file}: rename one`];
-		const others = [...new Set(named.map((c) => c.file))].filter((file) => file !== entry.file);
-		return others.length > 0 ? [`"${entry.test}" also names a test in ${others.join(", ")}: rename one`] : [];
+		const own = report.cases.filter((c) => c.file === entry.file && c.name === entry.test);
+		if (own.length === 0) return [`"${entry.test}" is not a test in ${entry.file}`];
+		const matching = report.cases.filter((c) => spaced(c.name) === spaced(entry.test));
+		if (matching.length === 1) return [];
+		const others = matching.filter((c) => c !== own[0]).map((c) => `${c.file} > ${c.name}`);
+		return [`"${entry.test}" also matches ${others.join(", ")} (bun's -t joins the names with spaces): rename one`];
 	});
 }
 
@@ -180,17 +182,58 @@ function pruneOldRuns() {
 	const cutoff = Date.now() - KEEP_RUNS_DAYS * 86_400_000;
 	for (const name of readdirSync(ARTIFACTS)) {
 		const path = join(ARTIFACTS, name);
-		if (statSync(path).mtimeMs < cutoff) rmSync(path, { recursive: true, force: true });
+		try {
+			if (statSync(path).mtimeMs < cutoff) rmSync(path, { recursive: true, force: true });
+		} catch {
+			// another run pruned it first
+		}
 	}
 }
 
-function bunTest(args: string[], env: Record<string, string>): number {
+/** The last part of what bun printed, kept to tell why it failed. */
+const KEEP_OUTPUT = 64 * 1024;
+
+/** Runs bun test, passing its output through as it comes; returns its exit code and output's end. */
+async function bunTest(args: string[], env: Record<string, string>): Promise<{ status: number; output: string }> {
 	console.log(`$ bun test ${args.map((arg) => (/[\s"'()|?*$\\]/.test(arg) ? `'${arg}'` : arg)).join(" ")}`);
-	const run = spawnSync("bun", ["test", ...args], { cwd: REPO, stdio: "inherit", env: { ...process.env, ...env } });
-	return run.status ?? 1;
+	const color = process.stdout.isTTY ? { FORCE_COLOR: "1" } : {};
+	const child = Bun.spawn(["bun", "test", ...args], {
+		cwd: REPO,
+		stdin: "inherit",
+		stdout: "pipe",
+		stderr: "pipe",
+		env: { ...process.env, ...color, ...env },
+	});
+	let output = "";
+	const pass = async (stream: ReadableStream<Uint8Array>, to: NodeJS.WriteStream) => {
+		const decoder = new TextDecoder();
+		const reader = stream.getReader();
+		for (let read = await reader.read(); !read.done; read = await reader.read()) {
+			to.write(read.value);
+			output = (output + decoder.decode(read.value, { stream: true })).slice(-KEEP_OUTPUT);
+		}
+	};
+	await Promise.all([pass(child.stdout, process.stdout), pass(child.stderr, process.stderr)]);
+	return { status: await child.exited, output };
 }
 
-export function main(argv: string[]): number {
+/**
+ * Whether a failed blocking run only failed because the quarantine left it nothing to run: bun
+ * said its -t matched no test, and its report lists every selected test as filtered out. Any
+ * other failure (a file that doesn't load, say) stays a failure.
+ */
+export function nothingLeftToRun(output: string, report: Report, quarantined: number): boolean {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: strips the colours bun may print
+	const plain = output.replace(/\x1b\[[0-9;]*m/g, "");
+	return (
+		quarantined > 0 &&
+		/matched 0 tests/.test(plain) &&
+		report.cases.length > 0 &&
+		report.cases.every((c) => c.skipped)
+	);
+}
+
+export async function main(argv: string[]): Promise<number> {
 	let options: RunOptions;
 	try {
 		options = parseArgs(argv);
@@ -227,15 +270,15 @@ export function main(argv: string[]): number {
 	const ownReporter = options.bunArgs.some((arg) => arg.startsWith("--reporter"));
 	// Blocking: everything selected but the quarantined tests.
 	const pattern = blockingPattern(options.namePattern, entries);
-	let status = bunTest(
+	const blocking = await bunTest(
 		[...ordered, ...(pattern ? ["-t", pattern] : []), ...(ownReporter ? [] : junit("junit.xml")), ...options.bunArgs],
 		env,
 	);
+	let status = blocking.status;
 	const report = readJunit(join(runDir, "junit.xml"));
 	const scoped = entries.filter((entry) => inScope(entry, options.paths));
 	// Everything selected is quarantined: bun fails "matched 0 tests", but nothing failed.
-	const onlyQuarantined = status !== 0 && entries.length > 0 && report.cases.length > 0 && report.cases.every((c) => c.skipped);
-	if (onlyQuarantined) {
+	if (status !== 0 && nothingLeftToRun(blocking.output, report, entries.length)) {
 		console.log("e2e-run: every selected test is quarantined; the blocking run had nothing to run");
 		status = 0;
 	}
@@ -249,7 +292,7 @@ export function main(argv: string[]): number {
 		console.log(`\n== quarantined (non-blocking): ${scoped.length} test(s)`);
 		const files = [...new Set(scoped.map((entry) => `./${entry.file}`))];
 		const flags = options.bunArgs.filter((arg) => !options.paths.includes(arg));
-		bunTest(
+		await bunTest(
 			[...ordered, "-t", quarantinePattern(options.namePattern, scoped), ...(ownReporter ? [] : junit("junit-quarantine.xml")), ...flags, ...files],
 			env,
 		);
@@ -279,4 +322,4 @@ export function main(argv: string[]): number {
 	return status === 0 ? 0 : 1;
 }
 
-if (import.meta.main) process.exit(main(process.argv.slice(2)));
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));

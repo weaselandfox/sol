@@ -10,7 +10,16 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { localToday } from "./quarantine";
-import { ambiguousEntries, blockingPattern, inScope, parseArgs, quarantinePattern, readJunit, testTimeout } from "./run";
+import {
+	ambiguousEntries,
+	blockingPattern,
+	inScope,
+	nothingLeftToRun,
+	parseArgs,
+	quarantinePattern,
+	readJunit,
+	testTimeout,
+} from "./run";
 
 const REPO = resolve(import.meta.dir, "../..");
 const FIXTURE = "e2e/tools/fixtures/split.fixture.ts";
@@ -136,6 +145,14 @@ describe("runs", () => {
 		expect(status).toBe(0);
 	});
 
+	test("a file that fails to load fails the run, even when all other selected tests are quarantined", () => {
+		const { status, output } = run([FLAKY], ["-t", "flaky", "./e2e/tools/fixtures/broken.fixture.ts"]);
+		expect(output).toContain("load failure (on purpose)");
+		expect(output).not.toContain("every selected test is quarantined");
+		expect(output).toContain("e2e run: FAILED");
+		expect(status).toBe(1);
+	});
+
 	test("a quarantine entry that names no test fails the run", () => {
 		const { status, output } = run([{ ...FLAKY, test: "split > no such test" }]);
 		expect(output).toContain(`"split > no such test" is not a test in ${FIXTURE}`);
@@ -182,22 +199,37 @@ describe("JUnit report", () => {
 		]);
 	});
 
-	test("a quarantine entry must name exactly one test", () => {
+	test("a quarantine entry must name exactly one test, as bun's -t sees names", () => {
 		const cases = [
 			{ file: "e2e/a.test.ts", name: "x > same", skipped: true, failed: false },
 			{ file: "e2e/b.test.ts", name: "x > same", skipped: false, failed: false },
 			{ file: "e2e/a.test.ts", name: "x > only here", skipped: true, failed: false },
+			{ file: "e2e/a.test.ts", name: "y > a b", skipped: true, failed: false },
+			{ file: "e2e/c.test.ts", name: "y a > b", skipped: false, failed: false },
 		];
-		const report = { tests: 1, failures: [], times: [], cases };
+		const report = { tests: 2, failures: [], times: [], cases };
 		const entry = (file: string, name: string) => ({ ...FLAKY, file, test: name });
 		expect(ambiguousEntries([entry("e2e/a.test.ts", "x > only here")], report)).toEqual([]);
 		expect(ambiguousEntries([entry("e2e/a.test.ts", "x > same")], report)).toEqual([
-			'"x > same" also names a test in e2e/b.test.ts: rename one',
+			"\"x > same\" also matches e2e/b.test.ts > x > same (bun's -t joins the names with spaces): rename one",
+		]);
+		expect(ambiguousEntries([entry("e2e/a.test.ts", "y > a b")], report)).toEqual([
+			"\"y > a b\" also matches e2e/c.test.ts > y a > b (bun's -t joins the names with spaces): rename one",
 		]);
 		expect(ambiguousEntries([entry("e2e/b.test.ts", "x > gone")], report)).toEqual(['"x > gone" is not a test in e2e/b.test.ts']);
 		const twice = { ...report, cases: [...cases, { ...cases[2] }] };
 		expect(ambiguousEntries([entry("e2e/a.test.ts", "x > only here")], twice)).toEqual([
-			'"x > only here" names 2 tests in e2e/a.test.ts: rename one',
+			"\"x > only here\" also matches e2e/a.test.ts > x > only here (bun's -t joins the names with spaces): rename one",
 		]);
+	});
+
+	test("a failed blocking run passes only when bun matched no test because of the quarantine", () => {
+		const skipped = { file: "e2e/a.test.ts", name: "x > a", skipped: true, failed: false };
+		const allSkipped = { tests: 0, failures: [], times: [], cases: [skipped] };
+		const matchedNone = '\x1b[31merror\x1b[0m: regex "^(?!(?:x a)$)" matched 0 tests. Searched 1 file';
+		expect(nothingLeftToRun(matchedNone, allSkipped, 1)).toBe(true);
+		expect(nothingLeftToRun("# Unhandled error between tests\n 1 fail\n 1 error", allSkipped, 1)).toBe(false);
+		expect(nothingLeftToRun(matchedNone, allSkipped, 0)).toBe(false);
+		expect(nothingLeftToRun(matchedNone, { ...allSkipped, cases: [{ ...skipped, skipped: false }] }, 1)).toBe(false);
 	});
 });
