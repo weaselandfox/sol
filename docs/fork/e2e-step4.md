@@ -250,6 +250,9 @@ Measured after the rebase (`eae3651`, holding the lock, load 3.5 to 6.5):
 |---|---|
 | `./scripts/check.sh` | passed in 189 s: gates (103 tooling tests), debug and E2E builds, full run through `e2e-run.sh` (103 tests, 46.0 s, median 200 ms; map rebuilt from named records: 90 tests, 84 files), burn-in of `protocol.test.ts` (540 of 540, 115.5 s) |
 | `./scripts/e2e-burnin.sh 20` (the instrumented E2E build, acceptance excluded) | all 20 runs passed, 2060 of 2060 tests (103 per run), 39 to 41 s a run (796 s in all), median per test 179 to 194 ms, slowest test 1.85 s |
+| After review round 4 (`8aabfc0`): `./scripts/check.sh` | passed in 266 s (load 4.9 to 6.4): full run 65.7 s, map rebuilt, burn-in of `protocol.test.ts` 540 of 540 |
+| After review round 4: 20 full runs collecting coverage in random order, each building the map (wrapper and map build as `fullRun` does them) | 20 of 20 maps written, no stray records (104 records each). Ten seeds put `artifacts.test.ts` first (7, 8, 16, 19, 44, 62, 65, 77, 78, 91; the case that made about one map build in 15 fail), ten were random. 40 to 53 s a run, load 2.4 to 8.4 |
+| After review round 4: `./scripts/e2e-burnin.sh 20` | all 20 runs passed, 2060 of 2060 tests, 39 to 47 s a run (800 s), median per test 181 to 203 ms, slowest test 1.81 s |
 | The `translator.ts` case, run (`--base HEAD --no-build`) | 25 of 103 tests in 11 files (now also the six of `artifacts.test.ts`, which collects no coverage), 18.8 s, all passed |
 
 ## Decisions and deviations
