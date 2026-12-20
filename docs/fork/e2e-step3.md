@@ -110,20 +110,18 @@ Notes:
 ## Timings (20× burn-in, 95 tests, Apple Silicon, 10 cores)
 
 The final burn-in: `bun test e2e --rerun-each 20`, 1900 tests (95 × 20: 63 characterization,
-25 protocol, 7 in `launch` and `spike`), 611 s, about 31 s per full run with 14 app
-launches. **1892 passed, 8 failed:** the app crashed once, in React Native (see *The app
-crashes* below), and the 8 failures are the search file's remaining tests in that run, which
-found no app. Per-test times are from bun's JUnit report, command round trips from
-`SOL_E2E_TIMINGS` over the same run.
+25 protocol, 7 in `launch` and `spike`), **1900 of 1900 passed**, 614 s, about 31 s per full
+run with 14 app launches, and no new crash report. Per-test times are from bun's JUnit
+report, command round trips from `SOL_E2E_TIMINGS` over the same run.
 
 | | median | max |
 |---|---|---|
-| Per test, all 95 | 160 ms | 1.55 s |
-| Per test, characterization (63) | 185 ms | 1.55 s |
-| Per test, protocol (25) | 135 ms | 0.36 s |
-| Per test, `@smoke` (11) | 246 ms | 0.81 s |
-| `reset` | 73 ms | 170 ms |
-| `settled` | 16 ms | 118 ms |
+| Per test, all 95 | 161 ms | 1.49 s |
+| Per test, characterization (63) | 184 ms | 1.49 s |
+| Per test, protocol (25) | 132 ms | 0.39 s |
+| Per test, `@smoke` (11) | 231 ms | 0.83 s |
+| `reset` | 72 ms | 184 ms |
+| `settled` | 16 ms | 111 ms |
 | `click` (settle included) | 7 ms | 16 ms |
 | Full suite (`bun test e2e`) | ~31 s | |
 | `@smoke` set (`bun test e2e -t @smoke`) | 9.6–9.9 s | |
@@ -131,14 +129,15 @@ found no app. Per-test times are from bun's JUnit report, command round trips fr
 The slowest tests: the `@relaunch` test (1.5 s median: quit and relaunch), and the three
 window-manager tests (0.6–0.9 s: they run 5–7 commands each).
 
-Earlier burn-ins: 1920 of 1920 (round 1), 949 of 950 (the covered Add folder button, fixed
-with `click`'s retry), and one more run stopped by the same React Native crash. The one
+Earlier burn-ins: 1920 of 1920 (round 1); 949 of 950 (the covered Add folder button, fixed
+with `click`'s retry); and two runs hit by the React Native crash below (1892 of 1900, and
+one stopped early), before the fix. The one
 failure seen in the first round's 3× timing run (output not kept) was most likely the reset
 indexing race, fixed since.
 
 ### The app crashes
 
-Eleven crash reports of `sol-e2e` came from earlier runs, plus one from the final burn-in.
+Twelve crash reports of `sol-e2e` came from the runs before the final burn-in, none from it.
 Two kinds:
 
 - **At quit (ten, ours, fixed).** `E2EProcess.exit()` called `exit()`, which runs C++ static
@@ -146,15 +145,15 @@ Two kinds:
   an Animated frame (`UIManager::setNativeProps_DEPRECATED` → `ShadowNode::clone`), which
   then calls into a destroyed component descriptor (`__cxa_pure_virtual`). No test failed,
   but each left a crash report. It now calls `_exit()` after flushing stdio; the final
-  burn-in (280 quits) left no crash report at quit.
-- **During a test (two, upstream React Native).** The main thread lays the surface out
+  burn-ins since (280 quits each) left no crash report at quit.
+- **During a test (two, a React Native race; fixed in the fork).** The main thread lays the surface out
   (`RCTSurfaceHostingView layoutSubviews` → `RCTFabricSurface setMinimumSize` →
   `ShadowTree::commit` → `YogaLayoutableShadowNode::cloneChildInPlace` →
   `ShadowNode::clone`) and copies the view's `family.nativeProps_DEPRECATED`, while the
   JavaScript thread replaces it in `UIManager::setNativeProps_DEPRECATED`. React Native
   0.81 writes that field with no lock (`UIManager.cpp` 429–442, outside `ShadowTree::commit`;
   `ShadowNodeFamily.h` 118, a `mutable unique_ptr`), and `ShadowNode::clone`
-  (`ShadowNode.cpp` 143–149) reads it from whichever thread commits. The final burn-in's
+  (`ShadowNode.cpp` 143–149) reads it from whichever thread commits. The second
   report catches both threads in the act: main in `folly::dynamic`'s copy constructor under
   `ShadowNode::clone`, JavaScript in `setNativeProps_DEPRECATED` parsing a border colour
   of a `View`. The earlier one aborted in `RawPropsParser::preparse` on the same path.
@@ -167,6 +166,20 @@ Two kinds:
   `screenshot` draws). Real Sol takes the same
   path on every panel open and widget switch, so it can crash the same way; the suite just
   opens the panel thousands of times. About 1 crash in 2,000–3,000 tests.
+
+  **Fixed** with a `// Fork:` change in `LoadingBar.tsx`: `useNativeDriver: true`. On the
+  native driver JS sends the animation to native once, and each frame is applied on the main
+  thread (`RCTPropsAnimatedNode updateView` → `RCTSurfacePresenter
+  synchronouslyUpdateViewOnUIThread` → `RCTMountingManager`, which asserts the main queue
+  and updates the component view's props), never through `setNativeProps_DEPRECATED`; at the
+  end JS only schedules a normal React update (`createAnimatedPropsHook.js`, "Check 2").
+  `borderColor` is on the native driver's allowlist (`NativeAnimatedAllowlist.js`) and
+  `RCTInterpolationAnimatedNode` interpolates colours, so the colours (grey to the accent
+  colour) and the 500 ms are unchanged. The e2e screenshot doesn't capture view borders, so
+  the look was checked against the source, not by eye. Nothing else in `src/` animates on the
+  JS driver or calls `setNativeProps` (the only other animation, `Fade`, already uses the
+  native driver; Reanimated is installed but unused). After the fix the burn-in passed 1900
+  of 1900 with no crash report.
 ## Decisions and deviations
 
 - **Acceptance tests out of normal runs through `bunfig.toml`,** not `test.failing` or a tag:
@@ -206,8 +219,9 @@ Two kinds:
   tracking would block, are refused with an error. Neither
   seam talks to the network or Metro. The clipboard check reads the app's private pasteboard
   only.
-- Upstream files got three `// Fork:` hooks: `ClipboardHelper` (exposes its check),
-  `Input.tsx` (passes `testID` on) and `createItem.widget.tsx` (two `testID`s).
+- Upstream files got four `// Fork:` changes: `ClipboardHelper` (exposes its check),
+  `Input.tsx` (passes `testID` on), `createItem.widget.tsx` (two `testID`s) and
+  `LoadingBar.tsx` (the native driver: the crash fix above).
 - The flight test reads unrecorded requests as test errors, the only way the protocol shows
   requests; a recorded response would hide them.
 - The machine's time zone doesn't matter: the driver launches with `TZ=Europe/Amsterdam`,
@@ -223,7 +237,7 @@ Two kinds:
 | Down is bounded by all matches, disabled items included, so the selection can pass the last row; Enter then does nothing (analysis § 8.10). | `keystroke.store.ts` | search "Today: with a disabled item…" |
 | ⌘1–⌘9 do nothing: native swallows them and the JS handling is commented out. | `HotKeyManager.swift`, `keystroke.store.ts` | search "Today: ⌘1–⌘9…" |
 | Scripts added or edited while Sol runs are never picked up: the folder watcher's host object isn't kept, so it is garbage-collected and its FSEvents stream stops. Keeping a reference (tried, not committed) made a new script appear within a second. Likely in every build, not only E2E. | `scripts.store.tsx` (`createFolderWatcher`) | not pinned: an absence needs a wait. A fix comes with a test that waits for the new script's row. |
-| Sol can crash (SIGABRT) when the panel lays out while `LoadingBar` animates: a data race in React Native 0.81's `setNativeProps_DEPRECATED` (above). Not ours to fix in React Native; Sol can avoid it. | `components/LoadingBar.tsx`; React Native `UIManager.cpp` | not pinned: a race, not testable; it shows as a burn-in failure (*Still open*) |
+| Sol could crash (SIGABRT) when the panel laid out while `LoadingBar` animated: a data race in React Native 0.81's `setNativeProps_DEPRECATED` (above). **Fixed in the fork** (`LoadingBar` on the native driver); the race itself stays in React Native for any future JS-driven animation. | `components/LoadingBar.tsx`; React Native `UIManager.cpp` | the burn-in (a race, not a single test) |
 | Number formats (spec 1), copied text (spec 2), `[ ]` for no results (spec 3), ranking and typo matches (spec 4): known, specced. | | the "Today:" tests in `calculator.test.ts` and `search.test.ts` |
 
 Smaller oddities, pinned as they are: `10 usd to eur` falls through to a fuzzy search
@@ -239,12 +253,10 @@ For step 4:
   line from `bunfig.toml`.
 - A test for the scripts folder watcher once the bug is fixed (it then waits for a row).
 
-- **The React Native crash** (*The app crashes*) keeps the burn-in from zero failures: about
-  1 test run in 2,000–3,000 crashes the app. The maintainer decides the fix: in Sol, keep
-  `LoadingBar` off `setNativeProps` (animate on the native driver, or don't animate when
-  the value doesn't change) as its own fork change, which also protects real Sol; or a
-  React Native upgrade or patch that locks `nativeProps_DEPRECATED`. The tests don't retry
-  or relaunch around it.
+- React Native's `setNativeProps_DEPRECATED` race is still there: an animation on the JS
+  driver (or a `setNativeProps` call) on a view that lays out while the panel resizes would
+  bring the crash back. Keep animations on the native driver; drop this note when a React
+  Native upgrade locks `nativeProps_DEPRECATED`.
 
 Later:
 
