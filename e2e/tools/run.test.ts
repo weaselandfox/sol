@@ -153,6 +153,28 @@ describe("runs", () => {
 		expect(status).toBe(1);
 	});
 
+	test("a -t that matches no test fails the run, quarantine or not", () => {
+		const { status, output } = run([FLAKY], ["-t", "nosuchtypo"]);
+		expect(output).toContain("matched 0 tests");
+		expect(output).not.toContain("every selected test is quarantined");
+		expect(output).toContain("e2e run: FAILED");
+		expect(status).toBe(1);
+	});
+
+	test("all output, and the exit code, reach a slow reader through a pipe", () => {
+		const dir = folder();
+		writeFileSync(join(dir, "quarantine.json"), "[]");
+		const wrapper = `./scripts/e2e-run.sh --quarantine ${dir}/quarantine.json --artifacts ${dir}/artifacts --rerun-each 300 ./${FIXTURE}`;
+		// The reader starts late, so the pipe fills while bun still writes: with process.exit() about
+		// 150 KB of 330 KB arrived, and the summary came in the middle of bun's output.
+		const piped = spawnSync("bash", ["-c", `set -o pipefail; ${wrapper} 2>&1 | (sleep 1; cat)`], { cwd: REPO, encoding: "utf8" });
+		const ran = piped.stdout.indexOf("Ran 2100 tests across 1 file");
+		expect(ran).toBeGreaterThan(0);
+		expect(piped.stdout.indexOf("== e2e run: FAILED")).toBeGreaterThan(ran); // the summary comes last
+		expect(piped.stdout.trimEnd().split("\n").at(-1)).toMatch(/^artifacts of the failures: |^junit report: /);
+		expect(piped.status).toBe(1); // the flaky fixture test fails
+	});
+
 	test("a quarantine entry that names no test fails the run", () => {
 		const { status, output } = run([{ ...FLAKY, test: "split > no such test" }]);
 		expect(output).toContain(`"split > no such test" is not a test in ${FIXTURE}`);
@@ -229,7 +251,7 @@ describe("JUnit report", () => {
 		const matchedNone = '\x1b[31merror\x1b[0m: regex "^(?!(?:x a)$)" matched 0 tests. Searched 1 file';
 		expect(nothingLeftToRun(matchedNone, allSkipped, 1)).toBe(true);
 		expect(nothingLeftToRun("# Unhandled error between tests\n 1 fail\n 1 error", allSkipped, 1)).toBe(false);
-		expect(nothingLeftToRun(matchedNone, allSkipped, 0)).toBe(false);
+		expect(nothingLeftToRun(matchedNone, allSkipped, 0)).toBe(false); // the quarantine ran nothing either
 		expect(nothingLeftToRun(matchedNone, { ...allSkipped, cases: [{ ...skipped, skipped: false }] }, 1)).toBe(false);
 	});
 });

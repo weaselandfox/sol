@@ -209,8 +209,10 @@ async function bunTest(args: string[], env: Record<string, string>): Promise<{ s
 		const decoder = new TextDecoder();
 		const reader = stream.getReader();
 		for (let read = await reader.read(); !read.done; read = await reader.read()) {
-			to.write(read.value);
-			output = (output + decoder.decode(read.value, { stream: true })).slice(-KEEP_OUTPUT);
+			// Wait until it is written: on a slow pipe the summary would otherwise overtake bun's output.
+			const chunk = read.value;
+			await new Promise<void>((written) => to.write(chunk, () => written()));
+			output = (output + decoder.decode(chunk, { stream: true })).slice(-KEEP_OUTPUT);
 		}
 	};
 	await Promise.all([pass(child.stdout, process.stdout), pass(child.stderr, process.stderr)]);
@@ -219,14 +221,16 @@ async function bunTest(args: string[], env: Record<string, string>): Promise<{ s
 
 /**
  * Whether a failed blocking run only failed because the quarantine left it nothing to run: bun
- * said its -t matched no test, and its report lists every selected test as filtered out. Any
- * other failure (a file that doesn't load, say) stays a failure.
+ * said its -t matched no test, its report lists every selected test as filtered out, and the
+ * quarantine run did run tests (`quarantinedRan`), so it was the quarantine that emptied the
+ * selection, not a -t matching nothing. Any other failure (a file that doesn't load, say) stays
+ * a failure.
  */
-export function nothingLeftToRun(output: string, report: Report, quarantined: number): boolean {
+export function nothingLeftToRun(output: string, report: Report, quarantinedRan: number): boolean {
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: strips the colours bun may print
 	const plain = output.replace(/\x1b\[[0-9;]*m/g, "");
 	return (
-		quarantined > 0 &&
+		quarantinedRan > 0 &&
 		/matched 0 tests/.test(plain) &&
 		report.cases.length > 0 &&
 		report.cases.every((c) => c.skipped)
@@ -277,11 +281,6 @@ export async function main(argv: string[]): Promise<number> {
 	let status = blocking.status;
 	const report = readJunit(join(runDir, "junit.xml"));
 	const scoped = entries.filter((entry) => inScope(entry, options.paths));
-	// Everything selected is quarantined: bun fails "matched 0 tests", but nothing failed.
-	if (status !== 0 && nothingLeftToRun(blocking.output, report, entries.length)) {
-		console.log("e2e-run: every selected test is quarantined; the blocking run had nothing to run");
-		status = 0;
-	}
 	// (Without a report, bun didn't get as far as running tests; its own error says why.)
 	const ambiguous = ownReporter || report.cases.length === 0 ? [] : ambiguousEntries(scoped, report);
 	for (const problem of ambiguous) console.error(`quarantine: ${problem}`);
@@ -297,6 +296,11 @@ export async function main(argv: string[]): Promise<number> {
 			env,
 		);
 		quarantineReport = readJunit(join(runDir, "junit-quarantine.xml"));
+	}
+	// Everything selected is quarantined: bun fails "matched 0 tests", but nothing failed.
+	if (status !== 0 && nothingLeftToRun(blocking.output, report, quarantineReport?.tests ?? 0)) {
+		console.log("\ne2e-run: every selected test is quarantined; the blocking run had nothing to run");
+		status = 0;
 	}
 
 	const seconds = ((Date.now() - started) / 1000).toFixed(1);
@@ -322,4 +326,5 @@ export async function main(argv: string[]): Promise<number> {
 	return status === 0 ? 0 : 1;
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)));
+// process.exit() would drop output still queued for a slow pipe (bun's output passes through here).
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
