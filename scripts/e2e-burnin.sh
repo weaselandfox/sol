@@ -3,7 +3,8 @@
 # scripts/e2e-run.sh with its own seed. Runs them all, failures included, then prints each run's
 # seed and result and fails if any run failed; the failing seeds reproduce the order
 # (./scripts/e2e-run.sh --seed N). Holds the shared-Mac lock $TMPDIR/sol-e2e-burnin.lock while it
-# runs and refuses to start while someone else holds it. Logs: build/e2e-burnin/<time>/run-N.log.
+# runs and refuses to start while someone else holds it. Logs: build/e2e-burnin/<time>/run-N.log
+# (or $SOL_E2E_BURNIN_LOGS).
 # Usage: ./scripts/e2e-burnin.sh [runs] [e2e-run args …]   (runs: default 20)
 set -u
 cd "$(dirname "$0")/.."
@@ -37,7 +38,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-logs="build/e2e-burnin/$(date +%Y%m%d-%H%M%S)"
+logs="${SOL_E2E_BURNIN_LOGS:-build/e2e-burnin/$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$logs"
 echo "burn-in: $runs runs in random order; logs in $logs"
 passed=0
