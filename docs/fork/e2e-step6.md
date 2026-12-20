@@ -88,9 +88,12 @@ The runner:
 
   It exits 1 if any patch fails the run, 2 for a setup error (dirty tree, a patch that
   doesn't apply, lock taken, baseline not green);
-- logs everything in `build/sabotage/logs/` (`<patch>.build.log`, `.test.log`, `.failed`),
-  and keeps each suite's run folder (JUnit report and the failure artifacts of step 5) in
-  `build/sabotage/runs/<patch>/`, replaced on the next run.
+- logs everything in `build/sabotage/sabotage-logs/` (`<patch>.build.log`, `.test.log`,
+  `.failed`; apart from `xcodebuild`'s own `Logs/`, the same folder as `logs/` on a
+  case-insensitive disk) and keeps each suite's run folder (JUnit report and the failure
+  artifacts of step 5) in `build/sabotage/runs/<patch>/`. Both are replaced on every run;
+  the derived data in `build/sabotage/` (about 2.8 GB) is reused. Coverage records aren't
+  written (the runner doesn't set `SOL_E2E_COVERAGE_DIR`).
 
 **Known survivors.** A line `Known survivor: <reason>` in a patch's comment marks a patch no
 black-box test can catch. It stays in the set and is built and run every time, so a change

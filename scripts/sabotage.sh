@@ -13,8 +13,9 @@
 #
 # Sabotaged apps are built into build/sabotage/ (reused across patches, so only the first
 # build is cold) and run through SOL_E2E_APP; build/Build/Products/E2E/ is never touched.
-# Logs: build/sabotage/logs/; each suite's run folder (JUnit, failure artifacts):
-# build/sabotage/runs/<patch>/. Takes the shared lock as scripts/e2e-burnin.sh does. Exits non-zero if a patch fails to apply or build, turns
+# Logs: build/sabotage/sabotage-logs/; each suite's run folder (JUnit, failure artifacts):
+# build/sabotage/runs/<patch>/; both replaced on every run. Takes the shared lock as
+# scripts/e2e-burnin.sh does. Exits non-zero if a patch fails to apply or build, turns
 # nothing red, or the unpatched build isn't green. A patch whose comment has a line
 # `Known survivor: <reason>` is expected to stay green (no black-box test can catch it): it
 # is reported every time but doesn't fail the run. Nightly, not part of check.sh.
@@ -24,7 +25,10 @@ cd "$(dirname "$0")/.." || exit 2
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
 DERIVED=build/sabotage
-LOGS=$DERIVED/logs
+# Our own output, apart from xcodebuild's (its derived data has a Logs/ folder, the same
+# folder as logs/ on a case-insensitive disk). Both are replaced on every run.
+LOGS=$DERIVED/sabotage-logs
+RUNS=$DERIVED/runs
 APP_DIR=$DERIVED/Build/Products/E2E/sol-e2e.app
 APP=$APP_DIR/Contents/MacOS/sol-e2e
 BUNDLE=$APP_DIR/Contents/Resources/main.jsbundle
@@ -209,7 +213,8 @@ run() {
 
 now() { date +%s; }
 
-mkdir -p "$LOGS"
+rm -rf "${LOGS:?}" "${RUNS:?}"
+mkdir -p "$LOGS" "$RUNS"
 
 # Builds the E2E app into build/sabotage. $1: log name.
 build() {
@@ -228,7 +233,7 @@ build() {
 # the blocking run's JUnit report (structured: no console colours to strip).
 suite() {
   log=$LOGS/$1.test.log
-  rundir=$PWD/$DERIVED/runs/$1
+  rundir=$PWD/$RUNS/$1
   junit=$rundir/junit.xml
   rm -rf "$rundir"
   run "$log" env SOL_E2E_APP="$PWD/$APP" ./scripts/e2e-run.sh --artifacts "$rundir"
@@ -292,7 +297,9 @@ for p in $patches; do
     echo "$name|BUILD FAILED|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore || die "could not restore the tree after $name"; continue
   fi
   # The bundle phase runs on every build; a stale bundle would let a JS patch "survive".
-  if [ -z "$(find "$BUNDLE" -newer "$marker" 2>/dev/null)" ]; then
+  fresh=$(find "$BUNDLE" -newer "$marker" 2>/dev/null)
+  rm -f "$marker"
+  if [ -z "$fresh" ]; then
     echo "  BUILD STALE: the app's JS bundle is older than the patch"
     echo "$name|BUILD STALE|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore || die "could not restore the tree after $name"; continue
   fi
