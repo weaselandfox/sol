@@ -158,9 +158,9 @@ export function appSource(path: string): string | null {
 }
 
 /**
- * The map from a full run: the driver's records (one per test, in the order the tests ran,
- * plus `launch` and `part` records) paired with the JUnit report's tests file by file.
- * Fails if they don't pair up: a map must never name the wrong test.
+ * The map from a full run: the driver's records (one per test, named by preload.ts, in the
+ * order the tests ran, plus `launch` and `part` records) checked against the JUnit report's
+ * tests file by file. Fails if they don't match: a map must never name the wrong test.
  */
 export async function buildMap(options: {
 	records: CoverageRecord[];
@@ -194,27 +194,33 @@ export async function buildMap(options: {
 			continue;
 		}
 		const launch = new Set<string>();
-		const perTest: string[][] = [];
+		const perTest: { name: string; files: string[] }[] = [];
 		let pending = new Set<string>();
 		for (const record of records) {
 			if (record.kind === "launch") for (const file of filesOf(record)) launch.add(file);
 			else {
 				for (const file of filesOf(record)) pending.add(file);
 				if (record.kind === "test") {
-					perTest.push([...pending].sort());
+					perTest.push({ name: record.test ?? "", files: [...pending].sort() });
 					pending = new Set();
 				}
 			}
 		}
-		if (perTest.length !== ran.length) {
+		// The same tests, each as often as it ran (--rerun-each, a name used twice).
+		const recorded = perTest.map((test) => test.name).sort();
+		const reported = ran.map((test) => test.name).sort();
+		if (recorded.join("\n") !== reported.join("\n")) {
+			const missing = reported.filter((name) => !recorded.includes(name));
+			const extra = recorded.filter((name) => !reported.includes(name));
 			throw new Error(
-				`${testFile}: ${perTest.length} coverage records for ${ran.length} tests that ran; the run must pass in full to build the map`,
+				`${testFile}: ${perTest.length} coverage records for ${ran.length} tests that ran` +
+					(missing.length > 0 ? `; no record for ${missing.join(", ")}` : "") +
+					(extra.length > 0 ? `; records for tests the report doesn't list: ${extra.join(", ")}` : "") +
+					"; the run must pass in full to build the map",
 			);
 		}
 		const tests: Record<string, string[]> = {};
-		ran.forEach((test, index) => {
-			tests[test.name] = [...new Set([...(tests[test.name] ?? []), ...perTest[index]])].sort(); // a name used twice
-		});
+		for (const { name, files: ran } of perTest) tests[name] = [...new Set([...(tests[name] ?? []), ...ran])].sort();
 		files[testFile] = { launch: [...launch].sort(), tests };
 	}
 	return {

@@ -7,9 +7,21 @@
 
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { lastTestName } from "./artifacts";
 
 const REPO = resolve(import.meta.dir, "../..");
-const DIR = process.env.SOL_E2E_COVERAGE_DIR || undefined;
+
+/**
+ * The run that asked for coverage, and only that one: a `bun test` a test starts itself
+ * (artifacts.test.ts runs fixtures) inherits the variable but isn't part of the map. The
+ * first bun process to load this module owns the collection.
+ */
+function ownsCollection(): boolean {
+	if (!process.env.SOL_E2E_COVERAGE_DIR) return false;
+	process.env.SOL_E2E_COVERAGE_OWNER ??= String(process.pid);
+	return process.env.SOL_E2E_COVERAGE_OWNER === String(process.pid);
+}
+const DIR = ownsCollection() ? process.env.SOL_E2E_COVERAGE_DIR : undefined;
 
 /**
  * What a record covers: `launch`, what the app ran while starting (before the file's first
@@ -27,6 +39,11 @@ export type CoverageRecord = {
 	files: string[];
 	/** The raw LLVM profile written for this record, or null. */
 	profile: string | null;
+	/**
+	 * For a `test` record: the test's full name as `bun test -t` sees it (describes and test
+	 * joined by spaces), from preload.ts, so the map doesn't depend on the order tests ran in.
+	 */
+	test?: string;
 };
 
 type Sender = { send(cmd: string, args?: Record<string, unknown>, timeout?: number): Promise<unknown> };
@@ -71,5 +88,6 @@ export async function collectCoverage(sol: Sender, file: string, kind: CoverageK
 		);
 	}
 	const record: CoverageRecord = { file, kind, files: reply.files, profile: reply.profile };
+	if (kind === "test") record.test = lastTestName()?.split(" > ").join(" ");
 	appendFileSync(join(DIR, "records.jsonl"), `${JSON.stringify(record)}\n`);
 }

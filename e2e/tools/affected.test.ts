@@ -2,7 +2,7 @@
 // means, bunfig.toml's acceptance exception and bun's JUnit report.
 
 import { describe, expect, test } from "bun:test";
-import { type CoverageMap, junitTests } from "./map";
+import { type CoverageMap, junitTests } from "../affected/map";
 import {
 	acceptanceTurnedOn,
 	classify,
@@ -10,8 +10,8 @@ import {
 	driftEffects,
 	ignoredPatterns,
 	mapSelection,
-} from "./select";
-import { changedTests, type ParsedTest, parseTests } from "./tests";
+} from "../affected/select";
+import { changedTests, type ParsedTest, parseTests } from "../affected/tests";
 
 const FILE = `import { describe, expect, test } from "bun:test";
 const sol = setupSol();
@@ -100,7 +100,8 @@ describe("changedTests", () => {
 });
 
 describe("classify", () => {
-	test.each([
+	// A loop, not a table test: the preload (e2e/driver/preload.ts) hands bun's modifiers on unbound.
+	const cases: [string, string][] = [
 		["src/lib/calculator.ts", "code"],
 		["macos/sol-macOS/lib/SolNative.swift", "code"],
 		["src/lib/clock.test.js", "unit"],
@@ -118,10 +119,22 @@ describe("classify", () => {
 		["e2e/tsconfig.json", "infra"],
 		["bunfig.toml", "infra"],
 		["scripts/test-affected.sh", "infra"],
+		["e2e/artifacts.test.ts", "test"],
+		["e2e/tools/gates.ts", "infra"],
+		["e2e/tools/run.test.ts", "infra"],
+		["e2e/tools/fixtures/failing.fixture.ts", "infra"],
+		["e2e/driver/preload.ts", "infra"],
+		["e2e/quarantine.json", "infra"],
+		["scripts/e2e-run.sh", "infra"],
+		["scripts/e2e-burnin.sh", "infra"],
+		["scripts/e2e-gates.sh", "infra"],
 		[".github/workflows/e2e.yml", "none"],
-	])("%s is %s", (path, kind) => {
-		expect(classify(path).kind as string).toBe(kind);
-	});
+	];
+	for (const [path, kind] of cases) {
+		test(`${path} is ${kind}`, () => {
+			expect(classify(path).kind as string).toBe(kind);
+		});
+	}
 });
 
 describe("bunfig.toml", () => {

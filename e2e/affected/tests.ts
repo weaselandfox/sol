@@ -22,7 +22,7 @@ export type ParsedFile = {
 const MODIFIERS = "(\\.(only|skip|todo|failing|serial|concurrent))*";
 const TEST = new RegExp(`^(test|it)${MODIFIERS}$`);
 const DESCRIBE = new RegExp(`^describe${MODIFIERS}$`);
-/** `test.each(table)(name, fn)`, `test.if(cond)(name, fn)` and the like: a call whose callee is a call. */
+/** A test or describe made by a factory (`.each` with a table, `.if` with a condition): a call whose callee is a call. */
 const TEST_FACTORY = new RegExp(`^(test|it)${MODIFIERS}\\.(each|if|skipIf|todoIf|failingIf)$`);
 const DESCRIBE_FACTORY = new RegExp(`^describe${MODIFIERS}\\.(each|if|skipIf|todoIf)$`);
 

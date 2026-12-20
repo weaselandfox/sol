@@ -43,6 +43,8 @@ const RUN = join(COVERAGE, "run");
 const STAMP = join(COVERAGE, "build-stamp.json");
 const APP = process.env.SOL_E2E_APP ?? join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
 const BURN_IN = 20;
+/** Every e2e run goes through step 5's wrapper: random order, no retries, quarantine, artifacts. */
+const E2E_RUN = "./scripts/e2e-run.sh";
 
 // MARK: git
 
@@ -97,7 +99,8 @@ const INFRA: [RegExp, string][] = [
 	[/^macos\/(Podfile(\.lock)?|\.xcode\.env)$|\.(pbxproj|xcscheme|xcconfig)$|\.xcworkspace\//, "Xcode project or pods"],
 	[/^macos\/sol-macOS\/Testing\/|^src\/testing\//, "test bridge"],
 	[/^e2e\/(driver|fixtures|affected)\//, "e2e driver, fixtures or selection"],
-	[/^scripts\/(test-affected|e2e-build)\.sh$/, "selection or E2E build script"],
+	[/^e2e\/tools\/|^e2e\/quarantine\.json$/, "e2e guard-rails, run wrapper or quarantine"],
+	[/^scripts\/(test-affected|e2e-build|e2e-run|e2e-burnin|e2e-gates)\.sh$/, "selection, E2E build, run or gate script"],
 ];
 
 /** What a change to `path` means for the tests, and why. */
@@ -263,7 +266,6 @@ function makePlan(base: string, forceFull: boolean): Plan {
 	const isIgnored = (path: string) => ignored.some((glob) => glob.match(path));
 	const testFiles = paths(git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "e2e"]))
 		.filter((path) => /\.test\.ts$/.test(path) && existsSync(join(REPO, path)) && !isIgnored(path))
-		.filter((path) => !path.startsWith("e2e/affected/")) // the selection's own tests (no app)
 		.sort();
 	const parsed = new Map(testFiles.map((file) => [file, parseTests(readFileSync(join(REPO, file), "utf8"), file)]));
 	const total = [...parsed.values()].reduce((sum, file) => sum + file.tests.length, 0);
@@ -479,13 +481,12 @@ async function ensureApp(build: boolean): Promise<"ok" | "failed" | "missing"> {
  * without (the app may be older than the sources) it asks for no coverage at all.
  */
 async function fullRun(writesMap: boolean): Promise<number> {
-	if (!writesMap) return await run(["bun", "test", "e2e"]);
+	if (!writesMap) return await run([E2E_RUN, "e2e"]);
 	rmSync(RUN, { recursive: true, force: true });
 	mkdirSync(RUN, { recursive: true });
-	const junit = join(RUN, "junit.xml");
-	const status = await run(["bun", "test", "e2e", "--reporter=junit", `--reporter-outfile=${junit}`], {
-		SOL_E2E_COVERAGE_DIR: RUN,
-	});
+	// The run wrapper leaves its JUnit reports (junit.xml, and junit-quarantine.xml when
+	// quarantined tests ran apart) and any failure artifacts in RUN.
+	const status = await run([E2E_RUN, "--artifacts", RUN, "e2e"], { SOL_E2E_COVERAGE_DIR: RUN });
 	if (status !== 0) {
 		console.log("map not rebuilt: the full run failed");
 		return status;
@@ -497,7 +498,11 @@ async function fullRun(writesMap: boolean): Promise<number> {
 		...paths(git(["ls-files", "-z", "--others", "--exclude-standard"])),
 	].sort();
 	const started = performance.now();
-	const map = await buildMap({ records, junit: junitTests(readFileSync(junit, "utf8")), app: APP, commit, uncommitted });
+	const junit = ["junit.xml", "junit-quarantine.xml"]
+		.map((name) => join(RUN, name))
+		.filter((path) => existsSync(path))
+		.flatMap((path) => junitTests(readFileSync(path, "utf8")));
+	const map = await buildMap({ records, junit, app: APP, commit, uncommitted });
 	writeMap(MAP, map);
 	const tests = Object.values(map.files).reduce((sum, file) => sum + Object.keys(file?.tests ?? {}).length, 0);
 	console.log(
@@ -550,11 +555,11 @@ async function main() {
 		if ((await fullRun(writesMap)) !== 0) status = 1;
 	} else if (plan.tests.size > 0) {
 		const selected = new Map([...plan.tests].map(([file, picked]) => [file, picked.map((entry) => entry.test)]));
-		if ((await run(["bun", "test", ...testArgs(selected)])) !== 0) status = 1;
+		if ((await run([E2E_RUN, ...testArgs(selected)])) !== 0) status = 1;
 	}
 	if (plan.burnIn.size > 0) {
 		console.log(`== burn-in: new or changed tests, ${BURN_IN} times`);
-		if ((await run(["bun", "test", ...testArgs(plan.burnIn), `--rerun-each=${BURN_IN}`])) !== 0) status = 1;
+		if ((await run([E2E_RUN, "--rerun-each", String(BURN_IN), ...testArgs(plan.burnIn)])) !== 0) status = 1;
 	}
 	return status;
 }

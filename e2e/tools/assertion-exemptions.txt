@@ -16,3 +16,7 @@ e2e/protocol.test.ts > click > fails for an element that isn't there
 # A protocol test: asserts that reset fails when test errors arrive after the previous test ended
 # (the bridge's error reply to reset, the protocol's contract), which no user sees.
 e2e/protocol.test.ts > reset > fails when test errors arrive after the previous test ended
+
+# A protocol test (spec 0 step 4): asserts that the coverage command refuses a relative profile
+# path (the bridge's error reply, the protocol's contract), which no user sees.
+e2e/protocol.test.ts > coverage > refuses a profile path that isn't absolute

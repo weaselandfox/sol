@@ -118,6 +118,11 @@ export function testStarted(test: TestInfo) {
 	lastTest = test;
 }
 
+/** The full name of the test that ran last (describes and test joined by " > "), if any. */
+export function lastTestName(): string | undefined {
+	return lastTest?.name;
+}
+
 /** Bun loads a file's tests, then runs them, then the next file: the last file seen is the one running. */
 export function testFileLoaded(file: string) {
 	fileInRun = file;

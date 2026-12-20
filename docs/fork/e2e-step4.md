@@ -59,14 +59,15 @@ step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
 - **Reading the output:** each changed file gets a note (`app code`, `docs`, `test file: 2 new
   or changed`, `app code, not in the map`, …); each selected test is listed under its file
   with `← reasons` (`smoke`, `runs src/lib/translator.ts`, `new or changed`, …); a full run
-  lists what forced it. Then the `bun test` command that runs, exactly.
+  lists what forced it. Then the command that runs, exactly (`scripts/e2e-run.sh …`, see
+  *With step 5* below).
 
 ### How it decides
 
 | A changed file | Means |
 |---|---|
 | `src/**`, `macos/**` (app code) | The tests whose coverage contains it, and every test of a file whose app ran it at launch. **Full run** if no test ran it (not in the map). |
-| `package.json`, `bun.lock`, `bunfig.toml`, `mise.toml`, `Gemfile*`, `babel/metro/tailwind.config.js`, `app.json`, `index.js`, `tsconfig*.json`, `patches/`, `macos/Podfile*`, `*.pbxproj`, `*.xcscheme`, `*.xcconfig`, `e2e/driver/`, `e2e/fixtures/`, `e2e/affected/`, other `e2e/*.ts` helpers, `macos/sol-macOS/Testing/`, `src/testing/`, `scripts/test-affected.sh`, `scripts/e2e-build.sh` | **Full run** (build or test infrastructure). |
+| `package.json`, `bun.lock`, `bunfig.toml`, `mise.toml`, `Gemfile*`, `babel/metro/tailwind.config.js`, `app.json`, `index.js`, `tsconfig*.json`, `patches/`, `macos/Podfile*`, `*.pbxproj`, `*.xcscheme`, `*.xcconfig`, `e2e/driver/`, `e2e/fixtures/`, `e2e/affected/`, `e2e/tools/` (step 5's guard-rails, run wrapper and their tests), `e2e/quarantine.json`, other `e2e/*.ts` helpers, `macos/sol-macOS/Testing/`, `src/testing/`, `scripts/test-affected.sh`, `scripts/e2e-build.sh`, `scripts/e2e-run.sh`, `scripts/e2e-burnin.sh`, `scripts/e2e-gates.sh` | **Full run** (build or test infrastructure). |
 | `bunfig.toml` that only removes `e2e/acceptance/spec-0N.test.ts` lines | Not a full run: those files' tests become changed tests (run and burned in). |
 | `e2e/**/*.test.ts` | Its new or changed tests run and are burned in; a change outside the tests (imports, helpers, the fixture) counts for every test in the file. A file `bunfig.toml` ignores isn't run. |
 | `*.md`, `docs/`, `LICENSE`, `Header.jpg` | Nothing (docs). |
@@ -199,6 +200,40 @@ a base build that speaks an older protocol fails at `hello`, which is the wrong 
 failure (check the reason); and acceptance tests that already pass on the base (step 3
 lists them) aren't new behaviour and can't go red.
 
+## With step 5
+
+Step 5 (anti-flake gates, failure artifacts; [`e2e-step5.md`](e2e-step5.md)) landed on `main`
+first; this branch was rebased onto it. How the two fit:
+
+- **Every e2e run of the selection goes through `scripts/e2e-run.sh`:** the selected tests,
+  the full run that rebuilds the map (`--artifacts build/e2e-coverage/run`, so its JUnit
+  reports land next to the coverage records) and the 20× burn-in (`--rerun-each 20`). So they
+  run in random order with a printed seed, without retries, with quarantined tests apart and
+  with failure artifacts, like the gate's and the nightly burn-in's runs. The selection's
+  `-t '^(?:…)$'` passes through: with a quarantine the wrapper wraps it in a lookahead
+  (`^(?!…)(?=.*(?:<ours>))`), which still anchors at the start.
+- **`check.sh`** runs step 5's gates (`== e2e gates`) before the builds, and this step's line
+  stays last: the selection runs once the gates passed.
+- **Records are named** by the preload (above), so the map doesn't depend on test order.
+- **A `bun test` that a test starts itself** (`artifacts.test.ts` runs fixtures in a child
+  run) inherits `SOL_E2E_COVERAGE_DIR` but collects nothing: the first bun process that
+  loads the driver owns the collection (`SOL_E2E_COVERAGE_OWNER`).
+- **Kinds of step 5's files:** `e2e/tools/` (gates, run wrapper, quarantine, their tests and
+  fixtures), `e2e/quarantine.json` and the three `scripts/e2e-*.sh` are infrastructure (a
+  full run); `e2e/driver/artifacts.ts`, `preload.ts` and `sweep.ts` are under `e2e/driver/`,
+  so they are too. `e2e/artifacts.test.ts` is an e2e test like any other (it collects no
+  coverage, so every code change selects it). `bunfig.toml`'s new lines don't change the
+  exception: only removing `e2e/acceptance/spec-NN.test.ts` lines turns files on, anything
+  else is a full run.
+- **Gate entries this branch adds:** `e2e/tools/assertion-exemptions.txt` lists
+  `protocol.test.ts > coverage > refuses a profile path that isn't absolute` (it asserts the
+  bridge's error reply, like the two protocol tests already listed). The seams list needs
+  nothing new (`E2ECoverage.swift` and `src/testing/coverage*` are in the test-mode folders).
+- **`[acceptance-change]`:** this branch changes `e2e/driver/` (the coverage hook, and
+  `lastTestName()` in `artifacts.ts`) and `e2e/tools/` (the moved tests, the exemption), so
+  the `acceptance` gate wants the tag; the integration commit carries it, and the change
+  needs the maintainer's OK as step 5's docs say.
+
 ## Decisions and deviations
 
 - **Coverage is always on in the E2E build**, not a separate instrumented build. Measured
@@ -230,11 +265,13 @@ lists them) aren't new behaviour and can't go red.
   file; each test's profile then needs only `llvm-profdata show --covered` (file-local
   functions carry their file in their name). That takes the map build from about 1.5 s per
   test (`llvm-cov export` per profile) to under half a second for the whole run.
-- **Which test a record belongs to comes from bun's JUnit report.** bun gives an `afterEach`
-  no test name, so the driver appends records in the order tests finish, and the map pairs
-  them with the report's tests, file by file (the report lists them in the order they ran;
-  seen also with `--randomize`, on a small file). If the counts differ the map isn't written: it must never name the
-  wrong test. Only a passing full run writes it. The driver finds the test file on the stack;
+- **Which test a record belongs to:** bun gives an `afterEach` no test name, but step 5's
+  preload (`e2e/driver/preload.ts`) notes each test's full name, so a test record carries it
+  (`artifacts.ts` → `lastTestName()`). The map build checks the records of each file against
+  bun's JUnit report: the same tests, each as often as it ran; otherwise the map isn't
+  written (it must never name the wrong test). That holds in step 5's random order, where
+  pairing by order would depend on the report listing tests as they ran. (The first version
+  paired by order, before step 5 was in.) Only a passing full run writes the map. The driver finds the test file on the stack;
   a record it can't place (`relaunch()` called through an async helper, say) fails the map
   build instead of being dropped.
 - **The app runs in its config root.** The LLVM profile runtime creates an empty
@@ -243,7 +280,7 @@ lists them) aren't new behaviour and can't go red.
   repo.
 - **Selection is per test, not per file.** The map has test granularity, and a test file
   holds tests of many areas (`search.test.ts` has 17), so a file-level selection would run
-  most of the suite for most changes. One `bun test <files> -t '^(?:…)$'` runs the selected
+  most of the suite for most changes. One `scripts/e2e-run.sh <files> -t '^(?:…)$'` runs the selected
   tests; a name shared by two selected files runs in both (a harmless extra). bun still
   launches one app per file that has a selected test, which dominates small selections.
 - **Launch coverage.** What the app runs while starting (module top levels, store
@@ -285,13 +322,13 @@ lists them) aren't new behaviour and can't go red.
   base's; a change outside the tests counts for all of them. `test.each`, `test.if`,
   `test.skipIf` and `describe.each` are read as tests too; a `.each` name's placeholders
   (`%s`, `$name`) match anything in the pattern, as a computed part does.
-- **The selection's own tests** (`e2e/affected/affected.test.ts`, 37 tests, no app; the map
-  intersection and the drift rules are pure functions there, `mapSelection` and
-  `driftEffects`) live in
-  `e2e/` for its tsconfig and bun types, so `bun test e2e` runs them; the selection never
-  picks them (a change to `e2e/affected/` is a full run anyway). They import the selection's
-  modules, not `e2e/driver/`: an exception to "tests import only `e2e/driver/`". Guard-rails
-  that check e2e tests (that rule, asserting on the app) should skip `e2e/affected/`.
+- **The selection's own tests** (`e2e/tools/affected.test.ts`, 46 tests, no app; the map
+  intersection and the drift rules are pure functions, `mapSelection` and `driftEffects`)
+  live with step 5's tooling tests: `bunfig.toml` keeps `e2e/tools/*.test.ts` out of
+  `bun test e2e`, the `tools` gate runs them, and step 5's `patterns` and `asserts` checks
+  skip `e2e/tools/` (these tests import the selection, not the driver, and spell out
+  `test.each` in parser fixtures). The table of path kinds is a loop, not `test.each`: the
+  preload hands bun's modifiers on unbound, and `test.each` throws under it.
 - **Protocol 3 → 4.** Other tracks that add bridge commands bump the version too; whichever
   lands second takes the next number and adds its line to `PROTOCOL.md`'s version notes
   (the number lives in `E2EBridge.swift` and `e2e/driver/index.ts`); expect a merge conflict
@@ -347,8 +384,6 @@ Other runs:
   function.
 - The map is per worktree and starts empty, so a new worktree's first check is a full run.
   CI (step 7) can rebuild it on `main` and keep it as an artifact.
-- Random-order runs (step 5) pair records through the JUnit report, which follows the order
-  tests ran; check that once step 5 is in.
 - One flake seen: `calculator.test.ts` "decimal points and decimal commas that are unambiguous"
   got no result for `1,5 + 1` once, in the plain build at load 12 (step 3's test and driver,
   unchanged here). It passed in every other run, including the 20× burn-in; worth a look if
