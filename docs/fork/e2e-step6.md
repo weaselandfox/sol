@@ -303,23 +303,28 @@ and the protocol).
 
 ## Burn-in
 
-After the rebase on step 5, with the E2E app rebuilt (`./scripts/e2e-build.sh`) after the
-sabotage run: `./scripts/e2e-burnin.sh 20` (step 5's script: random order, under the lock),
-**all 20 runs passed, 2020 of 2020 tests** (101 per run, acceptance excluded), 35–53 s a run
-(median 35 s, 753 s in all). Per-test times from the runs' JUnit reports: median **165 ms**,
-95th percentile 619 ms, max 2.93 s. Other sessions burned in just before and after, so the
-times are noisy. Seeds, in order: 3026521709, 27953527, 918914211, 7514675, 3536283180,
-4105803266, 4175493429, 2851714010, 1867045508, 2414647921, 1593007256, 2947104270,
-2569812757, 2208344566, 2765128255, 3341304469, 2940039657, 3818594156, 3779718827,
-4236316025.
+On the final base (8c255cf, steps 4 and 5), with the E2E app rebuilt
+(`./scripts/e2e-build.sh`) after the sabotage run: `./scripts/e2e-burnin.sh 20` (step 5's
+script: random order, under the lock), **all 20 runs passed, 2100 of 2100 tests** (105 per
+run, acceptance excluded), 69–81 s a run (median 75 s, 1493 s in all). Per-test times from
+the runs' JUnit reports: median **349 ms**, 95th percentile 1.36 s, max 3.55 s. Load
+averages were 11–16 from other sessions all evening, so these times are about twice a quiet
+Mac's (the `check.sh` run just before: 64 s, median 297 ms; step 4's own measurement: 46 s,
+median 200 ms). Seeds, in order: 414726405, 1569523521, 444309311, 1934262020, 1497418914,
+439991437, 2162560728, 3949591165, 3149921393, 218354482, 2361946647, 3625397399, 925681431,
+3999720244, 2905775395, 3833940709, 848918450, 3973952163, 2654003649, 3407641181.
 
-Before the rebase (95 tests, `bun test e2e --rerun-each 20`): 1900 of 1900 passed, 704 s,
-median 188 ms, 95th percentile 604 ms, max 1.79 s. The sabotage runs never touch
-`build/Build/Products/E2E`.
+Earlier: on step 5 (55011e6, 101 tests, quieter) 2020 of 2020, 35–53 s a run, median 165 ms;
+before step 5 (95 tests, `bun test e2e --rerun-each 20`) 1900 of 1900, 704 s, median 188 ms.
+The sabotage runs never touch `build/Build/Products/E2E`.
 
 ## Decisions and deviations
 
 - **No CI files and nothing in `check.sh`:** the runner is nightly (Phase 2 wires it in).
+  Since step 4, `check.sh` runs `scripts/test-affected.sh --check`: for this branch (scripts,
+  docs and patches only, "not part of the app") it selected a full run only because there
+  was no coverage map yet: 186 s in all, E2E build and 105 tests included, run under the
+  lock. With the map in place it selects only the `@smoke` set (11 of 105 tests).
 - **The runner takes the lock itself**, skips it on CI, and never waits for it.
 - **Baseline first, on the same build path**, so a red patch run means the patch, not the
   machine. `--no-baseline` exists only for writing a patch and says its result proves
