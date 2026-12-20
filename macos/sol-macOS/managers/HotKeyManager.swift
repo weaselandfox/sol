@@ -15,8 +15,11 @@ final class HotKeyManager {
   private var controlPressed = false
   private var f18Down = false
 
-  public let settingsHotKey = HotKey(key: .comma, modifiers: [.command])
-  public var mainHotKey = HotKey(key: .space, modifiers: [.command])
+  // Fork: no global hotkeys in the E2E build (Testing/E2E.swift).
+  public let settingsHotKey: HotKey? = E2E.isOn ? nil : HotKey(key: .comma, modifiers: [.command])
+  public var mainHotKey: HotKey? = E2E.isOn ? nil : HotKey(key: .space, modifiers: [.command])
+  // Fork: the keyDown monitor's handler, kept so the E2E bridge delivers keys through it.
+  private(set) var keyDownHandler: ((NSEvent) -> NSEvent?)?
 
   private var hotkeys: [HotKey] = []
   private var eventTap: CFMachPort?
@@ -26,12 +29,12 @@ final class HotKeyManager {
   static public let shared = HotKeyManager()
 
   private init() {
-    settingsHotKey.keyUpHandler = {
+    settingsHotKey?.keyUpHandler = {
       SolEmitter.sharedInstance.onShow(target: "SETTINGS")
     }
-    mainHotKey.keyUpHandler = PanelManager.shared.toggle
+    mainHotKey?.keyUpHandler = PanelManager.shared.toggle
 
-    NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+    let onKeyDown: (NSEvent) -> NSEvent? = {
       // 36 enter
       // 123 arrow left
       // 124 arrow right
@@ -96,6 +99,8 @@ final class HotKeyManager {
 
       return $0
     }
+    keyDownHandler = onKeyDown
+    NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: onKeyDown)
 
     NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) {
       if $0.modifierFlags.contains(.command) {

@@ -23,6 +23,9 @@ class SolNative: RCTEventEmitter {
       "accentColor": NSColor.controlAccentColor.usingColorSpace(.sRGB)!
         .hexString,
       "OSVersion": ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+      // Fork: where Sol persists everything (Testing/E2E.swift).
+      "configRoot": E2E.configRoot.path,
+      "e2e": E2E.isOn,
     ]
   }
 
@@ -162,7 +165,8 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func setGlobalShortcut(_ key: String) {
-    HotKeyManager.shared.mainHotKey.isPaused = true
+    if E2E.intercept("setGlobalShortcut", ["key": key]) { return }  // Fork: E2E records it
+    HotKeyManager.shared.mainHotKey?.isPaused = true
     if key == "command" {
       HotKeyManager.shared.mainHotKey = HotKey(
         key: .space,
@@ -195,6 +199,8 @@ class SolNative: RCTEventEmitter {
     _ resolve: @escaping RCTPromiseResolveBlock,
     rejecter _: RCTPromiseRejectBlock
   ) {
+    // Fork: the E2E build never shows the system permission prompt.
+    if E2E.intercept("requestAccessibilityAccess") { resolve(false); return }
     let options: NSDictionary = [
       kAXTrustedCheckOptionPrompt.takeRetainedValue() as NSString: true
     ]
@@ -203,6 +209,7 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func setLaunchAtLogin(_ enabled: Bool) {
+    if E2E.intercept("setLaunchAtLogin", ["enabled": enabled]) { return }  // Fork: E2E records it
     if LaunchAtLogin.isEnabled != enabled {
       LaunchAtLogin.isEnabled = enabled
     }
@@ -355,6 +362,8 @@ class SolNative: RCTEventEmitter {
     resolver: RCTPromiseResolveBlock,
     rejecter _: RCTPromiseRejectBlock
   ) {
+    // Fork: an in-memory keychain in the E2E build (Testing/E2E.swift).
+    if E2E.storeSecret(key as String, payload as String) { resolver(true); return }
     keychain[key as String] = payload as String
     resolver(true)
   }
@@ -364,11 +373,14 @@ class SolNative: RCTEventEmitter {
     resolver resolve: RCTPromiseResolveBlock,
     rejecter _: RCTPromiseRejectBlock
   ) {
-    let value = keychain[key as String]
+    // Fork: an in-memory keychain in the E2E build (Testing/E2E.swift).
+    let value = E2E.isOn ? E2E.secret(key as String) : keychain[key as String]
     return resolve(value)
   }
 
   @objc func showToast(_ text: String, variant: String, timeout: NSNumber) {
+    // Fork: the E2E build records toasts instead of showing a window on the user's screen.
+    if E2E.intercept("toast", ["text": text, "variant": variant]) { return }
     DispatchQueue.main.async {
       ToastManager.shared.showToast(
         text, variant: variant, timeout: timeout, image: nil)
@@ -414,6 +426,7 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func setStatusBarItemTitle(_ title: String) {
+    if E2E.intercept("setStatusBarItemTitle", ["title": title]) { return }  // Fork: E2E records it
     StatusBarItemManager.shared.setStatusBarTitle(title)
   }
 
@@ -442,15 +455,18 @@ class SolNative: RCTEventEmitter {
   }
 
   @objc func updateHotkeys(_ hotkeys: NSDictionary) {
+    if E2E.intercept("updateHotkeys", ["hotkeys": hotkeys]) { return }  // Fork: E2E records it
     guard let hotkeys = hotkeys as? [String: String] else { return }
     HotKeyManager.shared.updateHotkeys(hotkeyMap: hotkeys)
   }
 
   @objc func setUpcomingEventEnabled(_ enabled: Bool) {
+    if E2E.intercept("setUpcomingEventEnabled", ["enabled": enabled]) { return }  // Fork: E2E records it
     StatusBarCalendarManager.shared.enabled = enabled
   }
 
   @objc func setHyperKeyEnabled(_ enabled: Bool) {
+    if E2E.intercept("setHyperKeyEnabled", ["enabled": enabled]) { return }  // Fork: E2E records it
     if enabled {
       DispatchQueue.main.async {
         HotKeyManager.shared.setupCapsLockMonitoring()

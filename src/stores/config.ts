@@ -1,6 +1,7 @@
 import { solNative } from "../lib/SolNative";
 
-const CONFIG_DIRECTORY_PATH = `/Users/${solNative.userName()}/.config/sol`;
+// Fork: from native, so the E2E build can point it at a temp dir.
+const CONFIG_DIRECTORY_PATH = solNative.configRoot;
 const SCRIPTS_DIRECTORY_PATH = `${CONFIG_DIRECTORY_PATH}/scripts`;
 
 export const PORTABLE_KEYS = [

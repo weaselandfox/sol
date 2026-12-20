@@ -26,11 +26,16 @@
     }
   };
 
+#ifdef SOL_E2E
+  // Fork: the E2E build never shows the system permission prompt; it answers "denied".
+  completion(NO, nil);
+#else
   if (@available(macOS 14.0, *)) {
     [_store requestFullAccessToEventsWithCompletion:completion];
   } else {
     [_store requestAccessToEntityType:EKEntityTypeEvent completion:completion];
   }
+#endif
 }
 
 - (NSArray<EKEvent *> *)getEvents {

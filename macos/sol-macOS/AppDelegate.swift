@@ -8,13 +8,9 @@ import Sparkle
 class AppDelegate: RCTAppDelegate {
   private var updaterController: SPUStandardUpdaterController!
   private var mediaKeyForwarder: MediaKeyForwarder!
-  private let imagesPasteboardDirectory: URL = {
-    let home = FileManager.default.homeDirectoryForCurrentUser
-    return home
-      .appendingPathComponent(".config", isDirectory: true)
-      .appendingPathComponent("sol", isDirectory: true)
-      .appendingPathComponent("images_pasteboard", isDirectory: true)
-  }()
+  // Fork: under the config root (Testing/E2E.swift).
+  private let imagesPasteboardDirectory: URL = E2E.configRoot
+    .appendingPathComponent("images_pasteboard", isDirectory: true)
   private let supportedClipboardImageTypes: [(type: NSPasteboard.PasteboardType, ext: String)] = [
     (.png, "png"),
     (NSPasteboard.PasteboardType("public.jpeg"), "jpeg"),
@@ -31,6 +27,7 @@ class AppDelegate: RCTAppDelegate {
       userDriverDelegate: nil
     )
     super.init()
+    E2E.configureProcess()  // Fork: E2E process isolation (Testing/E2E.swift)
   }
 
   required init?(coder: NSCoder) {
@@ -54,7 +51,7 @@ class AppDelegate: RCTAppDelegate {
   }
 
   override func bundleURL() -> URL? {
-    #if DEBUG
+    #if DEBUG && !SOL_E2E  // Fork: the E2E build runs its bundled JS, never Metro.
       RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
     #else
       Bundle.main.url(forResource: "main", withExtension: "jsbundle")
@@ -80,7 +77,12 @@ class AppDelegate: RCTAppDelegate {
 
     setupPasteboardListener()
 
-    mediaKeyForwarder = MediaKeyForwarder()
+    // Fork: the E2E build starts its test bridge and never forwards media keys.
+    if E2E.isOn {
+      E2E.start()
+    } else {
+      mediaKeyForwarder = MediaKeyForwarder()
+    }
 
     PanelManager.shared.showWindow()
   }

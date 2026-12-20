@@ -20,7 +20,7 @@ enum PreferredScreen {
   }
 
   @objc func showWindow(target: String? = nil) {
-    HotKeyManager.shared.settingsHotKey.isPaused = false
+    HotKeyManager.shared.settingsHotKey?.isPaused = false
 
     guard let screen = getPreferredScreen() else {
       return
@@ -33,15 +33,19 @@ enum PreferredScreen {
 
     mainWindow.setIsVisible(true)
 
-    mainWindow.makeKeyAndOrderFront(self)
+    // Fork: the E2E build shows the panel without taking focus (Testing/E2E.swift).
+    if !E2E.showWithoutFocus(mainWindow) {
+      mainWindow.makeKeyAndOrderFront(self)
+    }
 
     SolEmitter.sharedInstance.onShow(target: nil)
   }
 
   @objc func hideWindow() {
     mainWindow.setIsVisible(false)
+    E2E.record("hide")  // Fork: an effect the e2e tests observe
     SolEmitter.sharedInstance.onHide()
-    HotKeyManager.shared.settingsHotKey.isPaused = true
+    HotKeyManager.shared.settingsHotKey?.isPaused = true
   }
 
   @objc func resetSize() {
