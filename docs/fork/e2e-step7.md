@@ -31,7 +31,8 @@ and the OS smoke tests in `e2e/os/`. Pull requests, `main` and the nightly run a
   log, `sol*` crash reports from `~/Library/Logs/DiagnosticReports`, the JUnit report and
   `build/e2e-artifacts` (if step 5 puts failure artifacts there); for the OS smoke, a
   screenshot, Sol's unified log, crash reports, `~/.config/sol` and the Debug build log.
-- **First green run:** <https://github.com/weaselandfox/sol/actions/runs/50626568730>.
+- **Green runs:** <https://github.com/weaselandfox/sol/actions/runs/50626568730> (the first),
+  <https://github.com/weaselandfox/sol/actions/runs/50627446156> (and its rerun, attempt 2).
 
 ## The image: `xcode-27`, Xcode 27.3
 
@@ -56,20 +57,20 @@ tested fallback.
 
 Per job, from GitHub's step times (setup = bun, caches, `pod install`).
 
-| | Cold (no cache) | Warm (all caches hit) |
+| | Cold (DerivedData missed) | Warm (all caches hit), 3 runs |
 |---|---|---|
-| **E2E suite** job | 14.5 min | 6.0 min |
-| setup | 1.9 min | 0.9 min |
-| restore DerivedData | | 1.0 min |
-| E2E build | 10.5–10.7 min | 2.4 min |
-| `bun test e2e` (95 tests) | 74–90 s | 76–94 s |
-| **OS smoke** job | 10.8 min | 4.6 min |
-| setup + guard check | 0.9 min | 0.9 min |
-| restore DerivedData | | 0.8 min |
-| Debug build | 8.5–14.2 min | 2.2 min |
-| `bun test e2e/os` (4 tests) | | 26 s |
+| **E2E suite** job | 14.0–14.5 min | 5.3–6.0 min |
+| setup | 0.8–1.9 min | 0.7–1.0 min |
+| restore DerivedData | | 0.7–1.0 min |
+| E2E build | 10.5–10.7 min | 2.2–2.4 min |
+| `bun test e2e` (95 tests) | 74–90 s | 80–94 s |
+| **OS smoke** job | 10.8 min | 3.3–5.3 min |
+| setup + guard check | 0.9 min | 0.6–1.0 min |
+| restore DerivedData | | 0.6–1.0 min |
+| Debug build | 8.5 min (14.2 before compilation caching) | 1.6–2.6 min |
+| `bun test e2e/os` (4 tests) | | 20–29 s |
 
-A run takes as long as its slower job: about 15 min cold, 6 min warm.
+A run takes as long as its slower job: about 15 min cold, 5–6 min warm.
 
 **Caches** (`actions/cache`, saved right after the step that fills them, so a later failure
 doesn't lose them):
@@ -80,9 +81,9 @@ doesn't lose them):
 | `macos/Pods` | `Podfile`, `Podfile.lock`, `bun.lock`, `patches/` | 105 MB |
 | DerivedData (`build/`), one per configuration | Xcode version, `Podfile.lock`, `bun.lock`, `project.pbxproj` | 1.4–1.5 GB each |
 
-Hit rate over the four runs (two jobs each, three caches per job): run 1 missed all; run 2 hit
+Hit rate over the six runs (two jobs each, three caches per job): run 1 missed all; run 2 hit
 all; run 3 hit `node_modules` and Pods and missed DerivedData on purpose (new `v2` key, for
-compilation caching); run 4 hit all. So a run hits everything unless the dependencies or the
+compilation caching); runs 4 to 6 (6 is a rerun of 5) hit all. So a run hits everything unless the dependencies or the
 Xcode version changed. DerivedData is saved only when its key missed, so it holds the
 dependencies' build; app sources compile again on every run, mostly from the compilation
 cache below.
@@ -250,8 +251,9 @@ For Phase 2 (the rest of step 7):
   out after 7 days unused (two pre-compilation-caching ones from this work, `derived-data-*`
   without `v2`, will). If the 10 GB budget gets tight, drop `ModuleCache.noindex` and
   `Index.noindex` from the cached path.
-- **OS smoke burn-in on CI:** it passed every run since the read fix, but hasn't been rerun 20
-  times; a nightly would show flakiness.
+- **OS smoke burn-in on CI:** it passed all three runs since the read fix (three of four tests
+  passed in the run before, where a window closing during a read failed the fourth), but
+  hasn't run 20 times; a nightly would show flakiness.
 - **`scripts/check.sh` can start Metro:** its debug build runs the project's "Start Packager"
   phase, which opens Metro in Terminal when nothing listens on port 8081, unless
   `RCT_NO_LAUNCH_PACKAGER` is set (CLAUDE.md says not to start Metro in parallel sessions).
