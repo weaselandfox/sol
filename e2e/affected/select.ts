@@ -30,7 +30,8 @@ origin/main plus uncommitted and untracked files.
   --base <ref>     compare against <ref> instead of the merge base with origin/main
   --plan           print what would run and why, run nothing
   --full           run every e2e test (and rebuild the coverage map)
-  --no-build       don't build the E2E app: test the one in build/ (e2e skipped if none)
+  --no-build       don't build the E2E app: test the one in build/ (e2e skipped if none;
+                   no map is built from an app that may be older than the sources)
   --changed-tests  print the new or changed tests since the base, one per line:
                    <file> TAB <test name> TAB <bun test -t pattern>; nothing else
   --check          as called by scripts/check.sh: other arguments are check.sh's own and
@@ -55,6 +56,11 @@ function lines(text: string): string[] {
 	return text.split("\n").filter(Boolean);
 }
 
+/** Paths from a `git … -z` listing (unquoted, so non-ASCII names come through as they are). */
+function paths(text: string): string[] {
+	return text.split("\0").filter(Boolean);
+}
+
 /** Files at `ref`, or null if it has none at that path. */
 function showAt(ref: string, path: string): string | null {
 	const result = Bun.spawnSync(["git", "show", `${ref}:${path}`], { cwd: REPO, stdout: "pipe", stderr: "pipe" });
@@ -66,12 +72,17 @@ export type Change = { path: string; deleted: boolean };
 /** Committed since `base`, staged, unstaged and untracked; a rename is a delete and an add. */
 function changes(base: string): Change[] {
 	const found = new Map<string, Change>();
-	for (const line of lines(git(["diff", "--name-status", "--no-renames", base]))) {
-		const [status, path] = line.split("\t");
-		found.set(path, { path, deleted: status === "D" });
+	const diff = paths(git(["diff", "--name-status", "-z", "--no-renames", base]));
+	for (let i = 0; i + 1 < diff.length; i += 2) found.set(diff[i + 1], { path: diff[i + 1], deleted: diff[i] === "D" });
+	for (const path of paths(git(["ls-files", "-z", "--others", "--exclude-standard"]))) {
+		found.set(path, { path, deleted: false });
 	}
-	for (const path of lines(git(["ls-files", "--others", "--exclude-standard"]))) found.set(path, { path, deleted: false });
 	return [...found.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Whether `ref` names a commit in this repository. */
+function isCommit(ref: string): boolean {
+	return Bun.spawnSync(["git", "cat-file", "-e", `${ref}^{commit}`], { cwd: REPO, stderr: "pipe" }).exitCode === 0;
 }
 
 // MARK: What a changed file means
@@ -127,21 +138,14 @@ export function ignoredPatterns(bunfig: string): string[] {
 
 // MARK: The plan
 
-/** Files some test ran after the app started (launch sets left out). */
-function testedFiles(map: CoverageMap): Set<string> {
-	const files = new Set<string>();
-	for (const coverage of Object.values(map.files)) {
-		for (const ran of Object.values(coverage?.tests ?? {})) for (const file of ran) files.add(file);
-	}
-	return files;
-}
-
 type Picked = { test: ParsedTest; reasons: Set<string> };
 
 type Plan = {
 	base: string;
 	map: CoverageMap | null;
 	changes: { path: string; note: string }[];
+	/** Code and infra files changed since the map was built that aren't in `changes`. */
+	drift: { path: string; note: string }[];
 	/** Why everything runs; empty when a selection runs. */
 	full: string[];
 	/** The selected tests by file, in head order. */
@@ -158,13 +162,14 @@ function makePlan(base: string, forceFull: boolean): Plan {
 	const full: string[] = [];
 	if (forceFull) full.push("--full");
 	if (!map) full.push(existsSync(MAP) ? `the map is from another version (want ${MAP_VERSION})` : "no coverage map yet");
+	else if (!isCommit(map.commit)) full.push(`the map's commit ${map.commit.slice(0, 9)} is not in this repository`);
 	const messages = lines(git(["log", "--format=%H %s%n%b", `${base}..HEAD`]));
 	if (messages.some((line) => line.includes("[full-e2e]"))) full.push("a commit message says [full-e2e]");
 
 	const bunfig = readFileSync(join(REPO, "bunfig.toml"), "utf8");
 	const ignored = ignoredPatterns(bunfig).map((pattern) => new Bun.Glob(pattern));
 	const isIgnored = (path: string) => ignored.some((glob) => glob.match(path));
-	const testFiles = lines(git(["ls-files", "--cached", "--others", "--exclude-standard", "--", "e2e"]))
+	const testFiles = paths(git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "e2e"]))
 		.filter((path) => /\.test\.ts$/.test(path) && existsSync(join(REPO, path)) && !isIgnored(path))
 		.filter((path) => !path.startsWith("e2e/affected/")) // the selection's own tests (no app)
 		.sort();
@@ -223,14 +228,32 @@ function makePlan(base: string, forceFull: boolean): Plan {
 		changeNotes.push({ path: change.path, note });
 	}
 
+	// The map records the tree it was built from; code changed since then (a merge of main,
+	// a commit made after the run) may have changed what the tests run, so it counts too.
+	const drift: { path: string; note: string }[] = [];
+	if (map && isCommit(map.commit)) {
+		const since = new Set([...changes(map.commit).map((change) => change.path), ...map.uncommitted]);
+		for (const path of [...since].sort()) {
+			if (changed.some((change) => change.path === path)) continue;
+			const { kind, why } = classify(path);
+			if (kind === "infra") {
+				full.push(`${path} changed since the map was built (${why})`);
+				drift.push({ path, note: why });
+			} else if (kind === "code") {
+				changedCode.push(path);
+				if (!known.has(path)) full.push(`${path} changed since the map was built and is not in the map`);
+				drift.push({ path, note: known.has(path) ? "app code" : "app code, not in the map" });
+			}
+		}
+	}
+
 	// The tests: smoke always, new or changed ones, and what the map says the code reaches.
 	for (const [file, head] of parsed) for (const test of head.tests) if (test.name.includes("@smoke")) pick(file, test, "smoke");
 	for (const [file, list] of burnIn) for (const test of list) pick(file, test, "new or changed");
 	if (map && changedCode.length > 0) {
 		const changedSet = new Set(changedCode);
-		// Files only the app's start runs (module top levels, constructors): every test may
-		// depend on them. A file tests run selects those tests alone (docs/fork/e2e-step4.md).
-		const perTest = testedFiles(map);
+		// What the app ran while starting (module top levels, constructors, and a relaunch's
+		// start) counts for every test in the file: each test runs on what it set up.
 		const meets = (files: string[]) => files.filter((file) => changedSet.has(file));
 		const short = (files: string[]) =>
 			files.length <= 2 ? files.join(", ") : `${files.slice(0, 2).join(", ")} +${files.length - 2}`;
@@ -244,7 +267,7 @@ function makePlan(base: string, forceFull: boolean): Plan {
 				for (const test of head.tests) pick(file, test, "not in the map yet; code changed");
 				continue;
 			}
-			const atLaunch = meets(coverage.launch).filter((path) => !perTest.has(path));
+			const atLaunch = meets(coverage.launch);
 			const names = Object.keys(coverage.tests);
 			for (const test of head.tests) {
 				if (atLaunch.length > 0) pick(file, test, `launch runs ${short(atLaunch)}`);
@@ -265,8 +288,10 @@ function makePlan(base: string, forceFull: boolean): Plan {
 		picked.sort((a, b) => order.indexOf(a.test.pattern) - order.indexOf(b.test.pattern));
 	}
 	if (changed.length === 0) notes.push("no changes: smoke only");
-	else if (changeNotes.every((change) => classify(change.path).kind === "docs")) notes.push("docs only: smoke only");
-	return { base, map, changes: changeNotes, full, tests, burnIn, notes, total };
+	else if (drift.length === 0 && changeNotes.every((change) => classify(change.path).kind === "docs")) {
+		notes.push("docs only: smoke only");
+	}
+	return { base, map, changes: changeNotes, drift, full, tests, burnIn, notes, total };
 }
 
 // MARK: Printing
@@ -280,6 +305,10 @@ function printPlan(plan: Plan) {
 	console.log(`changes (${plan.changes.length}):`);
 	const width = Math.min(60, Math.max(0, ...plan.changes.map((change) => change.path.length)));
 	for (const change of plan.changes) console.log(`  ${change.path.padEnd(width)}  ${change.note}`);
+	if (plan.drift.length > 0) {
+		console.log(`also changed since the map was built (${plan.drift.length}):`);
+		for (const change of plan.drift) console.log(`  ${change.path.padEnd(width)}  ${change.note}`);
+	}
 	for (const note of plan.notes) console.log(note);
 	if (plan.full.length > 0) {
 		console.log(`run: all ${plan.total} e2e tests, and rebuild the map. Full run because:`);
@@ -321,11 +350,11 @@ function testArgs(tests: Map<string, ParsedTest[]>): string[] {
 
 /** A hash of what goes into the E2E app, so an unchanged tree isn't built twice. */
 function buildInputs(): string {
-	const paths = ["src", "macos", "index.js", "app.json", "package.json", "bun.lock", "babel.config.js", "metro.config.js", "tailwind.config.js", "patches", "scripts/e2e-build.sh"];
-	const untracked = lines(git(["ls-files", "--others", "--exclude-standard", "--", ...paths]));
+	const inputs = ["src", "macos", "index.js", "app.json", "package.json", "bun.lock", "babel.config.js", "metro.config.js", "tailwind.config.js", "patches", "scripts/e2e-build.sh"];
+	const untracked = paths(git(["ls-files", "-z", "--others", "--exclude-standard", "--", ...inputs]));
 	return createHash("sha256")
-		.update(git(["ls-tree", "-r", "HEAD", "--", ...paths]))
-		.update(git(["diff", "HEAD", "--binary", "--", ...paths]))
+		.update(git(["ls-tree", "-r", "HEAD", "--", ...inputs]))
+		.update(git(["diff", "HEAD", "--binary", "--", ...inputs]))
 		.update(untracked.length > 0 ? git(["hash-object", "--", ...untracked]) + untracked.join("\n") : "")
 		.digest("hex");
 }
@@ -336,17 +365,23 @@ function appTime(): number {
 
 /**
  * Builds the E2E app unless the last build here had the same inputs. With --no-build, or an
- * app from $SOL_E2E_APP, tests what is there.
+ * app from $SOL_E2E_APP, tests what is there: "stale" when it may be older than the sources
+ * (it is tested, but no map is built from it).
  */
-async function ensureApp(build: boolean): Promise<"ok" | "failed" | "missing"> {
-	if (appTime() === 0 && (!build || process.env.SOL_E2E_APP)) return "missing";
-	if (process.env.SOL_E2E_APP) return "ok";
+async function ensureApp(build: boolean): Promise<"ok" | "stale" | "failed" | "missing"> {
+	if (process.env.SOL_E2E_APP) {
+		if (appTime() > 0) return "stale"; // built elsewhere: its sources are unknown
+		console.log(`SOL_E2E_APP is set, but there is no app at ${APP}`);
+		return "failed";
+	}
+	if (appTime() === 0 && !build) return "missing";
 	const inputs = buildInputs();
 	const stamp = existsSync(STAMP) ? JSON.parse(readFileSync(STAMP, "utf8")) : {};
 	const fresh = stamp.inputs === inputs && stamp.app === appTime();
 	if (!build) {
-		if (!fresh) console.log("warning: --no-build, and the E2E app may be older than these changes");
-		return "ok";
+		if (fresh) return "ok";
+		console.log("warning: --no-build, and the E2E app may be older than these changes");
+		return "stale";
 	}
 	if (fresh) {
 		console.log("E2E app up to date (same inputs as its last build)");
@@ -358,8 +393,8 @@ async function ensureApp(build: boolean): Promise<"ok" | "failed" | "missing"> {
 	return "ok";
 }
 
-/** Every e2e test, collecting coverage; a passing run rebuilds the map. */
-async function fullRun(): Promise<number> {
+/** Every e2e test, collecting coverage; a passing run rebuilds the map unless the app may be stale. */
+async function fullRun(writesMap: boolean): Promise<number> {
 	rmSync(RUN, { recursive: true, force: true });
 	mkdirSync(RUN, { recursive: true });
 	const junit = join(RUN, "junit.xml");
@@ -370,11 +405,15 @@ async function fullRun(): Promise<number> {
 		console.log("map not rebuilt: the full run failed");
 		return status;
 	}
+	if (!writesMap) {
+		console.log("map not rebuilt: the app may be older than the sources (--no-build or SOL_E2E_APP)");
+		return 0;
+	}
 	const records = lines(readFileSync(join(RUN, "records.jsonl"), "utf8")).map((line) => JSON.parse(line) as CoverageRecord);
 	const commit = git(["rev-parse", "HEAD"]).trim();
 	const uncommitted = [
-		...lines(git(["diff", "--name-only", "HEAD"])),
-		...lines(git(["ls-files", "--others", "--exclude-standard"])),
+		...paths(git(["diff", "--name-only", "-z", "HEAD"])),
+		...paths(git(["ls-files", "-z", "--others", "--exclude-standard"])),
 	].sort();
 	const started = performance.now();
 	const map = await buildMap({ records, junit: junitTests(readFileSync(junit, "utf8")), app: APP, commit, uncommitted });
@@ -426,7 +465,7 @@ async function main() {
 	if (app === "failed") return 1;
 
 	if (plan.full.length > 0) {
-		if ((await fullRun()) !== 0) status = 1;
+		if ((await fullRun(app === "ok")) !== 0) status = 1;
 	} else if (plan.tests.size > 0) {
 		const selected = new Map([...plan.tests].map(([file, picked]) => [file, picked.map((entry) => entry.test)]));
 		if ((await run(["bun", "test", ...testArgs(selected)])) !== 0) status = 1;

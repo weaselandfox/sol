@@ -34,6 +34,24 @@ describe("parseTests", () => {
 		expect(pattern.test("calc (x) 1,5 + 1 shows 2,5")).toBe(true);
 		expect(pattern.test("calc (x) inner 1 + 1")).toBe(false);
 	});
+
+	test("test.each, test.if and describe.each are tests too; .each placeholders match anything", () => {
+		const { tests } = parseTests(`
+describe.each([1, 2])("group %d", (n) => {
+	test.each([[1, 2]])("adds %d + %d", (a, b) => {});
+	test.if(mac)("on a Mac", () => {});
+});
+test.skipIf(ci)("costs $5", () => {});
+test.only.each([{ a: 1 }])("row $a.b", () => {});
+`);
+		expect(tests.map((t) => t.pattern)).toEqual([
+			"^group .* adds .* \\+ .*$",
+			"^group .* on a Mac$",
+			"^costs \\$5$",
+			"^row .*$",
+		]);
+		expect(new RegExp(tests[0].pattern).test("group 2 adds 1 + 2")).toBe(true);
+	});
 });
 
 describe("changedTests", () => {

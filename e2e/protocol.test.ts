@@ -354,9 +354,10 @@ describe("coverage", () => {
 			expect(typed.profile).toBe(profile);
 			expect(existsSync(profile)).toBe(true);
 		}
-		// Nothing typed since: (much) less ran.
+		// Nothing typed since: (much) less ran. An implementation without JS coverage lists none.
 		const idle = await coverage(sol());
-		expect(idle.files.length).toBeLessThan(typed.files.length);
+		if (typed.instrumented.js) expect(idle.files.length).toBeLessThan(typed.files.length);
+		else expect(idle.files).toEqual([]);
 	});
 
 	test("refuses a profile path that isn't absolute", async () => {

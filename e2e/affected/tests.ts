@@ -19,8 +19,34 @@ export type ParsedFile = {
 	outside: string;
 };
 
-const TEST = /^(test|it)(\.(only|skip|todo|failing|serial|concurrent))?$/;
-const DESCRIBE = /^describe(\.(only|skip|todo|serial|concurrent))?$/;
+const MODIFIERS = "(\\.(only|skip|todo|failing|serial|concurrent))*";
+const TEST = new RegExp(`^(test|it)${MODIFIERS}$`);
+const DESCRIBE = new RegExp(`^describe${MODIFIERS}$`);
+/** `test.each(table)(name, fn)`, `test.if(cond)(name, fn)` and the like: a call whose callee is a call. */
+const TEST_FACTORY = new RegExp(`^(test|it)${MODIFIERS}\\.(each|if|skipIf|todoIf|failingIf)$`);
+const DESCRIBE_FACTORY = new RegExp(`^describe${MODIFIERS}\\.(each|if|skipIf|todoIf)$`);
+
+/** The callee as source, and whether it is a `.each` (whose names have placeholders). */
+function calleeOf(node: ts.CallExpression, source: ts.SourceFile): { kind: "test" | "describe" | null; each: boolean } {
+	const inner = node.expression;
+	if (ts.isCallExpression(inner) || ts.isTaggedTemplateExpression(inner)) {
+		const factory = (ts.isCallExpression(inner) ? inner.expression : inner.tag).getText(source);
+		const each = factory.endsWith(".each");
+		if (TEST_FACTORY.test(factory)) return { kind: "test", each };
+		if (DESCRIBE_FACTORY.test(factory)) return { kind: "describe", each };
+		return { kind: null, each: false };
+	}
+	const callee = inner.getText(source);
+	if (TEST.test(callee)) return { kind: "test", each: false };
+	if (DESCRIBE.test(callee)) return { kind: "describe", each: false };
+	return { kind: null, each: false };
+}
+
+/** A `.each` name's placeholders (`%s`, `%d`, `$name`) match anything, as computed parts do. */
+function withPlaceholders(part: { name: string; pattern: string }): { name: string; pattern: string } {
+	const pattern = part.pattern.replace(/%[sdifjoOp#]|\\\$\w+(?:\\\.\w+)*/g, ".*");
+	return { name: part.name, pattern };
+}
 
 export function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -50,9 +76,10 @@ export function parseTests(code: string, fileName = "test.ts"): ParsedFile {
 	const scope: { name: string; pattern: string }[] = [];
 	const visit = (node: ts.Node) => {
 		if (ts.isCallExpression(node)) {
-			const callee = node.expression.getText(source);
-			if (TEST.test(callee)) {
-				const own = nameOf(node.arguments[0], source);
+			const { kind, each } = calleeOf(node, source);
+			const named = () => (each ? withPlaceholders : (part: { name: string; pattern: string }) => part)(nameOf(node.arguments[0], source));
+			if (kind === "test") {
+				const own = named();
 				const parts = [...scope, own];
 				tests.push({
 					name: parts.map((part) => part.name).join(" "),
@@ -63,8 +90,8 @@ export function parseTests(code: string, fileName = "test.ts"): ParsedFile {
 				ranges.push([statement.getStart(source), statement.getEnd()]);
 				return;
 			}
-			if (DESCRIBE.test(callee)) {
-				scope.push(nameOf(node.arguments[0], source));
+			if (kind === "describe") {
+				scope.push(named());
 				ts.forEachChild(node, visit);
 				scope.pop();
 				return;
