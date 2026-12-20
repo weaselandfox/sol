@@ -3,7 +3,7 @@
 	"testRunner": "command",
 	"commandRunner": { "command": "bun test src" },
 	"coverageAnalysis": "off",
-	"ignorePatterns": ["/*", "!/src", "!/package.json", "!/tsconfig.json", "!/bunfig.toml"],
+	"ignorePatterns": ["/*", "!/src", "!/package.json", "!/tsconfig.json"],
 	"tempDirName": "build/mutation/stryker-tmp",
 	"cleanTempDir": "always",
 	"reporters": ["clear-text", "html", "json"],

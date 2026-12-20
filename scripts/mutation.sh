@@ -61,6 +61,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 start=$(date +%s)
+rm -f "$OUT/report.json" # a report from an earlier run must not pass the check below
 bunx "@stryker-mutator/core@$STRYKER_VERSION" run scripts/stryker.config.json --mutate "$ranges" >"$OUT/stryker.log" 2>&1
 rc=$?
 secs=$(($(date +%s) - start))
