@@ -1,8 +1,8 @@
 # Spec 0, step 5: anti-flake gates and failure artifacts
 
 Done on 2026-12-20. Step 5 of [spec 0](specs/00-e2e-test-suite.md) (§ E, and the guard-rails of
-§ F); step 3 is in [`e2e-step3.md`](e2e-step3.md). No protocol change: `PROTOCOL.md` stays at
-version 3.
+§ F); step 3 is in [`e2e-step3.md`](e2e-step3.md). Protocol version 4 (the settled fix: a
+launch knob and the input order; see "Protocol version 4" below).
 
 ## Result
 
@@ -295,8 +295,9 @@ the request enters the JS queue after the beat that carries the UI events receiv
 it, and JS handles them first. It is in `askJS` (`E2EBridge.swift`), so it covers `settled`,
 `click` (which settles first) and `reset` (its quiesce `idle` and `resetBegin` /
 `resetLoad`). If a request times out before the main run loop ever went idle, the late
-observer sends nothing (nobody waits for the answer). Cost: at most one main run loop turn per
-request; the burn-in medians are
+observer sends nothing (nobody waits for the answer). Cost: one main run loop turn per
+request on an idle loop; under load the request waits until the loop next goes idle (the
+point of the fix); the burn-in medians are
 unchanged within noise. Option b (helpers poll after `settled`) was not chosen: it can't
 work for reads that expect no result (`result(…)` returning `undefined`), it would leave every
 other read after `settled` exposed, and it would weaken what `PROTOCOL.md` promises.
@@ -357,7 +358,8 @@ with the driver call before it (found with a small TypeScript-AST script over th
   covered.
 - After an action whose result is native state, not JS: `protocol.test.ts:136` (`clipboard`
   after ⌘C: the field editor copies synchronously on the main thread), `spike.test.ts:43`
-  (`window` after `show`), `spike.test.ts:82,88,96` (after `press`, each behind a `waitFor`).
+  (`window` after `show`), `spike.test.ts:93` (an `effects` baseline right after `show`),
+  `spike.test.ts:82,88,96` (after `press`, each behind a `waitFor`).
   Not affected.
 
 None needed a change beyond the fix.

@@ -156,13 +156,15 @@ whatever its UI framework queues.) The same holds for `click`, which settles fir
 is already in the clipboard history. Work that waits on something outside the app (a network
 response, a timer, a file watcher) may finish later: wait for its result instead.
 
-Commands that deliver input (`key`, `type`, `click`) keep their order with input sent before
-them: the app's logic handles a key only after the text typed before it, even where the app
+Commands that deliver input (`key`, `type`, `click`) keep their order with the input of
+commands that replied before them: the app's logic handles a key only after the text typed before it, even where the app
 gets keys by a faster path than text changes. (Sol's key handling reaches JS at once, while
 Fabric still holds the typed text; the bridge delivers each `key` and `type` only once Fabric
 has passed on what came before.) So `type("2+2")` then `press("enter")` acts on "2+2"
-without a `settled` in between. Within one `type`, the keys arrive together, as from a fast
-typist; a test that needs the app to react between keys sends them as separate commands.
+without a `settled` in between. (A client that sends a command before the previous one has
+replied gets no order between them.) Within one `type`, the keys arrive together, as from a
+fast typist, and the order of its keys and its text changes isn't guaranteed; a test that needs
+the app to react between keys sends them as separate commands.
 
 Two things `settled` (and `reset`, which uses it) does not wait for:
 
