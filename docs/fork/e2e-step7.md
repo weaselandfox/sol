@@ -301,8 +301,11 @@ For Phase 2 (the rest of step 7):
   outside contributors, both already set), `push` to `main`, and a nightly `schedule`, each
   calling `e2e-jobs.yml`. Requiring the jobs as status checks is a repository setting for the
   maintainer.
-- **Affected tests in CI:** run `scripts/test-affected.sh` (step 4) on PRs and everything on
-  `main`, refreshing the coverage map there, as spec 0 § G says; today CI runs everything.
+- **Affected tests in CI:** run `./scripts/test-affected.sh` (step 4) on PRs, and
+  `./scripts/test-affected.sh --full` on `main`, which runs everything and rebuilds the
+  coverage map (keep the map as an artifact), as spec 0 § G says; today CI runs everything.
+  Both need `origin/main` and the merge base: check out with `fetch-depth: 0` (a shallow
+  checkout exits 2).
 - **Nightly:** the full suite in random order with the seed printed, and the sabotage set
   (steps 5 and 6).
 - **Run wrapper:** the suite step runs `bun test e2e` in file order. Switch it to
