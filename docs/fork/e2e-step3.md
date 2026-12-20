@@ -180,6 +180,7 @@ Two kinds:
   JS driver or calls `setNativeProps` (the only other animation, `Fade`, already uses the
   native driver; Reanimated is installed but unused). After the fix the burn-in passed 1900
   of 1900 with no crash report.
+
 ## Decisions and deviations
 
 - **Acceptance tests out of normal runs through `bunfig.toml`,** not `test.failing` or a tag:
@@ -252,7 +253,10 @@ For step 4:
 - The coverage map and `test-affected.sh`. Its acceptance guard must let a spec's PR remove its
   line from `bunfig.toml`.
 - A test for the scripts folder watcher once the bug is fixed (it then waits for a row).
-
+- Native coverage: the E2E app exits with `_exit`, which skips `atexit` handlers, so the LLVM
+  profile runtime never writes its `.profraw` at exit. Collect Swift coverage through the
+  protocol (`__llvm_profile_write_file`), as spec 0 § D plans; the default at-exit dump would
+  give empty coverage without an error.
 - React Native's `setNativeProps_DEPRECATED` race is still there: an animation on the JS
   driver (or a `setNativeProps` call) on a view that lays out while the panel resizes would
   bring the crash back. Keep animations on the native driver; drop this note when a React
