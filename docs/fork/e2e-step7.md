@@ -15,7 +15,7 @@ and the OS smoke tests in `e2e/os/`. Pull requests, `main` and the nightly run a
 
   | Job | What it does |
   |---|---|
-  | **E2E suite** | builds the E2E app (`./scripts/e2e-build.sh`), then `bun test e2e`: the contract suite, acceptance and OS smoke left out by `bunfig.toml` as locally (95 tests); a JUnit report goes with the failure artifacts |
+  | **E2E suite** | builds the E2E app (`./scripts/e2e-build.sh`), then `bun test e2e`: the contract suite, acceptance and OS smoke left out by `bunfig.toml` as locally (103 tests since step 5; 95 before); a JUnit report goes with the failure artifacts |
   | **OS smoke** | proves the OS smoke's guard (below), builds the Debug app with its JS bundled, grants it Accessibility, then `bun test e2e/os` (4 tests; by hand, `--rerun-each N` and random order: *OS smoke*) |
 
 - **Shared setup** in `.github/actions/setup-sol` (a composite action), like
@@ -29,7 +29,7 @@ and the OS smoke tests in `e2e/os/`. Pull requests, `main` and the nightly run a
   (`restore`, `save`) v6.1.0, `actions/upload-artifact` v7.0.2, `oven-sh/setup-bun` v2.2.0.
 - **Failure artifacts** (`actions/upload-artifact`, kept 14 days): for the suite, the E2E build
   log, `sol*` crash reports from `~/Library/Logs/DiagnosticReports`, the JUnit report and
-  `build/e2e-artifacts` (if step 5 puts failure artifacts there); for the OS smoke, a
+  `build/e2e-artifacts` (step 5's failure artifacts); for the OS smoke, a
   screenshot, Sol's unified log, crash reports, `~/.config/sol` and the Debug build log.
 - **Green runs:** <https://github.com/weaselandfox/sol/actions/runs/50626568730> (the first),
   <https://github.com/weaselandfox/sol/actions/runs/50627446156> (and its rerun, attempt 2).
@@ -63,7 +63,7 @@ Per job, from GitHub's step times (setup = bun, caches, `pod install`).
 | setup | 0.8–1.9 min | 0.7–1.0 min |
 | restore DerivedData | | 0.7–1.0 min |
 | E2E build | 10.5–10.7 min | 2.2–2.4 min |
-| `bun test e2e` (95 tests) | 74–90 s | 80–94 s |
+| `bun test e2e` (95 tests, before step 5) | 74–90 s | 80–94 s |
 | **OS smoke** job | 10.8 min | 3.3–5.3 min |
 | setup + guard check | 0.9 min | 0.6–1.0 min |
 | restore DerivedData | | 0.6–1.0 min |
@@ -280,7 +280,7 @@ That is what CI is for: a second, slower machine finds timing assumptions a fast
 The failure was not rerun to green (a pass after a retry counts as a flake under spec 0 § E).
 The anti-flake step fixed the root cause in the bridge (`settled` no longer overtakes typed
 text; protocol 4; `docs/fork/e2e-step5.md` → *The settled flake*), and this track was rebased
-onto that fix and landed on a first-run green.
+onto that fix, to land only on a first-run green.
 
 ## Local runs (2026-12-20)
 
