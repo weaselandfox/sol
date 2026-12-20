@@ -12,7 +12,7 @@ pathIgnorePatterns = [
 	"e2e/acceptance/spec-04.test.ts",
 	"e2e/acceptance/spec-05.test.ts",
 	"e2e/tools/*.test.ts",
-	# OS smoke: real keyboard and mouse input, CI only (OS-SMOKE-GUARD; docs/fork/e2e-step7.md).
+	# OS smoke: real keyboard input and app focus, CI only (OS-SMOKE-GUARD; docs/fork/e2e-step7.md).
 	# Never run it locally: scripts/e2e-os.sh runs it on a GitHub-hosted runner.
 	"e2e/os/**",
 ]

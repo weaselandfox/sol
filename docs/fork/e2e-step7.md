@@ -93,10 +93,14 @@ its own branch or on the default branch (`main`), never another branch's. So:
   restore: **every branch run is cold** (about 15 min), and that is accepted. Once this lands,
   the coordinator dispatches the workflow on `main` (`gh workflow run e2e.yml --ref main`) to
   seed both DerivedData caches; Phase 2's `push` to `main` trigger keeps them fresh. From then
-  on a branch run is warm (5–6 min) unless its dependencies or Xcode differ from `main`'s.
+  on a branch run is warm (5–6 min). Other dependencies than `main`'s still restore `main`'s
+  cache of the same month by prefix (partly warm); only another Xcode build or a new month
+  builds cold.
 - **Refresh:** an exact key hit never saves again, so the key holds the month: the first
   `main` run of a month builds cold and saves anew, which keeps the restored build from
-  drifting too far behind `main`'s sources.
+  drifting too far behind `main`'s sources. The month also limits the seed: `restore-keys`
+  never match across months, so until Phase 2 runs on `main`, dispatch the workflow on `main`
+  again at the start of each month, or branch runs go cold.
 
 The warm timings above were measured while this branch still saved its own DerivedData
 (before the change above): run 1 missed all; run 2 hit all; run 3 missed DerivedData on
@@ -125,7 +129,7 @@ open*).
 
 | Test | Proves |
 |---|---|
-| ⌥Space, the global hotkey, hides and shows the panel | the global hotkey (Carbon `RegisterEventHotKey`, from the seeded settings) toggles the panel; TextEdit stays frontmost |
+| ⌥Space, the global hotkey, shows and hides the panel | the global hotkey (Carbon `RegisterEventHotKey`, from the seeded settings) toggles the panel; TextEdit stays frontmost |
 | typed keys reach the search field; Enter copies the result to the system clipboard | System Events typing lands in the non-activating panel's field (read back from the Accessibility tree), Enter copies `3702` for `1234*3` to the general pasteboard (`pbpaste`), the panel hides, and TextEdit's document got none of the keys |
 | another app coming to the front hides the panel | focus loss (`windowDidResignKey`) hides the panel |
 | Paste as JSON pastes into TextEdit, the frontmost app | Sol posts ⌘V as a CGEvent into another app: TextEdit's text becomes the clipboard's JSON, pretty-printed |
@@ -244,7 +248,7 @@ never run locally.
   commit or branch: a per-commit save would upload 1.5 GB twice per push, and per-branch
   saves would overflow the repository's 10 GB cache budget.
 - **Xcode chosen once:** `DEVELOPER_DIR` names it; the cache keys take its build number
-  from `xcodebuild -version`, so nothing states the version twice.
+  from `xcodebuild -version`, so no code states the version twice (comments name it).
 - `scripts/e2e-build.sh` passes extra arguments to `xcodebuild` (CI's compilation caching);
   without arguments it is unchanged.
 - A temporary workflow built the E2E app on `macos-26` once to answer the image question; it
@@ -285,8 +289,17 @@ For Phase 2 (the rest of step 7):
   (steps 5 and 6).
 - **Failure artifacts:** point the upload at step 5's artifact folder once it lands (the
   workflow guesses `build/e2e-artifacts`).
-- **Seed the caches on `main`** after landing: `gh workflow run e2e.yml --ref main` (the
-  coordinator). Until then, and until Phase 2 runs on `main`, branch runs build cold.
+- **Seed the caches on `main`** after landing: `gh workflow run e2e.yml --ref main`, and again
+  each month until Phase 2 runs on `main` (the key holds the month). Until then branch runs
+  build cold.
+- **A suite flake CI found (step 3's test, not this track's):** run
+  [50634438069](https://github.com/weaselandfox/sol/actions/runs/50634438069) failed 1 of 95:
+  `calculator.test.ts`, "Today: units of length…": `result("5 kg to lb")` returned the previous
+  query's row (`100 km` → `62.137121 mi`). Its `result()` helper reads the temporary result
+  right after `settled()`, and on the slower runner `settled` returned before the conversion
+  re-rendered. Never seen in the local burn-ins. Fix for the anti-flake step: have `result()`
+  wait for the temporary result of the new query, or make `settled` cover the conversion's
+  path.
 - **Cache budget:** `main` holds two 1.5 GB DerivedData caches per dependency set and month;
   old ones age out after 7 days unused (this branch's own `derived-data-v1-*` and `v2-*`
   will). If the 10 GB budget gets tight, drop `ModuleCache.noindex` and `Index.noindex` from
