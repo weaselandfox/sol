@@ -2,10 +2,16 @@
 // means, bunfig.toml's acceptance exception and bun's JUnit report.
 
 import { describe, expect, test } from "bun:test";
-import { junitTests } from "./map";
-import type { CoverageMap } from "./map";
-import { acceptanceTurnedOn, classify, driftEffects, ignoredPatterns, mapSelection } from "./select";
-import { changedTests, parseTests } from "./tests";
+import { type CoverageMap, junitTests } from "./map";
+import {
+	acceptanceTurnedOn,
+	classify,
+	type Drift,
+	driftEffects,
+	ignoredPatterns,
+	mapSelection,
+} from "./select";
+import { changedTests, type ParsedTest, parseTests } from "./tests";
 
 const FILE = `import { describe, expect, test } from "bun:test";
 const sol = setupSol();
@@ -25,8 +31,14 @@ describe("calc (x)", () => {
 describe("parseTests", () => {
 	test("names tests as bun -t sees them: describes and test joined by spaces", () => {
 		const { tests } = parseTests(FILE);
-		expect(tests.map((t) => t.name)).toEqual(["top @smoke", "calc (x) inner 1 + 1", "calc (x) ${q} shows ${v}"]);
-		expect(new RegExp(tests[1].pattern).test("calc (x) inner 1 + 1")).toBe(true);
+		expect(tests.map((t) => t.name)).toEqual([
+			"top @smoke",
+			"calc (x) inner 1 + 1",
+			"calc (x) ${q} shows ${v}",
+		]);
+		expect(new RegExp(tests[1].pattern).test("calc (x) inner 1 + 1")).toBe(
+			true,
+		);
 		expect(new RegExp(tests[1].pattern).test("calc (x) inner 1 1")).toBe(false);
 	});
 
@@ -57,7 +69,10 @@ test.only.each([{ a: 1 }])("row $a.b", () => {});
 
 describe("changedTests", () => {
 	test("a new file: every test", () => {
-		expect(changedTests(null, FILE)).toMatchObject({ whole: true, tests: { length: 3 } });
+		expect(changedTests(null, FILE)).toMatchObject({
+			whole: true,
+			tests: { length: 3 },
+		});
 	});
 
 	test("a changed body or a new test: only those", () => {
@@ -71,7 +86,10 @@ describe("changedTests", () => {
 	});
 
 	test("a change outside the tests: every test", () => {
-		const { tests, whole } = changedTests(FILE, FILE.replace("setupSol()", 'setupSol({ base: "x" })'));
+		const { tests, whole } = changedTests(
+			FILE,
+			FILE.replace("setupSol()", 'setupSol({ base: "x" })'),
+		);
 		expect(whole).toBe(true);
 		expect(tests).toHaveLength(3);
 	});
@@ -115,23 +133,34 @@ index 1..2 100644
 ${lines}`;
 
 	test("removing acceptance lines turns those files on", () => {
-		expect(acceptanceTurnedOn(diff('-\t"e2e/acceptance/spec-01.test.ts",\n-\t"e2e/acceptance/spec-02.test.ts",\n'))).toEqual([
+		expect(
+			acceptanceTurnedOn(
+				diff(
+					'-\t"e2e/acceptance/spec-01.test.ts",\n-\t"e2e/acceptance/spec-02.test.ts",\n',
+				),
+			),
+		).toEqual([
 			"e2e/acceptance/spec-01.test.ts",
 			"e2e/acceptance/spec-02.test.ts",
 		]);
 	});
 
 	test("any other change is not the exception", () => {
-		expect(acceptanceTurnedOn(diff('+\t"e2e/acceptance/spec-06.test.ts",\n'))).toBeNull();
-		expect(acceptanceTurnedOn(diff('-\t"e2e/characterization/search.test.ts",\n'))).toBeNull();
+		expect(
+			acceptanceTurnedOn(diff('+\t"e2e/acceptance/spec-06.test.ts",\n')),
+		).toBeNull();
+		expect(
+			acceptanceTurnedOn(diff('-\t"e2e/characterization/search.test.ts",\n')),
+		).toBeNull();
 		expect(acceptanceTurnedOn(diff("-timeout = 5000\n"))).toBeNull();
 	});
 
 	test("reads the ignored paths", () => {
-		expect(ignoredPatterns('[test]\npathIgnorePatterns = [\n\t"a.test.ts",\n\t"b.test.ts",\n]\n')).toEqual([
-			"a.test.ts",
-			"b.test.ts",
-		]);
+		expect(
+			ignoredPatterns(
+				'[test]\npathIgnorePatterns = [\n\t"a.test.ts",\n\t"b.test.ts",\n]\n',
+			),
+		).toEqual(["a.test.ts", "b.test.ts"]);
 	});
 });
 
@@ -161,7 +190,10 @@ test("junitTests reads full names in report order, skipped ones marked", () => {
 
 describe("selection through the map", () => {
 	const parsed = new Map([
-		["e2e/a.test.ts", parseTests('test("one", () => {}); test("two", () => {});')],
+		[
+			"e2e/a.test.ts",
+			parseTests('test("one", () => {}); test("two", () => {});'),
+		],
 		["e2e/b.test.ts", parseTests('test("three", () => {});')],
 	]);
 	const map: CoverageMap = {
@@ -170,12 +202,21 @@ describe("selection through the map", () => {
 		uncommitted: [],
 		builtAt: "",
 		files: {
-			"e2e/a.test.ts": { launch: ["src/start.ts"], tests: { one: ["src/start.ts", "src/one.ts"], two: [] } },
+			"e2e/a.test.ts": {
+				launch: ["src/start.ts"],
+				tests: { one: ["src/start.ts", "src/one.ts"], two: [] },
+			},
 			"e2e/b.test.ts": { launch: [], tests: { three: ["src/three.ts"] } },
 		},
 	};
 	const selected = (changed: string[]) =>
-		[...new Set(mapSelection(parsed, map, new Set(changed)).map((pick) => pick.test.name))].sort();
+		[
+			...new Set(
+				mapSelection(parsed, map, new Set(changed)).map(
+					(pick) => pick.test.name,
+				),
+			),
+		].sort();
 
 	test("a file the launch ran selects every test of that test file, also when a test ran it too", () => {
 		expect(selected(["src/start.ts"])).toEqual(["one", "two"]);
@@ -187,29 +228,86 @@ describe("selection through the map", () => {
 
 	const known = new Set(["src/start.ts", "src/one.ts", "src/three.ts"]);
 	const none = () => null;
+	const effectsOf = (
+		drift: Drift[],
+		changedSince: (path: string) => ParsedTest[] | null = none,
+		own: string[] = [],
+		burnIn = new Map<string, ParsedTest[]>(),
+	) => driftEffects({ drift, own: new Set(own), known, changedSince, burnIn });
 
 	test("code changed since the map was built is intersected with the map", () => {
-		const effects = driftEffects([{ path: "src/three.ts", kind: "code", why: "app code" }], known, none);
+		const effects = effectsOf([
+			{ path: "src/three.ts", kind: "code", why: "app code" },
+		]);
 		expect(effects).toMatchObject({ code: ["src/three.ts"], full: [] });
 		expect(selected(effects.code)).toEqual(["three"]);
 	});
 
 	test("code changed since the map was built that the map doesn't know: full run", () => {
-		const effects = driftEffects([{ path: "src/new.ts", kind: "code", why: "app code" }], known, none);
-		expect(effects.full).toEqual(["src/new.ts changed since the map was built and is not in the map"]);
+		const effects = effectsOf([
+			{ path: "src/new.ts", kind: "code", why: "app code" },
+		]);
+		expect(effects.full).toEqual([
+			"src/new.ts changed since the map was built and is not in the map",
+		]);
 	});
 
 	test("infrastructure changed since the map was built: full run", () => {
-		const effects = driftEffects([{ path: "e2e/driver/index.ts", kind: "infra", why: "e2e driver" }], known, none);
-		expect(effects.full).toEqual(["e2e/driver/index.ts changed since the map was built (e2e driver)"]);
+		const effects = effectsOf([
+			{ path: "e2e/driver/index.ts", kind: "infra", why: "e2e driver" },
+		]);
+		expect(effects.full).toEqual([
+			"e2e/driver/index.ts changed since the map was built (e2e driver)",
+		]);
 	});
 
 	test("a test changed since the map was built is selected, apart from the burn-in", () => {
 		const two = parseTests('test("two", () => {});').tests;
-		const effects = driftEffects([{ path: "e2e/a.test.ts", kind: "test", why: "test file" }], known, (path) =>
-			path === "e2e/a.test.ts" ? two : null,
+		const effects = effectsOf(
+			[{ path: "e2e/a.test.ts", kind: "test", why: "test file" }],
+			(path) => (path === "e2e/a.test.ts" ? two : null),
 		);
 		expect([...effects.tests]).toEqual([["e2e/a.test.ts", two]]);
-		expect(effects).toMatchObject({ code: [], full: [], notes: [{ path: "e2e/a.test.ts", note: "test file: 1 changed" }] });
+		expect(effects).toMatchObject({
+			code: [],
+			full: [],
+			notes: [{ path: "e2e/a.test.ts", note: "test file: 1 changed" }],
+		});
+	});
+
+	test("a test file the branch changed too: tests changed since the map that aren't its own still run", () => {
+		const [one, two] = parsed.get("e2e/a.test.ts")?.tests ?? [];
+		const drift: Drift[] = [
+			{ path: "e2e/a.test.ts", kind: "test", why: "test file" },
+		];
+		// Main changed "two" after the map was built; the branch changed "one".
+		const effects = effectsOf(
+			drift,
+			() => [one, two],
+			["e2e/a.test.ts"],
+			new Map([["e2e/a.test.ts", [one]]]),
+		);
+		expect([...effects.tests]).toEqual([["e2e/a.test.ts", [two]]]);
+		// Only the branch's own test changed since: nothing more.
+		expect(
+			effectsOf(
+				drift,
+				() => [one],
+				["e2e/a.test.ts"],
+				new Map([["e2e/a.test.ts", [one]]]),
+			).notes,
+		).toEqual([]);
+	});
+
+	test("code and infra the branch changed itself aren't counted twice", () => {
+		const effects = effectsOf(
+			[
+				{ path: "src/three.ts", kind: "code", why: "app code" },
+				{ path: "e2e/driver/index.ts", kind: "infra", why: "e2e driver" },
+			],
+			none,
+			["src/three.ts", "e2e/driver/index.ts"],
+		);
+		expect(effects).toMatchObject({ code: [], full: [], notes: [] });
 	});
 });

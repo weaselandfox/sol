@@ -140,24 +140,30 @@ export function ignoredPatterns(bunfig: string): string[] {
 
 type Picked = { test: ParsedTest; reasons: Set<string> };
 
-/** A path changed since the map was built that the branch's own changes don't list. */
+/** A path changed since the map was built. */
 export type Drift = { path: string; kind: Kind; why: string };
 
 /**
- * What the changes since the map was built mean: code to intersect with the map, test files
- * whose tests changed since (`changedSince`: those tests, null if it isn't a test that
- * runs), and full-run reasons. Not the branch's own changes: nothing here is burned in.
+ * What the changes since the map was built mean: code to intersect with the map, tests
+ * changed since (`changedSince`: a test file's tests changed since the map, null if it isn't
+ * a test file that runs), and full-run reasons. Code and infra the branch changed itself
+ * (`own`) are already counted; a test file it changed still adds the tests changed since the
+ * map that aren't its own new or changed ones (`burnIn`). Nothing here is burned in.
  */
-export function driftEffects(
-	drift: Drift[],
-	known: Set<string>,
-	changedSince: (path: string) => ParsedTest[] | null,
-): { code: string[]; tests: Map<string, ParsedTest[]>; full: string[]; notes: { path: string; note: string }[] } {
+export function driftEffects(options: {
+	drift: Drift[];
+	own: Set<string>;
+	known: Set<string>;
+	changedSince: (path: string) => ParsedTest[] | null;
+	burnIn: Map<string, ParsedTest[]>;
+}): { code: string[]; tests: Map<string, ParsedTest[]>; full: string[]; notes: { path: string; note: string }[] } {
+	const { own, known, changedSince, burnIn } = options;
 	const code: string[] = [];
 	const tests = new Map<string, ParsedTest[]>();
 	const full: string[] = [];
 	const notes: { path: string; note: string }[] = [];
-	for (const { path, kind, why } of drift) {
+	for (const { path, kind, why } of options.drift) {
+		if (kind !== "test" && own.has(path)) continue;
 		if (kind === "infra") {
 			full.push(`${path} changed since the map was built (${why})`);
 			notes.push({ path, note: why });
@@ -166,8 +172,11 @@ export function driftEffects(
 			if (!known.has(path)) full.push(`${path} changed since the map was built and is not in the map`);
 			notes.push({ path, note: known.has(path) ? "app code" : "app code, not in the map" });
 		} else if (kind === "test") {
-			const changed = changedSince(path);
-			if (changed === null) continue;
+			const since = changedSince(path);
+			if (since === null) continue;
+			const mine = new Set((burnIn.get(path) ?? []).map((test) => test.pattern));
+			const changed = since.filter((test) => !mine.has(test.pattern));
+			if (own.has(path) && changed.length === 0) continue; // listed with the branch's changes
 			if (changed.length > 0) tests.set(path, changed);
 			notes.push({ path, note: `test file: ${changed.length} changed` });
 		}
@@ -224,7 +233,10 @@ type Plan = {
 	base: string;
 	map: CoverageMap | null;
 	changes: { path: string; note: string }[];
-	/** Code and infra files changed since the map was built that aren't in `changes`. */
+	/**
+	 * Changed since the map was built: code and infra files not in `changes`, and test files
+	 * with tests changed since that aren't the branch's own new or changed ones.
+	 */
 	drift: { path: string; note: string }[];
 	/** Why everything runs; empty when a selection runs. */
 	full: string[];
@@ -315,7 +327,6 @@ function makePlan(base: string, forceFull: boolean): Plan {
 	if (map && isCommit(map.commit)) {
 		const own = new Set(changed.map((change) => change.path));
 		const since = [...new Set([...changes(map.commit).map((change) => change.path), ...map.uncommitted])]
-			.filter((path) => !own.has(path))
 			.sort()
 			.map((path) => ({ path, ...classify(path) }));
 		const changedSince = (path: string) => {
@@ -325,7 +336,7 @@ function makePlan(base: string, forceFull: boolean): Plan {
 			if (map.uncommitted.includes(path)) return head.tests;
 			return changedTests(showAt(map.commit, path), readFileSync(join(REPO, path), "utf8")).tests;
 		};
-		const effects = driftEffects(since, known, changedSince);
+		const effects = driftEffects({ drift: since, own, known, changedSince, burnIn });
 		changedCode.push(...effects.code);
 		full.push(...effects.full);
 		drift = effects.notes;

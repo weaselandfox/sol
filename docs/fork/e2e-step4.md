@@ -77,10 +77,12 @@ isn't in the repository, or a commit message in `base..HEAD` says `[full-e2e]`. 
 since the map was built** count as well (`git diff <map commit>` and the files uncommitted
 when it was built): app code there is intersected with the map like the branch's own
 changes, tests changed there run (`← changed since the map was built`, not burned in, not
-in `--changed-tests`: they aren't the branch's), infrastructure there is a full run. With app code changed, also every test of a file
-that collects no coverage (`launch.test.ts`, `spike.test.ts`: they launch their own apps) and
-every test the map doesn't know yet. A full run rebuilds the map when it passes. Docs-only
-changes run the smoke set alone.
+in `--changed-tests`: they aren't the branch's; also in a test file the branch changed
+too), infrastructure there is a full run. With app code changed, also every test of a file
+that collects no coverage (`launch.test.ts`, `spike.test.ts`: they launch their own apps)
+and every test the map doesn't know yet. A full run rebuilds the map when it passes.
+Docs-only changes run the smoke set alone; with a map older than `main`, tests changed on
+`main` since the map was built run too (the plan says why).
 
 ## Three real cases
 
@@ -264,8 +266,10 @@ lists them) aren't new behaviour and can't go red.
   code changed since the map's commit (and its uncommitted files) counts too: a test that
   ran any file changed since can run differently now, so it is selected. The same holds for
   a test whose own body changed since (it may run other files than the map says), so those
-  tests run as well; a test file uncommitted when the map was built counts in full. That keeps a
-  selection after merging `main` (rather than a full run every time), and a full run
+  tests run as well, also in a test file the branch changed too (there, the tests changed
+  since the map that aren't the branch's own new or changed ones); a test file uncommitted
+  when the map was built counts in full. That keeps a selection after merging `main`
+  (rather than a full run every time), and a full run
   rebuilds the map anyway. Infrastructure changed since the map, or a map commit the
   repository doesn't have, is a full run. No map is written from an app that may be older
   than its sources (`--no-build` with a changed tree, or `$SOL_E2E_APP`), and such a full
@@ -281,7 +285,7 @@ lists them) aren't new behaviour and can't go red.
   base's; a change outside the tests counts for all of them. `test.each`, `test.if`,
   `test.skipIf` and `describe.each` are read as tests too; a `.each` name's placeholders
   (`%s`, `$name`) match anything in the pattern, as a computed part does.
-- **The selection's own tests** (`e2e/affected/affected.test.ts`, 35 tests, no app; the map
+- **The selection's own tests** (`e2e/affected/affected.test.ts`, 37 tests, no app; the map
   intersection and the drift rules are pure functions there, `mapSelection` and
   `driftEffects`) live in
   `e2e/` for its tsconfig and bun types, so `bun test e2e` runs them; the selection never
