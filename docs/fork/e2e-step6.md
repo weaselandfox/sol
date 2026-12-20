@@ -1,0 +1,235 @@
+# Spec 0, step 6: sabotage set and mutation report
+
+Done on 2026-12-20, without the red→green proof. Step 6 of
+[spec 0](specs/00-e2e-test-suite.md) (§ F); step 3 is in [`e2e-step3.md`](e2e-step3.md). The
+red→green proof (`check.sh --prove`) and the nightly wiring follow in Phase 2, by another
+session.
+
+## Result
+
+- **Sabotage set** (`e2e/sabotage/*.patch`, 11 patches): each breaks one critical behaviour
+  in a few lines. **9 of 11 turn the suite red; 2 survive**, both findings (below):
+  `loadingbar-js-driver` (a rare crash race) and `reset-skips-index-wait` (a race the
+  suite's polling hides).
+- **Runner** (`scripts/sabotage.sh`): builds the unpatched app and requires a green suite,
+  then for each patch applies it, builds, runs `bun test e2e` (acceptance tests excluded, as
+  always) and requires at least one failing test, then restores the tree. The full set took
+  **18 min 20 s** (1100 s by the runner's clock) on a loaded Mac; per patch 1–4 min.
+- **Mutation report** (`scripts/mutation.sh`): StrykerJS 10.2.0 through `bunx`, on the `src/`
+  lines changed since the merge base, killed by the unit tests (`bun test src`). Advisory at
+  70%, always exits 0 unless Stryker can't run. On the fork's own `src/` changes it scores
+  **9.3%** (4 of 43 mutants killed, 8 s): the unit tests can't kill store or UI mutants. The
+  contract suite could, at a cost estimated below.
+
+## Running it
+
+```sh
+./scripts/sabotage.sh                         # every patch (takes the shared e2e lock)
+./scripts/sabotage.sh escape-does-not-hide    # one or more, by name or path
+./scripts/sabotage.sh --no-lock ...           # the caller already holds the lock
+./scripts/sabotage.sh --no-baseline name      # while writing a patch only: no proof
+./scripts/mutation.sh                         # changed lines since origin/main
+./scripts/mutation.sh 6b8ebd5 src/lib         # another base, limited to paths
+```
+
+The runner:
+
+- refuses a dirty tree (untracked files included) and checks that every patch applies, and
+  only modifies files, before it changes anything;
+- builds into `build/sabotage/` (its own derived data, reused across patches and runs: only
+  the first build is cold, about 4 min; then 23–37 s per patch) and runs the suite with
+  `SOL_E2E_APP` pointing there. `build/Build/Products/E2E/sol-e2e.app` is never touched (its
+  timestamps were unchanged after the runs below);
+- restores the tree right after each build (the suite doesn't read the sources) and again on
+  every exit: success, failure, `INT`, `TERM`, `HUP`. Restoring checks out exactly the files
+  the patch names, so it works however far `git apply` got. A build or test run in progress
+  is stopped first. It runs both in the background and waits, because `sh` runs a trap only
+  between commands;
+- checks that the app's JS bundle is newer than the patch (the bundle phase runs on every
+  build), so a stale bundle can't make a JS patch "survive";
+- prints per patch: applied, build time, RED with the failing tests (at most 15; the rest in
+  `build/sabotage/logs/<patch>.failed`), SURVIVED, BUILD FAILED or ERROR (the suite failed
+  with no failing test), and the time; then a summary. It exits 1 unless every patch turned
+  red, 2 for a setup error (dirty tree, patch doesn't apply, lock taken, baseline not green).
+  A build failure counts as a failure of the run, never as red;
+- logs everything in `build/sabotage/logs/` (`<patch>.build.log`, `.test.log`, `.failed`).
+
+Tested: interrupted mid-build with `INT` and `TERM` (exit 130 and 143; `git status` clean;
+no `xcodebuild` left) and mid-suite with `INT` (exit 130; tree clean; no `sol-e2e` from
+`build/sabotage` left running). A shell started in the background with `&` ignores `INT`, and
+`sh` can't trap a signal ignored on entry: stop such a run with `TERM` (CI does), or start it
+in the foreground.
+
+**The shared lock.** The runner takes `$TMPDIR/sol-e2e-burnin.lock` itself and fails at
+once (exit 2) if another session holds it; it never waits. It skips the lock when `CI` is
+set (a CI job has its machine to itself) or with `--no-lock`. Timings here were measured
+while other sessions built on the same Mac (load averages up to 200+), so they are noisy:
+the unpatched suite took 32–65 s against step 3's 31 s.
+
+## The patches
+
+Each patch starts with a comment saying what it breaks (text before the first `diff --git`,
+which `git apply` ignores), was made with `git diff -U1` from the worktree, and applies to
+`origin/main` (3683c20). Results from the full run on this branch:
+
+| Patch | Breaks | Red | Red tests |
+|---|---|---|---|
+| `copied-result-garbled` | Enter on a calculator result copies `2+2 (4)` instead of `4 (2+2)` (`formatTemporaryResultForClipboard`) | 3 | copying a result: Enter copies…, `ip`…; reset: leaves a query, a copied result… |
+| `enter-not-swallowed` | The key monitor stops swallowing Enter (`handledKeys` in `HotKeyManager.swift`) | 58 | Enter reaches the field, which loses the focus; the next test's `reset` then can't focus the search field (56 of the 58 fail there) |
+| `onhide-not-emitted` | `hideWindow` no longer emits `onHide` (native, `PanelManager.swift`) | 3 | keyboard navigation: Escape hides Sol and clears the query; clipboard history: typing filters…; emoji: a used emoji comes first… |
+| `config-root-ignored` | `config.json` and `state.json` go to the default location, `~/.config/sol` of the home directory (`src/stores/config.ts`) | 93 | The fixture's config isn't read, so Sol starts with onboarding and `reset` can't focus the search field; only 2 tests pass |
+| `reset-skips-index-wait` | `reset` no longer waits for the file index (`src/testing/bridge.ts`: no `await` on `indexPaths`, no `hasIndexedContent`) | **0** | survived |
+| `loadingbar-js-driver` | `LoadingBar` back on the JS driver (`useNativeDriver: false`) | **0** | survived |
+| `escape-does-not-hide` | Escape no longer hides from search, emoji, scratchpad, clipboard (`keystroke.store.ts`) | 3 | Escape hides Sol and clears the query; scratchpad: … Escape hides and keeps it; spike: Escape goes through the native key handler |
+| `down-does-not-move` | Down (and Ctrl+N/J) no longer moves the search selection | 4 | Down and Up move…; Ctrl+N and Ctrl+P…; prefix matches…; Today: with a disabled item… |
+| `clipboard-history-not-recorded` | Copied text no longer enters the clipboard history (`clipboard.store.tsx`) | 4 | the four clipboard-history tests that copy |
+| `quick-link-not-saved` | Create in the quick-link form saves nothing (`createCustomItem`) | 2 | create: the form adds a quick link…; settings… survive a relaunch |
+| `no-web-search-fallback` | Enter with no results no longer searches the web (only ⌘Enter does) | 8 | the four web-search fallback tests that press Enter; Up recalls the last query; settings: the search engine…; reset after a hidden panel… |
+
+Choices the task left open:
+
+- **Copied text.** Spec 0 names "Enter copies `value (query)` again", but `main` still copies
+  `value (secondary)` (spec 2 isn't built), so that patch can't apply yet. This one garbles
+  today's text instead (expression first). **Spec 2's PR adds its own patch** ("copies
+  `value (query)` again") and drops or updates this one, which won't apply once
+  `formatTemporaryResultForClipboard` changes.
+- **`onHide` on the native side.** A user notices that the query, selection and open widget
+  survive hiding; that happens whether native stops emitting or JS stops listening. Native is
+  the one spec 0 and `e2e-research.md` name, and it also covers any other listener.
+- **Config root, safely.** The realistic regression is reverting the fork's config-root
+  hook to upstream's hard-coded `/Users/<name>/.config/sol`, which would write the user's real
+  config. The patch instead derives the default location from `solNative.homeDirectory`,
+  which the E2E build points at the fixture's home (`<configRoot>/e2e/home`). So the sabotaged
+  app reads and writes `<configRoot>/e2e/home/.config/sol` (inside the per-test temp root,
+  removed afterwards) and can't reach the real `~/.config/sol`, whatever the machine. The
+  app's own refusal of the real root (`E2E.configRoot`) and the driver's guard stay in place.
+- **Reset's index wait**: both waits go (the `await` the step-3 fix added and the queue sync
+  after it), the strongest form of "reset doesn't wait".
+
+### The two survivors (findings)
+
+- **`loadingbar-js-driver`.** Expected: the crash it brings back is a data race in React
+  Native 0.81, about 1 in 2,000–3,000 tests (`e2e-step3.md`, *The app crashes*). One suite run
+  (95 tests) almost never hits it. Only a burn-in would, and then as a crash, not a failing
+  assertion. The patch stays in the set as asked; a stress test that mounts the loading bar
+  while the panel resizes, many times, could raise the odds but would still be probabilistic.
+- **`reset-skips-index-wait`.** The wait guards a race, not a behaviour: the fixture folders
+  are tiny (four files), indexing them takes milliseconds, and every file-search test types
+  for well over 100 ms before the search that needs the index. The fix came from one
+  unexplained failure in step 3's first timing runs. No black-box test can see "reset returned before indexing"
+  deterministically: `settled` doesn't await native promises, and tests must wait for a row
+  anyway. Making it observable would need a much larger fixture folder (slower resets for
+  every file-search test) or a protocol field such as `reset`'s result reporting the index
+  state, which tests may not assert on today.
+
+Because of these two, **`./scripts/sabotage.sh` with no arguments exits 1 today**. Whether
+the nightly should keep them (and stay red), move them to an "expected to survive" list, or
+drop them is the maintainer's call; the runner treats every patch alike for now.
+
+### Gaps the set showed
+
+- `enter-not-swallowed` and `config-root-ignored` fail mostly in the *next* test's `reset`,
+  not in a test about Enter or settings: the suite catches them, but the red test names don't
+  point at the cause. A test that checks the field still has the focus after Enter, and one
+  that loads a fixture setting right after launch, would name them. Not added: both areas'
+  tests already catch the patches, and new tests need their own burn-in.
+- No test presses Escape in the clipboard or emoji widget, so a patch that broke Escape
+  there only would survive (this patch is caught through search and the scratchpad).
+
+## Mutation testing
+
+`scripts/mutation.sh [base-ref] [pathspec ...]`:
+
+- Finds the added or modified lines under `src/` since the merge base (committed and
+  uncommitted), leaving out tests, `src/testing/` (the e2e bridge: no unit test reaches it)
+  and `src/env*.ts`, and passes them to Stryker as `file:start-end` ranges.
+- Runs Stryker **10.2.0 through `bunx`** (pinned in the script), so `package.json` and
+  `bun.lock` stay untouched (other tracks edit them). Its config is
+  `scripts/stryker.config.json`.
+- **Test runner: Stryker's command runner** with `bun test src`. Stryker has no bun runner,
+  and the Jest and Mocha runners can't run bun's `bun:test` files. The command runner uses
+  mutation switching (every mutant is instrumented into one copy of the code, the active one
+  picked through `__STRYKER_ACTIVE_MUTANT__`, which bun passes to the code) and runs the whole
+  command per mutant, with no per-test coverage. That's fine here: `bun test src` takes about
+  0.2 s.
+- The sandbox holds only `src/`, `package.json`, `tsconfig.json` and `bunfig.toml`
+  (`node_modules` is linked): copying `build/` and `macos/Pods` would take minutes. It lives
+  in `build/mutation/stryker-tmp/` and is removed after the run.
+- Prints Stryker's table and the score against the advisory 70% line, writes
+  `build/mutation/report.html` and `report.json`, and exits 0 unless Stryker fails (a failing
+  dry run, say).
+
+Measured (loaded Mac):
+
+| Sample | Mutants | Killed | Score | Time |
+|---|---|---|---|---|
+| `6b8ebd5 src/lib` (the fork's `clock.ts`, `SolNative.ts` lines) | 4 | 4 | 100% | 11 s (5 s in Stryker) |
+| `6b8ebd5` (all the fork's `src/` changes) | 43 | 4 | 9.3% | 8 s |
+
+The second sample is the honest picture: the unit tests are a handful of `src/lib` helpers,
+so every mutant in a store, widget or component survives. Spec PRs that change stores will
+score low until the contract suite can kill mutants.
+
+### The contract suite (not built; estimate)
+
+The contract suite would kill most store mutants, but it runs against a built app. A rebuild
+per mutant (23–37 s, plus a 32–65 s suite) is too slow. Mutation switching avoids it, and
+would need:
+
+1. **One instrumented bundle.** Let Stryker instrument `src/` in its sandbox (the sandbox must
+   then also hold `index.js`, `app.json`, `babel.config.js` and `metro.config.js`), bundle it
+   once with `react-native bundle` (the E2E bundle is plain JS, not Hermes bytecode), copy the
+   E2E app to `build/mutation/`, swap in the bundle and sign it ad hoc. About 30 s, once per
+   run: the JS-only builds above, which are mostly the bundle phase, took 23–37 s.
+2. **A seam for the active mutant.** The command runner sets `__STRYKER_ACTIVE_MUTANT__` for
+   the test command, and the driver already passes its environment to the app. The E2E build
+   would expose it to JS (a native constant) and `src/testing/install.ts`, which `index.js`
+   imports first, would set `globalThis.__stryker__.activeMutant` before any app module runs
+   (module-level mutants need that; each test file launches its own app anyway). That is a new
+   launch input: it needs a `PROTOCOL.md` entry under *Launching*, must be ignored outside the
+   E2E build, and brings no prompt or dev-server traffic (the bundle is embedded; nothing talks
+   to Metro).
+3. **A command** that runs `bun test e2e` (or, with step 4's coverage map, only the test
+   files that cover the mutant's file: the mutant id maps to its file through the instrumented
+   sandbox) with `SOL_E2E_APP` set to the instrumented app.
+
+Cost: the full suite per mutant is 32–65 s; with four Stryker workers (four suites at
+once, each launching its own apps) about 10–15 s per mutant. The fork's 43 mutants would take
+7–11 min; a typical spec PR (20–60 mutants) 4–15 min, or about 1–3 min with the coverage map
+selecting one or two test files per mutant. Fine for the nightly run or a PR report, too slow
+for `check.sh`. Building it is a step of its own (the seam touches native, `install.ts` and
+the protocol).
+
+## Burn-in
+
+The suite on the finished branch, unsabotaged (`build/Build/Products/E2E`), 20 times:
+`bun test e2e --rerun-each 20`. BURNIN_RESULT
+
+## Decisions and deviations
+
+- **No CI files and nothing in `check.sh`:** the runner is nightly (Phase 2 wires it in).
+- **The runner takes the lock itself**, skips it on CI, and never waits for it.
+- **Baseline first, on the same build path**, so a red patch run means the patch, not the
+  machine. `--no-baseline` exists only for writing a patch and says its result proves
+  nothing.
+- **Patches only modify files** (the runner refuses others), so the restore is a checkout
+  of the files a patch names.
+- **Stryker through `bunx`, not a devDependency:** no lockfile churn across parallel tracks.
+  The price is a download on the first run (cached by bun afterwards).
+- Not linked from other docs: the step docs are linked from the spec's **Status** line, which
+  this step doesn't edit.
+
+## Still open
+
+For Phase 2 (another session):
+
+- The red→green proof (`scripts/check.sh --prove`) and the nightly workflow that runs
+  `scripts/sabotage.sh` (with `CI` set it skips the lock; cancel it with `TERM`).
+- What the nightly does with the two survivors (above).
+
+Later:
+
+- The contract-suite mutation path (above), once step 4's coverage map exists.
+- Each spec PR adds a patch for its own behaviour (spec 0 § F); spec 2's replaces
+  `copied-result-garbled`.
+- The tests named under *Gaps the set showed*.
