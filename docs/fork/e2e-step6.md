@@ -14,7 +14,7 @@ session.
 - **Runner** (`scripts/sabotage.sh`): builds the unpatched app and requires a green suite,
   then for each patch applies it, builds, runs `bun test e2e` (acceptance tests excluded, as
   always) and requires at least one failing test, then restores the tree. The full set took
-  **18 min 20 s** (1100 s by the runner's clock) on a loaded Mac; per patch 1–4 min.
+  **18 min 20 s** on a loaded Mac (baseline included); per patch 1–4 min.
 - **Mutation report** (`scripts/mutation.sh`): StrykerJS 10.2.0 through `bunx`, on the `src/`
   lines changed since the merge base, killed by the unit tests (`bun test src`). Advisory at
   70%, always exits 0 unless Stryker can't run. On the fork's own `src/` changes it scores
@@ -57,8 +57,8 @@ The runner:
 Tested: interrupted mid-build with `INT` and `TERM` (exit 130 and 143; `git status` clean;
 no `xcodebuild` left) and mid-suite with `INT` (exit 130; tree clean; no `sol-e2e` from
 `build/sabotage` left running). A shell started in the background with `&` ignores `INT`, and
-`sh` can't trap a signal ignored on entry: stop such a run with `TERM` (CI does), or start it
-in the foreground.
+`sh` can't trap a signal ignored on entry: stop such a run with `TERM`, or start it in the
+foreground.
 
 **The shared lock.** The runner takes `$TMPDIR/sol-e2e-burnin.lock` itself and fails at
 once (exit 2) if another session holds it; it never waits. It skips the lock when `CI` is
@@ -203,7 +203,11 @@ the protocol).
 ## Burn-in
 
 The suite on the finished branch, unsabotaged (`build/Build/Products/E2E`), 20 times:
-`bun test e2e --rerun-each 20`. BURNIN_RESULT
+`bun test e2e --rerun-each 20`: **1900 of 1900 passed** (95 tests × 20), 704 s, about
+35 s per full run, and no new `sol-e2e` crash report (none since the sabotage runs either).
+Per-test times from bun's JUnit report: median **188 ms**, 95th percentile 604 ms, max 1.79 s
+(the `@relaunch` test). The sabotage runs left `build/Build/Products/E2E` as it was (the
+burn-in ran the build from before them).
 
 ## Decisions and deviations
 
@@ -224,7 +228,7 @@ The suite on the finished branch, unsabotaged (`build/Build/Products/E2E`), 20 t
 For Phase 2 (another session):
 
 - The red→green proof (`scripts/check.sh --prove`) and the nightly workflow that runs
-  `scripts/sabotage.sh` (with `CI` set it skips the lock; cancel it with `TERM`).
+  `scripts/sabotage.sh` (with `CI` set it skips the lock; cancel it with `TERM` if it runs in the background).
 - What the nightly does with the two survivors (above).
 
 Later:

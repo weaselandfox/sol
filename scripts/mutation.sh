@@ -46,6 +46,10 @@ fi
 
 echo "== mutating changed lines since $(git rev-parse --short "$merge_base") ($base): $(echo "$ranges" | tr ',' '\n' | cut -d: -f1 | sort -u | tr '\n' ' ')"
 mkdir -p "$OUT"
+# Stryker removes its sandbox when it finishes; also when it is stopped, because the root
+# tsconfig would type-check the instrumented copies under build/.
+trap 'rm -rf "$OUT/stryker-tmp"' EXIT
+trap 'exit 130' INT TERM HUP
 start=$(date +%s)
 bunx "@stryker-mutator/core@$STRYKER_VERSION" run scripts/stryker.config.json --mutate "$ranges" >"$OUT/stryker.log" 2>&1
 rc=$?
