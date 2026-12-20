@@ -64,11 +64,20 @@ check_guard() {
 build() {
   mkdir -p build
   log=build/os-build.log
-  # As scripts/run-debug.sh, without Metro or the Apple team: CI has no signing certificate.
+  # As scripts/run-debug.sh, without Metro or the Apple team: CI has no signing certificate,
+  # so sign ad hoc as the E2E configuration does. An xcconfig, because the target sets the
+  # identity per SDK too, which the command line can't override.
+  xcconfig=build/os-signing.xcconfig
+  cat >"$xcconfig" <<'XCCONFIG'
+CODE_SIGN_IDENTITY = -
+CODE_SIGN_IDENTITY[sdk=macosx*] = -
+CODE_SIGN_STYLE = Manual
+DEVELOPMENT_TEAM =
+PROVISIONING_PROFILE_SPECIFIER =
+ENABLE_HARDENED_RUNTIME = NO
+XCCONFIG
   if xcodebuild -workspace macos/sol.xcworkspace -scheme debug -configuration Debug -derivedDataPath build \
-      FORCE_BUNDLING=YES RCT_NO_LAUNCH_PACKAGER=1 \
-      CODE_SIGN_IDENTITY=- "CODE_SIGN_IDENTITY[sdk=macosx*]=-" CODE_SIGN_STYLE=Manual \
-      DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= ENABLE_HARDENED_RUNTIME=NO \
+      -xcconfig "$xcconfig" FORCE_BUNDLING=YES RCT_NO_LAUNCH_PACKAGER=1 \
       build >"$log" 2>&1; then
     echo "DEBUG BUILD SUCCEEDED: $APP"
     codesign -dv "$APP" 2>&1 | grep -E "^(Identifier|Signature|TeamIdentifier)"
