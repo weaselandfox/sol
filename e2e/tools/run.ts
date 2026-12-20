@@ -5,6 +5,7 @@
 //   3. runs the tests in random order with a printed seed (--seed N reproduces the order), zero
 //      retries, the quarantined tests left out: this run decides the exit code;
 //   4. runs the quarantined tests in scope on their own: failures are reported, never gating;
+//      a quarantine entry that names no test, or tests in several files, fails the run;
 //   5. failure artifacts and a JUnit report go to build/e2e-artifacts/<run>/.
 //
 // Usage: scripts/e2e-run.sh [--seed N] [--quarantine FILE] [--artifacts DIR] [bun test args …]
@@ -28,7 +29,6 @@ const VALUE_FLAGS = new Set([
 	"--test-name-pattern",
 	"--timeout",
 	"--rerun-each",
-	"--bail",
 	"--reporter",
 	"--reporter-outfile",
 	"--max-concurrency",
@@ -79,6 +79,8 @@ export function parseArgs(argv: string[]): RunOptions {
 		} else if (flag === "-t" || flag === "--test-name-pattern") options.namePattern = value();
 		else if (VALUE_FLAGS.has(flag) && inline === undefined) {
 			options.bunArgs.push(arg, value());
+		} else if (flag === "--bail" && inline === undefined && /^\d+$/.test(argv[i + 1] ?? "")) {
+			options.bunArgs.push(arg, argv[++i]); // bun's --bail takes an optional count
 		} else {
 			options.bunArgs.push(arg);
 			if (!arg.startsWith("-")) options.paths.push(arg);
@@ -96,6 +98,17 @@ export function inScope(entry: Entry, paths: string[]): boolean {
 	return paths.some((path) => entry.file.includes(path.replace(/^\.\//, "").replace(/\/$/, "")));
 }
 
+/**
+ * The --timeout given to bun test, if any: passed on as SOL_E2E_TEST_TIMEOUT so the failure
+ * artifacts know the default time limit (e2e/driver/preload.ts can't see bun's flags).
+ */
+export function testTimeout(bunArgs: string[]): string | undefined {
+	const at = bunArgs.findIndex((arg) => arg === "--timeout" || arg.startsWith("--timeout="));
+	if (at < 0) return undefined;
+	const arg = bunArgs[at];
+	return arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : bunArgs[at + 1];
+}
+
 /** The -t pattern of the blocking run: the user's, minus every quarantined name. */
 export function blockingPattern(namePattern: string | undefined, quarantined: Entry[]): string | undefined {
 	if (quarantined.length === 0) return namePattern;
@@ -109,11 +122,12 @@ export function quarantinePattern(namePattern: string | undefined, quarantined: 
 	return namePattern ? `^(?=.*(?:${namePattern}))${names}` : `^${names}`;
 }
 
-type Report = { tests: number; failures: { file: string; name: string }[]; times: number[] };
+type Case = { file: string; name: string; skipped: boolean; failed: boolean };
+type Report = { tests: number; failures: { file: string; name: string }[]; times: number[]; cases: Case[] };
 
-/** Failures and per-test times from bun's JUnit report. */
+/** Failures, per-test times and every test case (filtered-out ones too) from bun's JUnit report. */
 export function readJunit(path: string): Report {
-	const report: Report = { tests: 0, failures: [], times: [] };
+	const report: Report = { tests: 0, failures: [], times: [], cases: [] };
 	if (!existsSync(path)) return report;
 	const xml = readFileSync(path, "utf8");
 	const xmlText = (text: string) =>
@@ -121,16 +135,37 @@ export function readJunit(path: string): Report {
 	for (const match of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
 		const attrs = Object.fromEntries([...match[1].matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], xmlText(m[2])]));
 		const body = match[3] ?? "";
-		if (/<skipped\b/.test(body)) continue; // filtered out by -t
+		// classname lists the describes innermost first ("inner > outer").
+		const describes = (attrs.classname ?? "").split(" > ").filter(Boolean).reverse();
+		const testCase = {
+			file: attrs.file ?? "",
+			name: [...describes, attrs.name].join(" > "),
+			skipped: /<skipped\b/.test(body), // filtered out by -t
+			failed: /<(?:failure|error)\b/.test(body),
+		};
+		report.cases.push(testCase);
+		if (testCase.skipped) continue;
 		report.tests++;
 		report.times.push(Number(attrs.time) * 1000);
-		if (/<(?:failure|error)\b/.test(body)) {
-			// classname lists the describes innermost first ("inner > outer").
-			const describes = (attrs.classname ?? "").split(" > ").filter(Boolean).reverse();
-			report.failures.push({ file: attrs.file ?? "", name: [...describes, attrs.name].join(" > ") });
-		}
+		if (testCase.failed) report.failures.push({ file: testCase.file, name: testCase.name });
 	}
 	return report;
+}
+
+/**
+ * Quarantine entries in scope whose name doesn't pick out exactly one test: none of the run's
+ * tests has it (a typo, a renamed test), or another test has it too (and would be left out too).
+ * The blocking run's report lists every test of the files it ran, filtered-out ones included.
+ */
+export function ambiguousEntries(scoped: Entry[], report: Report): string[] {
+	return scoped.flatMap((entry) => {
+		const named = report.cases.filter((c) => c.name === entry.test);
+		const here = named.filter((c) => c.file === entry.file).length;
+		if (here === 0) return [`"${entry.test}" is not a test in ${entry.file}`];
+		if (here > 1) return [`"${entry.test}" names ${here} tests in ${entry.file}: rename one`];
+		const others = [...new Set(named.map((c) => c.file))].filter((file) => file !== entry.file);
+		return others.length > 0 ? [`"${entry.test}" also names a test in ${others.join(", ")}: rename one`] : [];
+	});
 }
 
 function median(values: number[]): number {
@@ -183,7 +218,8 @@ export function main(argv: string[]): number {
 	const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
 	const runDir = options.artifacts ?? join(ARTIFACTS, `${stamp}-seed${options.seed}-${process.pid}`);
 	mkdirSync(runDir, { recursive: true });
-	const env = { SOL_E2E_ARTIFACTS: runDir };
+	const timeout = testTimeout(options.bunArgs);
+	const env: Record<string, string> = { SOL_E2E_ARTIFACTS: runDir, ...(timeout ? { SOL_E2E_TEST_TIMEOUT: timeout } : {}) };
 	console.log(`seed ${options.seed} (same order again: scripts/e2e-run.sh --seed ${options.seed} …)`);
 
 	const ordered = ["--randomize", `--seed=${options.seed}`];
@@ -191,14 +227,23 @@ export function main(argv: string[]): number {
 	const ownReporter = options.bunArgs.some((arg) => arg.startsWith("--reporter"));
 	// Blocking: everything selected but the quarantined tests.
 	const pattern = blockingPattern(options.namePattern, entries);
-	const status = bunTest(
+	let status = bunTest(
 		[...ordered, ...(pattern ? ["-t", pattern] : []), ...(ownReporter ? [] : junit("junit.xml")), ...options.bunArgs],
 		env,
 	);
 	const report = readJunit(join(runDir, "junit.xml"));
+	const scoped = entries.filter((entry) => inScope(entry, options.paths));
+	// Everything selected is quarantined: bun fails "matched 0 tests", but nothing failed.
+	const onlyQuarantined = status !== 0 && entries.length > 0 && report.cases.length > 0 && report.cases.every((c) => c.skipped);
+	if (onlyQuarantined) {
+		console.log("e2e-run: every selected test is quarantined; the blocking run had nothing to run");
+		status = 0;
+	}
+	// (Without a report, bun didn't get as far as running tests; its own error says why.)
+	const ambiguous = ownReporter || report.cases.length === 0 ? [] : ambiguousEntries(scoped, report);
+	for (const problem of ambiguous) console.error(`quarantine: ${problem}`);
 
 	// Non-blocking: the quarantined tests in scope.
-	const scoped = entries.filter((entry) => inScope(entry, options.paths));
 	let quarantineReport: Report | undefined;
 	if (scoped.length > 0) {
 		console.log(`\n== quarantined (non-blocking): ${scoped.length} test(s)`);
@@ -212,7 +257,9 @@ export function main(argv: string[]): number {
 	}
 
 	const seconds = ((Date.now() - started) / 1000).toFixed(1);
+	if (ambiguous.length > 0) status = 1;
 	console.log(`\n== e2e run: ${status === 0 ? "passed" : "FAILED"} (seed ${options.seed}, ${seconds} s)`);
+	if (ambiguous.length > 0) console.log("quarantine: an entry doesn't name exactly one test (above): fix e2e/quarantine.json");
 	if (report.tests > 0) {
 		console.log(
 			`tests: ${report.tests}, failed: ${report.failures.length}, median ${median(report.times).toFixed(0)} ms, max ${Math.max(...report.times).toFixed(0)} ms per test`,

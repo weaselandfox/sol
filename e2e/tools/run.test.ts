@@ -1,7 +1,8 @@
 // The run wrapper (scripts/e2e-run.sh → e2e/tools/run.ts): its arguments, the -t patterns of the
 // quarantine split, and whole runs over a fixture test file that needs no app
 // (fixtures/split.fixture.ts): random order a seed reproduces, quarantined failures reported but
-// not gating, an expired quarantine refusing to run.
+// not gating, a run of only quarantined tests, an entry naming no test, an expired quarantine
+// refusing to run.
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -9,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { localToday } from "./quarantine";
-import { blockingPattern, inScope, parseArgs, quarantinePattern, readJunit } from "./run";
+import { ambiguousEntries, blockingPattern, inScope, parseArgs, quarantinePattern, readJunit, testTimeout } from "./run";
 
 const REPO = resolve(import.meta.dir, "../..");
 const FIXTURE = "e2e/tools/fixtures/split.fixture.ts";
@@ -53,6 +54,21 @@ describe("arguments", () => {
 		expect(parseArgs([]).bunArgs).toEqual(["e2e"]);
 		expect(parseArgs(["--seed=7", "--test-name-pattern=x"]).seed).toBe(7);
 		expect(parseArgs(["--rerun-each", "20"]).bunArgs).toEqual(["--rerun-each", "20", "e2e"]);
+	});
+
+	test("--bail takes a count only as --bail=N or a number after it", () => {
+		expect(parseArgs(["--bail", "e2e/characterization"])).toMatchObject({
+			bunArgs: ["--bail", "e2e/characterization"],
+			paths: ["e2e/characterization"],
+		});
+		expect(parseArgs(["--bail", "3"]).bunArgs).toEqual(["--bail", "3", "e2e"]);
+		expect(parseArgs(["--bail=2", "e2e/x"]).paths).toEqual(["e2e/x"]);
+	});
+
+	test("bun's --timeout is passed on to the failure artifacts", () => {
+		expect(testTimeout(parseArgs(["--timeout", "9000"]).bunArgs)).toBe("9000");
+		expect(testTimeout(parseArgs(["--timeout=7000", "e2e"]).bunArgs)).toBe("7000");
+		expect(testTimeout(parseArgs([]).bunArgs)).toBeUndefined();
 	});
 
 	test("refuses retries and bad seeds", () => {
@@ -112,6 +128,21 @@ describe("runs", () => {
 		expect(status).toBe(0);
 	});
 
+	test("when every selected test is quarantined, the blocking run passes with nothing to run", () => {
+		const { status, output } = run([FLAKY], ["-t", "flaky"]);
+		expect(output).toContain("every selected test is quarantined");
+		expect(output).toContain("quarantined: 1 ran, 1 failed (not gating)");
+		expect(output).toContain("e2e run: passed");
+		expect(status).toBe(0);
+	});
+
+	test("a quarantine entry that names no test fails the run", () => {
+		const { status, output } = run([{ ...FLAKY, test: "split > no such test" }]);
+		expect(output).toContain(`"split > no such test" is not a test in ${FIXTURE}`);
+		expect(output).toContain("e2e run: FAILED");
+		expect(status).toBe(1);
+	});
+
 	test("an expired or malformed quarantine stops the run before it starts", () => {
 		const expired = run([{ ...FLAKY, since: "2020-01-01" }]);
 		expect(expired.status).toBe(1);
@@ -144,5 +175,29 @@ describe("JUnit report", () => {
 		expect(report.tests).toBe(2);
 		expect(report.failures).toEqual([{ file: "e2e/a.test.ts", name: "outer > inner > bad & worse" }]);
 		expect(report.times.map(Math.round)).toEqual([100, 300]);
+		expect(report.cases.map((c) => [c.name, c.skipped])).toEqual([
+			["outer > ok", false],
+			["outer > filtered out", true],
+			["outer > inner > bad & worse", false],
+		]);
+	});
+
+	test("a quarantine entry must name exactly one test", () => {
+		const cases = [
+			{ file: "e2e/a.test.ts", name: "x > same", skipped: true, failed: false },
+			{ file: "e2e/b.test.ts", name: "x > same", skipped: false, failed: false },
+			{ file: "e2e/a.test.ts", name: "x > only here", skipped: true, failed: false },
+		];
+		const report = { tests: 1, failures: [], times: [], cases };
+		const entry = (file: string, name: string) => ({ ...FLAKY, file, test: name });
+		expect(ambiguousEntries([entry("e2e/a.test.ts", "x > only here")], report)).toEqual([]);
+		expect(ambiguousEntries([entry("e2e/a.test.ts", "x > same")], report)).toEqual([
+			'"x > same" also names a test in e2e/b.test.ts: rename one',
+		]);
+		expect(ambiguousEntries([entry("e2e/b.test.ts", "x > gone")], report)).toEqual(['"x > gone" is not a test in e2e/b.test.ts']);
+		const twice = { ...report, cases: [...cases, { ...cases[2] }] };
+		expect(ambiguousEntries([entry("e2e/a.test.ts", "x > only here")], twice)).toEqual([
+			'"x > only here" names 2 tests in e2e/a.test.ts: rename one',
+		]);
 	});
 });
