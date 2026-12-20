@@ -1,7 +1,8 @@
 #!/bin/sh
 # Proves the e2e suite catches regressions (spec 0 § F): for each sabotage patch in
-# e2e/sabotage/, apply it, build the E2E app, run the suite (acceptance tests excluded, as
-# `bun test e2e` does) and require at least one failing test; then restore the tree.
+# e2e/sabotage/, apply it, build the E2E app, run the suite as the gate does
+# (scripts/e2e-run.sh: random order, quarantined tests apart, acceptance tests excluded) and
+# require at least one failing test; then restore the tree.
 # The unpatched build runs first and must be green, or "red" would mean nothing.
 #
 # Usage: ./scripts/sabotage.sh [--no-lock] [--no-baseline] [patch ...]
@@ -12,7 +13,8 @@
 #
 # Sabotaged apps are built into build/sabotage/ (reused across patches, so only the first
 # build is cold) and run through SOL_E2E_APP; build/Build/Products/E2E/ is never touched.
-# Logs: build/sabotage/logs/. Exits non-zero if a patch fails to apply or build, turns
+# Logs: build/sabotage/logs/; each suite's run folder (JUnit, failure artifacts):
+# build/sabotage/runs/<patch>/. Takes the shared lock as scripts/e2e-burnin.sh does. Exits non-zero if a patch fails to apply or build, turns
 # nothing red, or the unpatched build isn't green. A patch whose comment has a line
 # `Known survivor: <reason>` is expected to stay green (no black-box test can catch it): it
 # is reported every time but doesn't fail the run. Nightly, not part of check.sh.
@@ -87,24 +89,43 @@ applied=""   # the patch currently applied, if any
 child=""     # the build or test run in progress (its own process group)
 results=""
 
+# Puts back the files the applied patch names. The tree was clean before, so that restores
+# it exactly, however far `git apply` got. Fails (and keeps $applied) if the tree isn't clean
+# afterwards.
 restore() {
-  if [ -n "$applied" ]; then
-    # The tree was clean before: putting back the patch's files restores it exactly,
-    # however far `git apply` got.
-    git apply --numstat "$applied" | cut -f3 | while IFS= read -r file; do
-      git checkout -q HEAD -- "$file"
-    done
-    applied=""
-  fi
+  [ -n "$applied" ] || return 0
+  git apply --numstat "$applied" | cut -f3 | while IFS= read -r file; do
+    git checkout -q HEAD -- "$file"
+  done
+  [ -z "$(git status --porcelain)" ] || return 1
+  applied=""
 }
 
+# The shared lock, with step 5's protocol (scripts/e2e-burnin.sh): `mkdir`, our pid inside;
+# a lock whose pid is gone is taken over under a second lock; a lock without a pid (a plain
+# `mkdir` by hand) never is.
+take_lock() {
+  mkdir "$LOCK" 2>/dev/null && echo $$ >"$LOCK/pid"
+}
+take_over() {
+  mkdir "$LOCK.takeover" 2>/dev/null || return 1
+  ok=1
+  if [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$1" ] && ! kill -0 "$1" 2>/dev/null; then
+    echo "sabotage: removing the lock of a run that is gone (pid $1)"
+    rm -f "$LOCK/pid" && rmdir "$LOCK" 2>/dev/null && take_lock && ok=0
+  fi
+  rmdir "$LOCK.takeover"
+  return $ok
+}
+
+# Runs on every exit. Signals are ignored from the first command on (every signal trap
+# below starts by ignoring them too), so a second Ctrl-C, or CI's INT then TERM, can't stop
+# it; the tree goes back first, before anything that could block.
 cleanup() {
-  status=$?
-  # Ignore further signals (a second Ctrl-C, CI's INT then TERM) instead of resetting
-  # them, so nothing can stop the cleanup halfway; and restore first, before anything that
-  # could block.
-  trap - EXIT
   trap '' INT TERM HUP
+  status=$1
+  trap - EXIT
+  set -m # see run(): no `wait` below may get bash's own SIGINT handler
   restore
   if [ -n "$child" ]; then
     kill -TERM -- "-$child" 2>/dev/null # xcodebuild or bun, with everything they started
@@ -112,7 +133,7 @@ cleanup() {
     child=""
   fi
   [ -n "$results" ] && rm -f "$results"
-  [ $locked -eq 1 ] && rmdir "$LOCK" 2>/dev/null
+  if [ $locked -eq 1 ]; then rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null; fi
   if [ -n "$(git status --porcelain)" ]; then
     echo "sabotage: the tree is not clean after restoring:" >&2
     git status --short >&2
@@ -120,33 +141,46 @@ cleanup() {
   fi
   exit "$status"
 }
-trap cleanup EXIT
-trap 'echo; echo "sabotage: interrupted, restoring"; exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+trap 'cleanup $?' EXIT
+trap 'trap "" INT TERM HUP; echo; echo "sabotage: interrupted, restoring"; exit 130' INT
+trap 'trap "" INT TERM HUP; exit 143' TERM
+trap 'trap "" INT TERM HUP; exit 129' HUP
 
 if [ $use_lock -eq 1 ]; then
-  mkdir "$LOCK" 2>/dev/null ||
-    die "the shared e2e lock is taken ($LOCK): another run is measuring; try later (if no run holds it, clear it with: rmdir \"$LOCK\")"
+  if ! take_lock; then
+    holder=$(cat "$LOCK/pid" 2>/dev/null || true)
+    if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null && take_over "$holder"; then
+      :
+    else
+      die "the shared e2e lock is taken ($LOCK${holder:+, pid $holder}): another session is measuring; try later (if nobody holds it and it has no pid, remove it: rmdir \"$LOCK\")"
+    fi
+  fi
   locked=1
 fi
 results=$(mktemp "${TMPDIR:-/tmp}/sol-sabotage.XXXXXX") || die "could not create a temporary file"
 
-# Background jobs get their own process group, so cleanup can stop a build or test run
-# with everything it started (swift-frontend, the bundle phase's node, the apps).
-set -m
-
 # Runs a command with its output in log $1, in the background, and waits: a signal stops
 # the wait at once (sh runs traps only between commands) and cleanup stops the command.
 # The redirection stays on the command, so the trap's own messages reach our output.
+# Job control is on from the start of the command to the end of the wait, and nowhere else
+# outside cleanup:
+# - the command gets its own process group, so cleanup stops it with everything it started
+#   (the apps, the bundle phase's node), while foreground commands (git, find, bun -e) stay
+#   in ours, where a Ctrl-C reaches this shell's trap instead of killing only that command;
+# - without job control, bash 3.2's `wait` installs its own SIGINT handler, and a SIGINT
+#   that arrives just after another signal ended the wait then hangs or crashes the shell
+#   before any trap runs (TERM then INT: about half the runs in a test loop). With job
+#   control on it doesn't install that handler.
 run() {
   log=$1
   shift
+  set -m
   "$@" >"$log" 2>&1 &
   child=$!
   wait "$child"
   rc=$?
   child=""
+  set +m
   return $rc
 }
 
@@ -164,14 +198,17 @@ build() {
   }
 }
 
-# Runs the suite against build/sabotage. $1: log name. Sets $failed (count), $suite_rc and
-# $summary, and writes the failing tests' names to $LOGS/$1.failed, read from bun's JUnit
-# report (structured: no console colours to strip).
+# Runs the suite against build/sabotage the way the gate does (scripts/e2e-run.sh: random
+# order, printed seed, quarantined tests apart and non-blocking), with its run folder (failure
+# artifacts and JUnit report) in build/sabotage/runs/$1. $1: log name. Sets $failed (count),
+# $suite_rc and $summary, and writes the failing tests' names to $LOGS/$1.failed, read from
+# the blocking run's JUnit report (structured: no console colours to strip).
 suite() {
   log=$LOGS/$1.test.log
-  junit=$LOGS/$1.junit.xml
-  rm -f "$junit"
-  run "$log" env SOL_E2E_APP="$PWD/$APP" bun test e2e --reporter=junit --reporter-outfile="$junit"
+  rundir=$PWD/$DERIVED/runs/$1
+  junit=$rundir/junit.xml
+  rm -rf "$rundir"
+  run "$log" env SOL_E2E_APP="$PWD/$APP" ./scripts/e2e-run.sh --artifacts "$rundir"
   suite_rc=$?
   : >"$LOGS/$1.failed"
   # shellcheck disable=SC2016 # JavaScript, not shell
@@ -190,6 +227,7 @@ suite() {
   ' "$junit" | grep . >"$LOGS/$1.failed"
   failed=$(wc -l <"$LOGS/$1.failed" | tr -d ' ')
   summary=$(grep -E '^ *[0-9]+ (pass|fail)$|^Ran [0-9]+ tests' "$log" | tr -s ' ' | tr '\n' ',' | sed 's/,$//; s/^ //; s/, */, /g')
+  summary="$summary, seed $(sed -n 's/^seed \([0-9]*\) .*/\1/p' "$log" | head -1)"
 }
 
 # --- Baseline: the unpatched build must be green -----------------------------------------
@@ -222,21 +260,21 @@ for p in $patches; do
   [ -n "$known" ] && echo "  (known survivor: $known)"
   t0=$(now)
   applied=$p
-  git apply "$p" || { echo "  APPLY FAILED"; echo "$name|APPLY FAILED|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore; continue; }
+  git apply "$p" || { echo "  APPLY FAILED"; echo "$name|APPLY FAILED|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore || die "could not restore the tree after $name"; continue; }
   echo "  applied"
   marker=$LOGS/$name.applied
   touch "$marker"
   if ! build "$name"; then
     echo "  BUILD FAILED (log: $LOGS/$name.build.log)"
-    echo "$name|BUILD FAILED|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore; continue
+    echo "$name|BUILD FAILED|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore || die "could not restore the tree after $name"; continue
   fi
   # The bundle phase runs on every build; a stale bundle would let a JS patch "survive".
   if [ -z "$(find "$BUNDLE" -newer "$marker" 2>/dev/null)" ]; then
     echo "  BUILD STALE: the app's JS bundle is older than the patch"
-    echo "$name|BUILD STALE|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore; continue
+    echo "$name|BUILD STALE|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore || die "could not restore the tree after $name"; continue
   fi
   echo "  built in $(($(now) - t0)) s"
-  restore # the app is built; the suite doesn't read the sources
+  restore || die "could not restore the tree after $name" # the suite doesn't read the sources
   suite "$name"
   if [ "$failed" -gt 0 ]; then
     if [ -n "$known" ]; then
@@ -270,10 +308,12 @@ echo "== summary ($(($(now) - start_all)) s in all)"
 while IFS='|' read -r name verdict count secs; do
   printf '  %-34s %-17s %3s failing  %4s s\n' "$name" "$verdict" "$count" "$secs"
 done <"$results"
-known_list=$(grep '|SURVIVED (known)|\|RED (known)|' "$results" | cut -d'|' -f1 | tr '\n' ' ')
-[ -n "$known_list" ] && echo "== known survivors (no black-box test catches them; see e2e-step6.md): $known_list"
+known_list=$(grep '|SURVIVED (known)|' "$results" | cut -d'|' -f1 | tr '\n' ' ')
+known_red=$(grep '|RED (known)|' "$results" | cut -d'|' -f1 | tr '\n' ' ')
+[ -n "$known_list" ] && echo "== known survivors, still green (no black-box test catches them; see e2e-step6.md): $known_list"
+[ -n "$known_red" ] && echo "== marked as known survivors but RED this time (drop the mark if that holds): $known_red"
 if [ $fails -eq 0 ]; then
-  echo "== every patch turned the suite red${known_list:+, except the known survivors}"
+  echo "== every patch turned the suite red${known_list:+, except the known survivors that stayed green}"
 else
   echo "== $fails patch(es) did not turn the suite red"
   exit 1
