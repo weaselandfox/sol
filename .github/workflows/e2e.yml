@@ -27,6 +27,8 @@ concurrency:
 jobs:
   e2e:
     uses: ./.github/workflows/e2e-jobs.yml
+    # A dispatched input arrives as a string ('20', 'true'); fromJSON types it for the
+    # workflow_call inputs. A push has no inputs: the defaults apply.
     with:
-      os-rerun-each: ${{ inputs.os_rerun_each || 1 }}
-      os-random: ${{ inputs.os_random || false }}
+      os-rerun-each: ${{ fromJSON(inputs.os_rerun_each || '1') }}
+      os-random: ${{ fromJSON(inputs.os_random || 'false') }}
