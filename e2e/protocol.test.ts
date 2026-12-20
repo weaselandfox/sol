@@ -77,6 +77,50 @@ describe("reset", () => {
 	});
 });
 
+describe("reset after a hidden panel", () => {
+	// Showing the panel makes the app save its config; reset shows it before writing the
+	// fixture, so the previous test's settings can't overwrite the next fixture's.
+	test("leaves a custom search engine and a hidden panel behind", async () => {
+		await sol().reset({ config: { searchEngine: "duckduckgo" } });
+		await sol().type("qwxzv");
+		await sol().settled();
+		await sol().press("enter");
+		await sol().expectEffects([{ kind: "openURL", url: "https://duckduckgo.com/?q=qwxzv" }, { kind: "hide" }]);
+	});
+
+	test("the next test has its own fixture's search engine", async () => {
+		await sol().type("qwxzv");
+		await sol().settled();
+		await sol().press("enter");
+		await sol().expectEffects([{ kind: "openURL", url: "https://google.com/search?q=qwxzv" }]);
+	});
+});
+
+describe("click", () => {
+	test("clicks a button by its text and focuses a field by its id, without taking focus", async () => {
+		await sol().type("create quick link");
+		await sol().expectRow(0, { text: "Create Quick Link" });
+		await sol().press("enter");
+		await sol().expectElement("quick-link-name", { text: "" });
+		await sol().settled(); // the Name field has taken the focus
+		await sol().type("Docs");
+		await sol().click("quick-link-link");
+		await sol().type("https://docs.example.com");
+		await sol().expectElement("quick-link-link", { text: "https://docs.example.com" });
+		await sol().expectElement("quick-link-name", { text: "Docs" });
+		await sol().click({ text: "Create" });
+		await sol().expectElement("search-input", { text: "" });
+		const window = await sol().window();
+		expect(window.key).toBe(false);
+		expect(window.appActive).toBe(false);
+	});
+
+	test("fails for an element that isn't there", async () => {
+		await expect(sol().click({ text: "No Such Button" })).rejects.toThrow(/no visible element/);
+		await expect(sol().click("no-such-id")).rejects.toThrow(/no visible element/);
+	});
+});
+
 describe("settled", () => {
 	test("returns once the typed query's result is in the tree", async () => {
 		await sol().type("6*7");
@@ -238,12 +282,12 @@ describe("clipboard history", () => {
 	test("keeps two different copies made while the clock is frozen", async () => {
 		await copyResult("2+2", "4");
 		await openHistory();
-		await sol().waitForText("4 (2+2)", 3000); // the app polls the clipboard every second
+		await sol().waitForText("4 (2+2)"); // `settled` ran the app's clipboard check
 		await sol().press("escape");
 		await sol().settled();
 		await copyResult("3*3", "9");
 		await openHistory();
-		await sol().waitForText("9 (3*3)", 3000);
+		await sol().waitForText("9 (3*3)");
 		await sol().waitForText("4 (2+2)");
 	});
 });

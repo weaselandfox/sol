@@ -16,13 +16,20 @@ class ClipboardHelper {
       name: NSWorkspace.didActivateApplicationNotification, object: nil)
 
     // TODO find if there is any better way to observe for changes other than continously check if the amount of items has changed
-    Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+    let check = {
       if pasteboard.changeCount != changeCount {
         callback(pasteboard, self.frontmostApp)
         changeCount = pasteboard.changeCount
       }
     }
+    checkNow = check  // Fork: the E2E bridge runs the check at once (Testing/E2EBridge.swift).
+    Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+      check()
+    }
   }
+
+  // Fork: the poller's check, so the E2E bridge's `settled` sees a copy without waiting.
+  static private(set) var checkNow: (() -> Void)?
 
   @objc private static func frontmostAppChanged(sender: NSNotification) {
     if let info = sender.userInfo,

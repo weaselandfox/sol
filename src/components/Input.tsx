@@ -61,6 +61,8 @@ export const Input: FC<Props> = ({
 				onChangeText={props.onChangeText}
 				readOnly={props.readOnly}
 				textAlign={props.textAlign}
+				// Fork: e2e element identifier (e2e/PROTOCOL.md)
+				testID={props.testID}
 			/>
 		</View>
 	);

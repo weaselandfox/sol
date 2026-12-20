@@ -86,8 +86,7 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 		return {};
 	},
 
-	/** Settles until no request is pending (native bounds how long it waits). */
-	/** Settles until no request is pending, for at most `ms` (native's own time limit). */
+	/** Settles until no request is pending, for at most `ms` (a little under native's limit). */
 	async idle({ ms }) {
 		const deadline = Date.now() + (typeof ms === "number" ? ms : 1000);
 		await settle();
@@ -143,6 +142,12 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 		clipboard.setSaveHistory(clipboardState?.saveHistory ?? false);
 		clipboard.deleteAllItems(); // a copy the poller reported just before the reset
 		scripts.loadScripts();
+		// As at launch: index the search folders (resetBegin emptied the index). The index
+		// works on one serial queue, so the sync check returns once indexing is done.
+		if (ui.searchFolders.length > 0) {
+			solNative.indexPaths(toJS(ui.searchFolders));
+			solNative.hasIndexedContent();
+		}
 		ui.updateApps(await solNative.getApplications());
 		ui.getAccessibilityStatus();
 		await ui.getFullDiskAccessStatus();
