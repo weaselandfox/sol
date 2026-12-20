@@ -59,7 +59,7 @@ describe("app search and launch", () => {
 		await sol().press("down");
 		await sol().press("enter");
 		await sol().expectEffects([
-			{ kind: "openFile", path: /Calendar\.app\/?$/ },
+			{ kind: "openFile", path: /^\/System\/Applications\/Calendar\.app\/?$/ },
 		]);
 		await sol().show();
 		await search("cal");
@@ -74,7 +74,7 @@ describe("app search and launch", () => {
 		await sol().expectRow(1, { text: "Notion Calendar" });
 	});
 
-	test("a word-start match ranks below a name-prefix match, whatever was used", async () => {
+	test("Today: a word-start match ranks below a name-prefix match, whatever was used (spec 4)", async () => {
 		await sol().reset({
 			...CALENDAR_APPS,
 			state: {

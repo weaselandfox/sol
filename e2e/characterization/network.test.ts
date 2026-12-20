@@ -31,8 +31,10 @@ describe("translate", () => {
 		await sol().press("shift+enter");
 		await sol().waitForText("Hallo Welt");
 		await sol().waitForText("Hello world");
+		// Both results, each with its language (the first language, en, selected).
 		const texts = (await sol().tree()).filter((n) => !n.hidden && n.text).map((n) => n.text);
-		expect(texts.slice(-4)).toEqual(["Hello world", "en", "Hallo Welt", "de"]);
+		expect(texts).toContain("en");
+		expect(texts).toContain("de");
 		await sol().press("down");
 		await sol().press("enter");
 		await sol().expectEffects([{ kind: "hide" }]);

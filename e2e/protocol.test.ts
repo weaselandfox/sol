@@ -80,15 +80,13 @@ describe("reset", () => {
 describe("reset after a hidden panel", () => {
 	// Showing the panel makes the app save its config; reset shows it before writing the
 	// fixture, so the previous test's settings can't overwrite the next fixture's.
-	test("leaves a custom search engine and a hidden panel behind", async () => {
+	test("a reset after a hidden panel loads the fixture's settings, not the previous ones", async () => {
 		await sol().reset({ config: { searchEngine: "duckduckgo" } });
 		await sol().type("qwxzv");
 		await sol().settled();
 		await sol().press("enter");
 		await sol().expectEffects([{ kind: "openURL", url: "https://duckduckgo.com/?q=qwxzv" }, { kind: "hide" }]);
-	});
-
-	test("the next test has its own fixture's search engine", async () => {
+		await sol().reset(); // the panel is hidden now
 		await sol().type("qwxzv");
 		await sol().settled();
 		await sol().press("enter");

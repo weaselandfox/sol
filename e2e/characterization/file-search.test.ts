@@ -48,10 +48,16 @@ describe("file search", () => {
 		expect((await sol().effects()).map((e) => e.kind)).not.toContain("hide");
 	});
 
-	test("a name that matches nothing still shows the empty list", async () => {
+	test("a name that matches nothing empties the list again", async () => {
 		await openFileSearch();
+		await sol().type("report");
+		await sol().waitForText("report-2026.txt");
+		await sol().press("cmd+a");
 		await sol().type("zzzz");
-		await sol().settled();
 		await sol().waitForText("No items");
+		await sol().settled();
+		const texts = (await sol().tree()).filter((n) => !n.hidden && n.text).map((n) => n.text);
+		expect(texts).not.toContain("report-2026.txt");
+		expect(texts).not.toContain("Reports");
 	});
 });

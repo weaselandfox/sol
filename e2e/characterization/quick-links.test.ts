@@ -91,10 +91,12 @@ describe("quick links", () => {
 		await sol().press("shift+backspace");
 		// No confirmation. The key also reaches the search field.
 		await sol().expectElement("search-input", { text: "team wik" });
+		expect((await sol().effects()).map((e) => e.kind)).not.toContain("alert");
 		await sol().press("cmd+a");
 		await sol().type("wiki");
 		await sol().settled();
-		expect((await sol().textsOf("search-row-0")) ?? []).not.toContain("Team Wiki");
+		const texts = (await sol().tree()).filter((n) => !n.hidden).map((n) => n.text);
+		expect(texts).not.toContain("Team Wiki");
 	});
 
 	test("a quick link without a link does nothing on Enter", async () => {

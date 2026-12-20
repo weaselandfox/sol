@@ -142,10 +142,11 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 		clipboard.setSaveHistory(clipboardState?.saveHistory ?? false);
 		clipboard.deleteAllItems(); // a copy the poller reported just before the reset
 		scripts.loadScripts();
-		// As at launch: index the search folders (resetBegin emptied the index). The index
-		// works on one serial queue, so the sync check returns once indexing is done.
+		// As at launch: index the search folders (resetBegin emptied the index). indexPaths
+		// resolves once the work is queued on the index's serial queue (it hops through a
+		// global queue first); the sync check then waits on that queue until indexing is done.
 		if (ui.searchFolders.length > 0) {
-			solNative.indexPaths(toJS(ui.searchFolders));
+			await solNative.indexPaths(toJS(ui.searchFolders));
 			solNative.hasIndexedContent();
 		}
 		ui.updateApps(await solNative.getApplications());

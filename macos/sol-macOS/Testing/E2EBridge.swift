@@ -611,6 +611,16 @@
         return
       }
       let center = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+      // What a real click there would reach: the element itself or something inside it.
+      let hit = content.hitTest(content.superview?.convert(center, from: nil) ?? center)
+      guard let hit, hit === view || hit.isDescendant(of: view) else {
+        throw BridgeError(description: "the element is covered at its centre (a click would reach \(hit.map { String(describing: type(of: $0)) } ?? "nothing"))")
+      }
+      // AppKit controls (buttons, switches, sliders, pop-up menus) track the mouse in a loop
+      // inside mouseDown that waits for a mouseUp, which would block the main thread here.
+      if hit is NSControl || view is NSControl {
+        throw BridgeError(description: "click can't drive a native control (\(String(describing: type(of: hit)))): AppKit's mouse tracking would block")
+      }
       for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         guard let event = NSEvent.mouseEvent(
           with: type, location: center, modifierFlags: [],

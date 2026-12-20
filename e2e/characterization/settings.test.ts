@@ -2,7 +2,7 @@
 // across a relaunch, as Sol behaves today.
 
 import { describe, expect, test } from "bun:test";
-import { setupSol } from "../driver";
+import { setupSol, waitFor } from "../driver";
 
 const sol = setupSol();
 
@@ -21,6 +21,14 @@ async function openSettings() {
 	await sol().waitForText("Search Engine");
 }
 
+/** Waits until the dropdown has closed on `engine`: it shows that one, not `other`. */
+async function engineShown(engine: string, other: string) {
+	await waitFor(async () => {
+		const texts = (await sol().tree()).filter((n) => !n.hidden).map((n) => n.text);
+		return texts.includes(engine) && !texts.includes(other) ? true : undefined;
+	}, `the search engine dropdown to show ${engine} only`);
+}
+
 async function webSearch(query: string) {
 	await search(query);
 	const mark = await sol().effectsMark();
@@ -34,6 +42,7 @@ describe("settings", () => {
 		await sol().click({ text: "Google" });
 		await sol().waitForText("DuckDuckGo");
 		await sol().click({ text: "DuckDuckGo" });
+		await engineShown("DuckDuckGo", "Google");
 		await sol().press("escape");
 		await sol().settled();
 		const [opened] = await webSearch("qwxzv");
@@ -52,6 +61,7 @@ describe("settings", () => {
 		await sol().click({ text: "Google" });
 		await sol().waitForText("DuckDuckGo");
 		await sol().click({ text: "DuckDuckGo" });
+		await engineShown("DuckDuckGo", "Google");
 		await sol().press("escape");
 		// A quick link, through its form.
 		await search("create quick link");
@@ -62,6 +72,7 @@ describe("settings", () => {
 		await sol().click("quick-link-link");
 		await sol().type("https://docs.example.com");
 		await sol().click({ text: "Create" });
+		await sol().expectElement("search-input", { text: "" }); // back to search
 		// A scratchpad note.
 		await search("scratchpad");
 		await sol().press("enter");
