@@ -124,10 +124,13 @@ trap 'echo; echo "sabotage: interrupted, restoring"; exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-# Runs a command in the background and waits, so a signal stops the wait at once (sh runs
-# traps only between commands) and cleanup can stop the command.
+# Runs a command with its output in log $1, in the background, and waits: a signal stops
+# the wait at once (sh runs traps only between commands) and cleanup stops the command.
+# The redirection stays on the command, so the trap's own messages reach our output.
 run() {
-  "$@" &
+  log=$1
+  shift
+  "$@" >"$log" 2>&1 &
   child=$!
   wait "$child"
   rc=$?
@@ -142,8 +145,8 @@ mkdir -p "$LOGS"
 # Builds the E2E app into build/sabotage. $1: log name.
 build() {
   log=$LOGS/$1.build.log
-  run xcodebuild -workspace macos/sol.xcworkspace -scheme e2e -configuration E2E \
-    -derivedDataPath "$DERIVED" build >"$log" 2>&1 || {
+  run "$log" xcodebuild -workspace macos/sol.xcworkspace -scheme e2e -configuration E2E \
+    -derivedDataPath "$DERIVED" build || {
     grep -E "error:" "$log" | grep -v "CoreSimulator\|CoreDevice" | sort -u | head -10 | sed 's/^/    /'
     return 1
   }
@@ -153,7 +156,7 @@ build() {
 # failing tests' names to $LOGS/$1.failed.
 suite() {
   log=$LOGS/$1.test.log
-  SOL_E2E_APP=$PWD/$APP run bun test e2e >"$log" 2>&1
+  run "$log" env SOL_E2E_APP="$PWD/$APP" bun test e2e
   suite_rc=$?
   sed -n 's/^(fail) //p' "$log" | sed 's/ \[[0-9.]*m*s\]$//' | sort -u >"$LOGS/$1.failed"
   failed=$(wc -l <"$LOGS/$1.failed" | tr -d ' ')
