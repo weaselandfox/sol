@@ -419,6 +419,14 @@ lock: all 3 runs passed (seeds 3955338980, 2374582549, 4003072412), 39 to 40 s a
 per test 153 to 158 ms, slowest test 2.3 s. Another session's 20-run burn-in had just ended;
 the load average was about 4.
 
+**The final burn-in of the settled fix** (`f48dc78`, the reviewed code; later commits are docs
+only), `scripts/e2e-burnin.sh 20` holding the lock: all 20 runs passed, 2060 of 2060 tests (103
+per run), 38 to 42 s a run, median per test 151 to 164 ms, slowest test 2.1 to 2.3 s
+(`settled.test.ts`'s busy windows and the `@relaunch` test). Seeds, in order: 3668304210,
+3565061466, 1470008872, 1638798815, 2654276730, 2487213042, 481590740, 3351423951, 3700162377,
+2789965156, 3992438576, 2560114291, 927515160, 1835606626, 574078036, 2759540463, 342699755,
+2939953304, 231809837, 1339013867.
+
 The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (57); `e2e-run.sh` adds
 about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
 
