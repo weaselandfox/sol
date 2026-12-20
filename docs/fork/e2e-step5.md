@@ -520,6 +520,17 @@ other sessions' 20-run burn-ins of `main`-based code (105 tests) took 59 to 93 s
 243 to 407 ms, in the hour before. Per command, measured the same evening (20 rounds, median):
 `key` 1.7 ms, `type` 7 ms, `hide` 3.8 ms, `show` 23 ms (its settle), `settled` 15 ms.
 
+`hide` settles like every other command, and settling is cheap here: on react-native-macos 0.81
+a "frame" is not a display frame. `RCTTiming` puts its timers in background mode at launch
+whenever the app isn't hidden (`React/CoreModules/RCTTiming.mm:137`, the macOS branch of the
+check), so each `requestAnimationFrame` is a ~1 ms `NSTimer` on the JS thread, the same with the
+panel shown or hidden. Measured with a throwaway probe (not committed): rAF gaps 0.8 to 1.4 ms
+with the panel visible and hidden alike, the bridge's two-frame settle 2.0 ms either way; and
+right after `hide` replies the search field is already empty (5 of 5), so `onHide`'s render has
+landed. What a settle waits for is the JS queue, not the screen: a callback queued ~1 ms later
+runs after everything queued before it, twice (bridge.ts, `settle`). Where `show`'s extra 20 ms
+goes (bringing the panel front, `onShow`'s render) wasn't measured.
+
 The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (57); `e2e-run.sh` adds
 about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
 
