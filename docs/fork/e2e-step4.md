@@ -257,16 +257,17 @@ lists them) aren't new behaviour and can't go red.
 Measured on 2026-12-20 holding the shared burn-in lock, Apple Silicon, 10 cores, on a Mac
 other sessions kept building on; load average (1 min) in brackets. "Plain" is this branch's
 E2E build with the three coverage settings taken out of `project.pbxproj`; the plain suite
-has one expected failure (the `coverage` protocol test needs an instrumented build). Single
-samples: two runs at load 59 and 93 are left out of the comparison and listed as such.
+has one expected failure (the `coverage` protocol test needs an instrumented build). Two lock
+sessions (13:38 and 14:18); runs at load 59 and 93 are left out of the comparison and listed
+as such, and a second plain/instrumented pair at load 12 and 20 (50 s and 77 s) is left out.
 
 | | Plain E2E build | Instrumented (this step) |
 |---|---|---|
 | Build, app target rebuilt (a Swift flag changed) | 31 s (5.9) | 32 s (9.7) |
 | Build, nothing changed (the bundle is always rebuilt) | 23 s (8.0) | 27 s (9.8) |
 | JS bundle | 5.08 MB | 5.57 MB |
-| Full suite, `bun test e2e` (97 app tests and 28 selection tests) | 35.8 s (7.4), 34.3 s (6.1) | 40.2 s (6.5); 82 s at load 59 |
-| Per-test median, 97 app tests | 184 ms, 174 ms | 225 ms; 473 ms at load 59 |
+| Full suite, `bun test e2e` (97 app tests and 28 selection tests) | 35.8 s (7.4), 34.3 s (6.1), 32 s (5.1) | 40.2 s (6.5), 40 s (7.0); 82 s at load 59 |
+| Per-test median, 97 app tests | 184 ms, 174 ms, 166 ms | 225 ms, 232 ms; 473 ms at load 59 |
 | Full suite collecting coverage (`SOL_E2E_COVERAGE_DIR`, the map's full run) | | 40.2 s, median 210 ms (~5, in `check.sh`); 114 s at load 93 |
 | Map build from a run (104 records: 13 launches, one of them a relaunch; 1 part; 90 tests) | | 0.2–0.45 s |
 
@@ -280,7 +281,7 @@ Other runs:
 | | Result |
 |---|---|
 | Burn-in, `bun test e2e --rerun-each 20` (acceptance excluded) | 2500 of 2500 passed (125 × 20), 807 s; load went from 93 to 4 during it; no new crash report |
-| `./scripts/check.sh` on this branch | passed in 243 s (4): debug build, E2E build, full run and map (125 pass, 40.2 s), burn-in of `protocol.test.ts` (540 of 540, its imports changed so all 27 tests count as changed) |
+| `./scripts/check.sh` on this branch | passed in 243 s (4), and again in 201 s (4.8) at `643cb55` (full run 42.6 s, burn-in 540 of 540): debug build, E2E build, full run and map (125 pass, 40.2 s), burn-in of `protocol.test.ts` (540 of 540, its imports changed so all 27 tests count as changed) |
 | A one-file change (`src/lib/translator.ts`, 19 tests in 10 files) | 22.8 s (10–25): most of it is ten app launches (bun starts one per file with a selected test) and the spike's instances |
 | Docs only (the 11 `@smoke` tests, 8 files) | about 10 s (step 3's smoke timing) |
 
@@ -293,7 +294,11 @@ Other runs:
   CI (step 7) can rebuild it on `main` and keep it as an artifact.
 - Random-order runs (step 5) pair records through the JUnit report, which follows the order
   tests ran; check that once step 5 is in.
-- The timings above are single samples on a shared, busy Mac; repeat the plain vs.
+- One flake seen: `calculator.test.ts` "decimal points and decimal commas that are unambiguous"
+  got no result for `1,5 + 1` once, in the plain build at load 12 (step 3's test and driver,
+  unchanged here). It passed in every other run, including the 20× burn-in; worth a look if
+  it comes back.
+- The timings above are few samples on a shared, busy Mac; repeat the plain vs.
   instrumented comparison on a quiet machine (or in CI) before relying on the exact cost.
 - Small selections are dominated by app launches (one per selected file, ~0.8 s) and by
   `launch.test.ts` and `spike.test.ts`, which run on every code change because they collect
