@@ -13,8 +13,9 @@ session.
   `reset-skips-index-wait` (a search can't get ahead of the indexing). The runner marks them
   as such and reports them on every run.
 - **Runner** (`scripts/sabotage.sh`): builds the unpatched app and requires a green suite,
-  then for each patch applies it, builds, runs `bun test e2e` (acceptance tests excluded, as
-  always) and requires at least one failing test, then restores the tree. The full set took
+  then for each patch applies it, builds, runs the suite the way the gate does
+  (`scripts/e2e-run.sh`: random order, quarantined tests apart and non-gating, acceptance
+  tests excluded) and requires at least one failing test, then restores the tree. The full set took
   **16 min 9 s** on the final branch (18 min 20 s in the first round; baseline included) and
   exits 0; per patch 1–4 min.
 - **Mutation report** (`scripts/mutation.sh`): StrykerJS 10.2.0 through `bunx`, on the `src/`
@@ -44,16 +45,28 @@ The runner:
   timestamps were unchanged after the runs below);
 - restores the tree right after each build (the suite doesn't read the sources) and again on
   every exit: success, failure, `INT`, `TERM`, `HUP`. Restoring checks out exactly the files
-  the patch names, so it works however far `git apply` got. On exit it ignores further
-  signals (a second Ctrl-C, or `INT` then `TERM` from a CI cancel), restores first, and only
-  then stops the build or test run in progress, so nothing can block before the tree is back;
-  then it removes its temp file and the lock;
-- runs each build and test run in the background in its own process group (`set -m`) and
-  waits: `sh` runs a trap only between commands, and stopping the group also stops what the
-  command started (the apps `bun` launched);
+  the patch names, so it works however far `git apply` got, and then requires a clean tree
+  (otherwise the run stops with exit 2 instead of building the next patch on top). Every
+  signal trap and the exit trap start by ignoring `INT`, `TERM` and `HUP`, so a second
+  signal (a second Ctrl-C, or `INT` then `TERM` from a CI cancel) is ignored from then on;
+  the exit trap restores first and only then stops the build or test run in progress, then
+  removes its temp file and the lock. What stays open: a signal that arrives in the few
+  instructions between the first signal and the trap's first command (bash runs a trap only
+  at a command boundary), and `kill -9`, which no trap sees;
+- runs each build and test run in the background in its own process group and waits: `sh`
+  runs a trap only between commands, and stopping the group also stops what the command
+  started (the apps `bun` launched). Job control (`set -m`) is on only from that command's
+  start to the end of the wait (and in the exit trap): every other command (`git`, `find`,
+  `bun -e`) stays in the runner's process group, so a Ctrl-C there reaches the runner's trap
+  instead of killing only that command. Job control during the wait also avoids a bash 3.2
+  bug: without it, `wait` installs bash's own `SIGINT` handler, and an `INT` arriving just
+  after another signal ended the wait hung or crashed the shell before any trap ran (`TERM`
+  then `INT`: about half of the runs in a loop, also with the round-2 traps);
 - checks that the app's JS bundle is newer than the patch (the bundle phase runs on every
   build), so a stale bundle can't make a JS patch "survive";
-- reads the red tests from bun's JUnit report (`--reporter=junit`), not its console lines;
+- reads the red tests from the JUnit report of `e2e-run.sh`'s gating run, not its console
+  lines; quarantined tests (`e2e/quarantine.json`) run apart and can't make a patch red or
+  the baseline fail;
 - prints per patch the patch's comment, `applied`, the build time, one verdict and the time,
   then a summary. The verdicts:
 
@@ -70,8 +83,9 @@ The runner:
 
   It exits 1 if any patch fails the run, 2 for a setup error (dirty tree, a patch that
   doesn't apply, lock taken, baseline not green);
-- logs everything in `build/sabotage/logs/` (`<patch>.build.log`, `.test.log`, `.junit.xml`,
-  `.failed`).
+- logs everything in `build/sabotage/logs/` (`<patch>.build.log`, `.test.log`, `.failed`),
+  and keeps each suite's run folder (JUnit report and the failure artifacts of step 5) in
+  `build/sabotage/runs/<patch>/`, replaced on the next run.
 
 **Known survivors.** A line `Known survivor: <reason>` in a patch's comment marks a patch no
 black-box test can catch. It stays in the set and is built and run every time, so a change
@@ -91,8 +105,10 @@ Tested (each time `git status` clean afterwards, no temp file, the lock gone):
 A shell started in the background with `&` ignores `INT`, and `sh` can't trap a signal
 ignored on entry: stop such a run with `TERM`, or start it in the foreground.
 
-**The shared lock.** The runner takes `$TMPDIR/sol-e2e-burnin.lock` itself and fails at
-once (exit 2) if another session holds it; it never waits. It skips the lock when `CI` is
+**The shared lock.** The runner takes `$TMPDIR/sol-e2e-burnin.lock` itself with step 5's
+protocol (`scripts/e2e-burnin.sh`): `mkdir` with its pid inside; a lock whose pid is gone is
+taken over under `$TMPDIR/sol-e2e-burnin.lock.takeover`; a lock without a pid (a plain `mkdir`
+by hand) never is. It fails at once (exit 2) if another session holds it; it never waits. It skips the lock when `CI` is
 set (a CI job has its machine to itself) or with `--no-lock`. Timings here were measured
 while other sessions built on the same Mac (load averages up to 200+), so they are noisy:
 the unpatched suite took 32–65 s against step 3's 31 s.
@@ -101,7 +117,7 @@ the unpatched suite took 32–65 s against step 3's 31 s.
 
 Each patch starts with a comment saying what it breaks (text before the first `diff --git`,
 which `git apply` ignores), was made with `git diff -U1` from the worktree, and applies to
-`origin/main` (3683c20). Results from the full runs on this branch (two runs, same counts):
+`origin/main` (55011e6, step 5 included; first made on 3683c20). Results from the full runs on this branch (two runs, same counts):
 
 | Patch | Breaks | Red | Red tests |
 |---|---|---|---|
@@ -192,14 +208,17 @@ demand. Both stay in the set, marked as known survivors.
   picked through `__STRYKER_ACTIVE_MUTANT__`, which bun passes to the code) and runs the whole
   command per mutant, with no per-test coverage. That's fine here: `bun test src` takes about
   0.2 s.
-- The sandbox holds only `src/`, `package.json`, `tsconfig.json` and `bunfig.toml`
-  (`node_modules` is linked): copying `build/` and `macos/Pods` would take minutes. It lives
+- The sandbox holds only `src/`, `package.json` and `tsconfig.json` (`node_modules` is
+  linked): copying `build/` and `macos/Pods` would take minutes. Not `bunfig.toml`: since
+  step 5 it preloads `e2e/driver/preload.ts`, which isn't in the sandbox, and `bun test src`
+  needs none of it. The sandbox lives
   in `build/mutation/stryker-tmp/`; Stryker removes it when it finishes, and the script
   removes what is left once Stryker has exited, also when the run is stopped (the root
   `tsconfig.json` would type-check the instrumented copies).
 - Prints Stryker's table and the score against the advisory 70% line, writes
-  `build/mutation/report.html` and `report.json`, and exits 0 unless Stryker fails (a failing
-  dry run, say).
+  `build/mutation/report.html` and `report.json` (an old `report.json` is removed first, so
+  a failed run can't print a stale score), and exits 0 unless Stryker fails (a failing dry
+  run, say).
 
 Measured (loaded Mac):
 
@@ -274,6 +293,13 @@ For Phase 2 (another session):
   in the background).
 - An overall time limit: the runner has none on `xcodebuild` or `bun test` (a hung build
   would hang the run). Set the job's `timeout-minutes` in the workflow.
+- The acceptance lock (`e2e/tools/gates.ts`, step 5) covers `e2e/sabotage/` but not
+  `scripts/sabotage.sh`, so a PR could weaken the runner (say, count `SURVIVED` as a pass)
+  without `[acceptance-change]`. Add it to the gate's locked paths (a step 5 file, so not
+  changed here).
+- Failure artifacts cost time in sabotage runs: step 5's preload gathers them for every
+  failing test, and two patches fail most of the suite. There is no switch to skip them
+  without a driver change; the cost is under *Result*.
 
 Later:
 
