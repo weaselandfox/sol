@@ -15,9 +15,12 @@ session.
 - **Runner** (`scripts/sabotage.sh`): builds the unpatched app and requires a green suite,
   then for each patch applies it, builds, runs the suite the way the gate does
   (`scripts/e2e-run.sh`: random order, quarantined tests apart and non-gating, acceptance
-  tests excluded) and requires at least one failing test, then restores the tree. The full set took
-  **16 min 9 s** on the final branch (18 min 20 s in the first round; baseline included) and
-  exits 0; per patch 1–4 min.
+  tests excluded) and requires at least one failing test, then restores the tree. The full
+  set took **16 min 38 s** after the rebase on step 5 (16 min 9 s before it, 18 min 20 s in
+  the first round; baseline included) and exits 0; per patch 1–4 min. About 5 min of it is
+  step 5's failure artifacts, gathered for every failing test: `config-root-ignored`'s suite
+  took 217 s and `enter-not-swallowed`'s 160 s (100 and 66 failures), against 35–51 s for
+  the others; they left 27 MB in `build/sabotage/runs/`.
 - **Mutation report** (`scripts/mutation.sh`): StrykerJS 10.2.0 through `bunx`, on the `src/`
   lines changed since the merge base, killed by the unit tests (`bun test src`). Advisory at
   70%, always exits 0 unless Stryker can't run. On the fork's own `src/` changes it scores
@@ -100,31 +103,47 @@ Tested (each time `git status` clean afterwards, no temp file, the lock gone):
   the fix a second signal there killed the shell with the patch still applied;
 - mid-build with two `INT`s while `swift-frontend` compiled (exit 130; no process with the
   worktree's path left);
-- mid-suite with `INT` (exit 130; no `sol-e2e` from `build/sabotage` left running).
+- mid-suite with `INT` (exit 130; no `sol-e2e` from `build/sabotage` left running);
+- round 3, two signals 0–50 ms apart while a stand-in child waited in `run()`, in a scratch
+  repo with the runner's own functions and traps: `TERM TERM`, `TERM HUP TERM`, `INT INT`,
+  `INT TERM`, `TERM INT` and `HUP INT`, 100 runs each: **0 of 600** lost the restore, left
+  the lock or the child, or hung. The same loop with the round-2 traps (or with job control
+  off during the wait) hung or crashed in about half of the `TERM INT` and `HUP INT` runs;
+  with signals during a foreground command instead (`TERM INT`, `INT INT`, `TERM TERM`, 30
+  each): 0 of 90;
+- round 3, in a pty (`script`, Ctrl-C typed as `^C`): during a foreground command the
+  command and then the runner's trap ran (exit 130, tree restored, lock gone); during
+  `run()` the child had its own process group, the Ctrl-C reached the trap, and the group
+  was stopped (nothing left); two Ctrl-Cs 0–40 ms apart during `run()`: 20 of 20 clean;
+- the lock: a plain `mkdir` lock and a live pid are refused (exit 2), a dead pid's lock is
+  taken over and released at the end.
 
 A shell started in the background with `&` ignores `INT`, and `sh` can't trap a signal
 ignored on entry: stop such a run with `TERM`, or start it in the foreground.
 
 **The shared lock.** The runner takes `$TMPDIR/sol-e2e-burnin.lock` itself with step 5's
 protocol (`scripts/e2e-burnin.sh`): `mkdir` with its pid inside; a lock whose pid is gone is
-taken over under `$TMPDIR/sol-e2e-burnin.lock.takeover`; a lock without a pid (a plain `mkdir`
-by hand) never is. It fails at once (exit 2) if another session holds it; it never waits. It skips the lock when `CI` is
-set (a CI job has its machine to itself) or with `--no-lock`. Timings here were measured
-while other sessions built on the same Mac (load averages up to 200+), so they are noisy:
-the unpatched suite took 32–65 s against step 3's 31 s.
+taken over under `$TMPDIR/sol-e2e-burnin.lock.takeover`; a lock without a pid (a plain
+`mkdir` by hand) never is. It fails at once (exit 2) if another session holds it; it never
+waits. It skips the lock when `CI` is set (a CI job has its machine to itself) or with
+`--no-lock`. Timings here were measured while other sessions built and burned in on the same
+Mac (load averages up to 200+ in the first rounds, 3–13 in round 3), so they are noisy: the
+unpatched suite took 32–65 s against step 3's 31 s (36 s after the rebase).
 
 ## The patches
 
 Each patch starts with a comment saying what it breaks (text before the first `diff --git`,
 which `git apply` ignores), was made with `git diff -U1` from the worktree, and applies to
-`origin/main` (55011e6, step 5 included; first made on 3683c20). Results from the full runs on this branch (two runs, same counts):
+`origin/main` (55011e6, step 5 included; first made on 3683c20). Red counts from the full
+run after the rebase (101 tests, random order); the two runs before it (95 tests, file
+order) had the same counts except `config-root-ignored` 93 and `enter-not-swallowed` 58:
 
 | Patch | Breaks | Red | Red tests |
 |---|---|---|---|
 | `copied-result-garbled` | Enter on a calculator result copies `2+2 (4)` instead of `4 (2+2)` (`formatTemporaryResultForClipboard`) | 3 | copying a result: Enter copies…, `ip`…; reset: leaves a query, a copied result… |
-| `enter-not-swallowed` | The key monitor stops swallowing Enter (`handledKeys` in `HotKeyManager.swift`) | 58 | Enter reaches the field, which loses the focus; the next test's `reset` then can't focus the search field (56 of the 58 fail there) |
+| `enter-not-swallowed` | The key monitor stops swallowing Enter (`handledKeys` in `HotKeyManager.swift`) | 66 | Enter reaches the field, which loses the focus; the next test's `reset` then can't focus the search field (64 of the 66 fail there; the count depends on the order) |
 | `onhide-not-emitted` | `hideWindow` no longer emits `onHide` (native, `PanelManager.swift`) | 3 | keyboard navigation: Escape hides Sol and clears the query; clipboard history: typing filters…; emoji: a used emoji comes first… |
-| `config-root-ignored` | `config.json` and `state.json` go to the default location, `~/.config/sol` of the home directory (`src/stores/config.ts`) | 93 | The fixture's config isn't read, so Sol starts with onboarding and `reset` can't focus the search field; only 2 tests pass |
+| `config-root-ignored` | `config.json` and `state.json` go to the default location, `~/.config/sol` of the home directory (`src/stores/config.ts`) | 100 | The fixture's config isn't read, so Sol starts with onboarding and `reset` can't focus the search field; only 1 test passes |
 | `reset-skips-index-wait` | `reset` no longer waits for the file index (`src/testing/bridge.ts`: no `await` on `indexPaths`, no `hasIndexedContent`) | 0 | known survivor (below) |
 | `loadingbar-js-driver` | `LoadingBar` back on the JS driver (`useNativeDriver: false`) | 0 | known survivor (below) |
 | `escape-does-not-hide` | Escape no longer hides from search, emoji, scratchpad, clipboard (`keystroke.store.ts`) | 3 | Escape hides Sol and clears the query; scratchpad: … Escape hides and keeps it; spike: Escape goes through the native key handler |
