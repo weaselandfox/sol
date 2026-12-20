@@ -94,7 +94,8 @@ export async function typeText(text: string): Promise<void> {
 
 /** A text field in Sol's windows, read through the Accessibility tree. */
 export type Field = { role: string; value?: string; placeholder?: string };
-export type PanelState = { running: boolean; fields: Field[] };
+/** `changing`: a window came or went while it was read (its elements vanished); read again. */
+export type PanelState = { running: boolean; fields: Field[]; changing?: boolean };
 
 /** Sol's process and the text fields of its on-screen windows (none while the panel is hidden). */
 export async function panel(): Promise<PanelState> {
@@ -102,16 +103,21 @@ export async function panel(): Promise<PanelState> {
 		await jxa(`
 			const procs = Application("System Events").applicationProcesses.whose({ bundleIdentifier: ${JSON.stringify(SOL_BUNDLE_ID)} })();
 			const out = { running: procs.length > 0, fields: [] };
-			for (const w of procs.length ? procs[0].windows() : []) {
-				for (const e of w.entireContents()) {
-					let role;
-					try { role = e.role(); } catch (_) { continue; }
-					if (role !== "AXTextField" && role !== "AXTextArea") continue;
-					const field = { role };
-					try { field.value = e.value(); } catch (_) {}
-					try { field.placeholder = e.attributes.byName("AXPlaceholderValue").value(); } catch (_) {}
-					out.fields.push(field);
+			try {
+				for (const w of procs.length ? procs[0].windows() : []) {
+					for (const e of w.entireContents()) {
+						let role;
+						try { role = e.role(); } catch (_) { continue; }
+						if (role !== "AXTextField" && role !== "AXTextArea") continue;
+						const field = { role };
+						try { field.value = e.value(); } catch (_) {}
+						try { field.placeholder = e.attributes.byName("AXPlaceholderValue").value(); } catch (_) {}
+						out.fields.push(field);
+					}
 				}
+			} catch (error) {
+				out.changing = true;
+				out.error = String(error);
 			}
 			JSON.stringify(out);
 		`),
@@ -124,6 +130,7 @@ export async function expectPanel(placeholder: string, value?: string, timeout =
 	return waitFor(
 		async () => {
 			last = await panel();
+			if (last.changing) return undefined;
 			return last.fields.find((f) => f.placeholder === placeholder && (value === undefined || f.value === value));
 		},
 		() => `Sol's panel with a "${placeholder}" field${value === undefined ? "" : ` holding "${value}"`} (seen: ${JSON.stringify(last)})`,
@@ -138,7 +145,7 @@ export async function expectPanelHidden(timeout = OS_WAIT_MS): Promise<void> {
 	await waitFor(
 		async () => {
 			last = await panel();
-			return last.running && last.fields.length === 0 ? true : undefined;
+			return last.running && !last.changing && last.fields.length === 0 ? true : undefined;
 		},
 		() => `Sol's panel to be hidden (seen: ${JSON.stringify(last)})`,
 		timeout,
@@ -194,7 +201,8 @@ export async function expectTextEdit(expected: string, timeout = OS_WAIT_MS): Pr
 	let last = "";
 	await waitFor(
 		async () => {
-			last = await textEditText();
+			// A document window that is still opening has no text area yet: read again.
+			last = await textEditText().catch((error: Error) => `<${error.message}>`);
 			return last === expected ? true : undefined;
 		},
 		() => `TextEdit to hold ${JSON.stringify(expected)} (holds: ${JSON.stringify(last)})`,
