@@ -1,0 +1,301 @@
+# Spec 0, step 4: coverage map and change-based selection
+
+Done on 2026-12-20. Step 4 of [spec 0](specs/00-e2e-test-suite.md) (§ D, wired as § G asks);
+step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
+[`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 4.
+
+## Result
+
+- **Per-test coverage, JS and native.** The E2E build counts what runs: istanbul counters in
+  every JS module under `src/` (`src/testing/` left out), LLVM coverage in the app's own Swift
+  and Objective-C (`macos/sol-macOS/`, not the pods). **Protocol 4** adds `coverage`: the JS
+  files run since the last reset, and the native raw profile written where the driver asks
+  (`PROTOCOL.md` → *Coverage*). The app exits with `_exit`, so nothing relies on the profile
+  runtime's dump at exit.
+- **The driver collects it only when asked:** with `SOL_E2E_COVERAGE_DIR` set, `setupSol`
+  records what the app ran at launch and in each test (its reset included), and what a test
+  ran before a `relaunch()` (`e2e/driver/coverage.ts`). Without it the hooks return at once.
+- **The map** (`build/e2e-coverage/map.json`, gitignored, per worktree): for every test file,
+  the files its app ran at launch and, per test (full name, as `bun test -t` sees it), the
+  repo-relative source files it ran. Rebuilt by every passing full run, with the commit it
+  was built at and the files that were uncommitted then. Today: 90 tests,
+  84 source files (53 JS, 31 native).
+- **`scripts/test-affected.sh`** (logic in `e2e/affected/`) runs what a change can affect and
+  prints why each test runs; a full run when the change needs one.
+- **`scripts/check.sh`** calls it in one line: the affected e2e tests and a 20× burn-in of new
+  or changed tests are now part of "done".
+- **`--changed-tests`** lists the new or changed tests since the base, for the red→green proof
+  (`check.sh --prove`, Phase 2; below).
+
+## Using it
+
+```sh
+./scripts/test-affected.sh --plan        # what would run and why; runs nothing
+./scripts/test-affected.sh               # unit + affected e2e + burn-in (builds the E2E app)
+./scripts/test-affected.sh --full        # everything, and rebuild the map
+./scripts/test-affected.sh --no-build    # test the E2E app already in build/
+./scripts/test-affected.sh --base HEAD   # only the uncommitted changes
+./scripts/test-affected.sh --changed-tests
+./scripts/check.sh                       # all checks, these included
+```
+
+- **Changes** are the diff against the merge base with `origin/main` (or `--base <ref>`),
+  plus staged, unstaged and untracked files. A rename counts as a delete and an add.
+- **The E2E app** is built with `scripts/e2e-build.sh` unless the last build made by this
+  script had the same inputs (`build/e2e-coverage/build-stamp.json`: a hash of `src/`,
+  `macos/`, the JS build config, `package.json`, `bun.lock`, `patches/`, the build script,
+  and the app's timestamp). With `$SOL_E2E_APP` set, that app is tested and never built.
+- **`check.sh --no-build`** skips both builds: e2e runs against the E2E app already in
+  `build/` (with a warning if it may be older than the changes) or, if there is none, is
+  skipped with a note. Use it for a quick pass; "done" needs a check without it.
+- In `check.sh` the unit tests run in full in check.sh's own first step, so the script leaves
+  them out there (`--check`); on its own it runs `bun test --changed=<base> src`.
+- **Reading the output:** each changed file gets a note (`app code`, `docs`, `test file: 2 new
+  or changed`, `app code, not in the map`, …); each selected test is listed under its file
+  with `← reasons` (`smoke`, `runs src/lib/translator.ts`, `new or changed`, …); a full run
+  lists what forced it. Then the `bun test` command that runs, exactly.
+
+### How it decides
+
+| A changed file | Means |
+|---|---|
+| `src/**`, `macos/**` (app code) | The tests whose coverage contains it. **Full run** if no test ran it (not in the map). |
+| `package.json`, `bun.lock`, `bunfig.toml`, `mise.toml`, `Gemfile*`, `babel/metro/tailwind.config.js`, `app.json`, `index.js`, `tsconfig*.json`, `patches/`, `macos/Podfile*`, `*.pbxproj`, `*.xcscheme`, `*.xcconfig`, `e2e/driver/`, `e2e/fixtures/`, `e2e/affected/`, other `e2e/*.ts` helpers, `macos/sol-macOS/Testing/`, `src/testing/`, `scripts/test-affected.sh`, `scripts/e2e-build.sh` | **Full run** (build or test infrastructure). |
+| `bunfig.toml` that only removes `e2e/acceptance/spec-0N.test.ts` lines | Not a full run: those files' tests become changed tests (run and burned in). |
+| `e2e/**/*.test.ts` | Its new or changed tests run and are burned in; a change outside the tests (imports, helpers, the fixture) counts for every test in the file. A file `bunfig.toml` ignores isn't run. |
+| `*.md`, `docs/`, `LICENSE`, `Header.jpg` | Nothing (docs). |
+| `src/**/*.test.*`, `src/**/*.d.ts`, anything else (`.github/`, `fastlane/`, `biome.json`, other scripts) | Nothing for e2e (unit tests pick up their own). |
+
+Then: **always the `@smoke` set**; **full run** also when there is no map yet, or a commit
+message in `base..HEAD` says `[full-e2e]`. With app code changed, also every test of a file
+that collects no coverage (`launch.test.ts`, `spike.test.ts`: they launch their own apps) and
+every test the map doesn't know yet. A full run rebuilds the map when it passes. Docs-only
+changes run the smoke set alone.
+
+## Three real cases
+
+From `--plan` on this branch's head (this file not yet committed, so it shows as a docs change),
+map built at `53293a6` (plus this file, uncommitted then), with one uncommitted edit
+each and `--base HEAD`, so only that edit and this file count (output as printed, lists cut where
+marked).
+
+**A code change** (a comment added to `src/lib/translator.ts`):
+
+```
+== affected tests (scripts/test-affected.sh; docs/fork/e2e-step4.md)
+base 53293a650; map built at 53293a650 (with uncommitted changes) on 2026-12-20 13:00 UTC
+changes (2):
+  docs/fork/e2e-step4.md  docs
+  src/lib/translator.ts   app code
+run: 19 of 97 e2e tests in 10 files
+  e2e/characterization/calculator.test.ts
+    calculator an expression shows its value above the results, with the expression @smoke  ← smoke
+    copying a result Today: Enter copies the value with the expression, toasts and hides (spec 2) @smoke  ← smoke
+  e2e/characterization/clipboard.test.ts
+    clipboard history copies are listed newest first; Enter pastes the selected one and hides @smoke  ← smoke
+  e2e/characterization/emoji.test.ts
+    emoji picker search by name; Enter inserts the selected emoji and hides @smoke  ← smoke
+  e2e/characterization/file-search.test.ts
+    file search finds files and folders by name, sorted by name; Enter opens the first @smoke  ← smoke
+  e2e/characterization/network.test.ts
+    translate ⇧Enter translates the query into both languages; Enter copies the selected one @smoke  ← smoke; runs src/lib/translator.ts
+    translate Down wraps around the two results  ← runs src/lib/translator.ts
+  e2e/characterization/quick-links.test.ts
+    quick links a quick link is listed by name and Enter opens its link @smoke  ← smoke
+  e2e/characterization/search.test.ts
+    app search and launch an app is listed by name; Enter opens it and hides Sol @smoke  ← smoke
+    keyboard navigation Down and Up move the selection; Enter runs the selected row @smoke  ← smoke
+    web-search fallback Enter with no results searches the web with Google and hides Sol @smoke  ← smoke
+  e2e/characterization/window-manager.test.ts
+    window manager halves and full screen @smoke  ← smoke
+  e2e/launch.test.ts
+    the fixture's clock holds from launch, before any reset  ← collects no coverage (launches its own apps); code changed
+  e2e/spike.test.ts
+    spike the panel shows without becoming key or activating the app  ← collects no coverage (launches its own apps); code changed
+    spike 2+2 typed through the key handler shows 4  ← collects no coverage (launches its own apps); code changed
+    spike a second instance is independent  ← collects no coverage (launches its own apps); code changed
+    spike Enter copies the result to the app's own clipboard and hides  ← collects no coverage (launches its own apps); code changed
+    spike Escape goes through the native key handler  ← collects no coverage (launches its own apps); code changed
+    spike neither instance ever became the frontmost app or got a key window  ← collects no coverage (launches its own apps); code changed
+burn-in: no new or changed tests
+```
+
+**An unmapped file** (a comment added to `src/lib/weather.ts`, which no test runs; it isn't
+even in the bundle today):
+
+```
+== affected tests (scripts/test-affected.sh; docs/fork/e2e-step4.md)
+base 53293a650; map built at 53293a650 (with uncommitted changes) on 2026-12-20 13:00 UTC
+changes (2):
+  docs/fork/e2e-step4.md  docs
+  src/lib/weather.ts      app code, not in the map
+run: all 97 e2e tests, and rebuild the map. Full run because:
+  src/lib/weather.ts is not in the map
+burn-in: no new or changed tests
+```
+
+**Docs only** (a line added to `docs/fork/analysis.md`):
+
+```
+== affected tests (scripts/test-affected.sh; docs/fork/e2e-step4.md)
+base 53293a650; map built at 53293a650 (with uncommitted changes) on 2026-12-20 13:00 UTC
+changes (2):
+  docs/fork/analysis.md   docs
+  docs/fork/e2e-step4.md  docs
+docs only: smoke only
+run: 11 of 97 e2e tests in 8 files
+  e2e/characterization/calculator.test.ts
+    calculator an expression shows its value above the results, with the expression @smoke  ← smoke
+  … (the other 10 @smoke tests, as in the first case)
+burn-in: no new or changed tests
+```
+
+## For `check.sh --prove` (Phase 2)
+
+```sh
+./scripts/test-affected.sh --changed-tests [--base <ref>]
+```
+
+prints one line per new or changed test since the base (default: the merge base with
+`origin/main`; the working tree counts), and nothing else, sorted by file in source order:
+
+```
+<file>\t<full test name>\t<bun test -t pattern>
+```
+
+- `<file>` is repo-relative; `<full test name>` is the `describe` names and the test's,
+  joined by spaces, as bun reports it. A part computed at run time keeps its source
+  (`spec 1: calculator separators ${query} shows ${value}`), and the pattern matches it with
+  `.*` there.
+- `<bun test -t pattern>` is an anchored regular expression for that test alone.
+- It lists the tests of acceptance files a `bunfig.toml` change turns on (all of them), and
+  every test of a file changed outside its tests. Files `bunfig.toml` still ignores and
+  deleted tests aren't listed. Exit status 0 (2 if git fails).
+
+`--prove` should, for each line, run `bun test <file> -t '<pattern>' --path-ignore-patterns=`
+(the empty ignore list lets it run an acceptance file the base's `bunfig.toml` still
+ignores) once with `SOL_E2E_APP` pointing at an E2E build of the base commit, expecting a
+failure, and once against the head's build, expecting a pass. Two things to handle there:
+a base build that speaks an older protocol fails at `hello`, which is the wrong kind of
+failure (check the reason); and acceptance tests that already pass on the base (step 3
+lists them) aren't new behaviour and can't go red.
+
+## Decisions and deviations
+
+- **Coverage is always on in the E2E build**, not a separate instrumented build. Measured
+  below: it costs about 5 s (+15 %) of a ~35 s full suite and +25 % of the per-test median on the full suite and about 4 s on a build, so one build
+  serves normal runs and map rebuilds alike, and a full run never needs a second, cold build
+  (a separate derived-data directory would rebuild every pod first). What the E2E
+  configuration sets in `project.pbxproj`: `CLANG_COVERAGE_MAPPING = YES` (Xcode's own
+  coverage switch: `-profile-generate -profile-coverage-mapping` for Swift,
+  `-fprofile-instr-generate -fcoverage-mapping` for clang, the profile runtime at link time,
+  for the app target only), `SOL_E2E_COVERAGE` (compiles the calls into the runtime) and
+  `BUNDLE_CONFIG` (React Native's bundle script then uses
+  `src/testing/metro.coverage.config.js`). Debug and Release don't change: check.sh's
+  `SOL_E2E` check and its "no bridge in the debug build" check still pass.
+- **JS instrumentation through its own Metro config**, not `babel.config.js`: the config wraps
+  `metro.config.js` and swaps in `src/testing/coverage-transformer.js` (React Native's Babel
+  transformer plus `babel-plugin-istanbul` for `src/`), so no upstream file changes.
+  `babel-plugin-istanbul` comes with `babel-jest`, already a dev dependency; adding it to
+  `package.json` made bun re-hoist unrelated packages in `bun.lock` (`js-yaml` 4 → 3 at the
+  top), so it stays a transitive one.
+- **The instrumented bundle doesn't use Metro's shared cache** (`cacheStores: []`). Metro's
+  cache key leaves out `babelTransformerPath` (NativeWind's transformer has no
+  `getCacheKey`), and the cache lives in `$TMPDIR`, shared by every Sol build on the Mac. The
+  first instrumented build without this came out with only 30 of its 78 `src/` modules
+  instrumented (run alone, the transformer instruments all of them): most likely the other
+  48 came from a build running at the same time in another worktree, which in turn could
+  have picked up the 30 instrumented ones. The bundle script passes `--reset-cache` anyway, so nothing is lost. (Any build that
+  ran next to that one, on 2026-12-20 around 13:13, is worth rebuilding.)
+- **Native files from functions:** one `llvm-cov export` gives each instrumented function's
+  file; each test's profile then needs only `llvm-profdata show --covered` (file-local
+  functions carry their file in their name). That takes the map build from about 1.5 s per
+  test (`llvm-cov export` per profile) to under half a second for the whole run.
+- **Which test a record belongs to comes from bun's JUnit report.** bun gives an `afterEach`
+  no test name, so the driver appends records in the order tests finish, and the map pairs
+  them with the report's tests, file by file (the report lists them in the order they ran;
+  seen also with `--randomize`, on a small file). If the counts differ the map isn't written: it must never name the
+  wrong test. Only a passing full run writes it.
+- **The app runs in its config root.** The LLVM profile runtime creates an empty
+  `default.profraw` in the working directory at launch; the driver now starts the app with
+  its config root as working directory (`PROTOCOL.md` → *Launching*), so nothing lands in the
+  repo.
+- **Selection is per test, not per file.** The map has test granularity, and a test file
+  holds tests of many areas (`search.test.ts` has 17), so a file-level selection would run
+  most of the suite for most changes. One `bun test <files> -t '^(?:…)$'` runs the selected
+  tests; a name shared by two selected files runs in both (a harmless extra). bun still
+  launches one app per file that has a selected test, which dominates small selections.
+- **Launch coverage.** What the app runs while starting (module top levels, store
+  constructors, listeners being registered) runs once per file, before any test, so it
+  can't be put on one test. The map keeps it per file. A changed file that only the start
+  runs selects every test; a file tests run selects those tests (and isn't also charged to
+  the launch, or every change to `ui.store.tsx` would run everything). So a change to the
+  start-up part of a file that tests also run selects only those tests: smoke and the full
+  runs on `main` and in CI are the net for that. The `@relaunch` test's second start counts
+  as a launch too.
+- **`e2e/fixtures/` changes run everything**: a fixture is input to every test that uses it,
+  and the map doesn't record which fixture files a test read.
+- **`bun test --changed=<base>`** (bun 1.4.5) runs the test files that import a changed file,
+  directly or not, comparing against `<base>` with commits, staged, unstaged and untracked
+  files (checked with a commit and an uncommitted edit to `src/lib/clock.ts`). That is what
+  spec 0 asks, so it is used as is.
+- **New and changed tests** come from the test files' source (TypeScript's parser,
+  `e2e/affected/tests.ts`): a test is new or changed when its call's text differs from the
+  base's; a change outside the tests counts for all of them. `test.each` tables aren't read as
+  tests (a change to one counts as a change outside the tests).
+- **The selection's own tests** (`e2e/affected/affected.test.ts`, 28 tests, no app) live in
+  `e2e/` for its tsconfig and bun types, so `bun test e2e` runs them; the selection never
+  picks them (a change to `e2e/affected/` is a full run anyway). A guard-rail that wants
+  every e2e test to assert on the app should skip that folder.
+- Upstream files: none. Fork hot spots: `E2EBridge.swift` (protocol 4, one `case`),
+  `src/testing/bridge.ts` (one handler), `e2e/driver/index.ts` (protocol 4, the hooks in
+  `setupSol` and `relaunch`, the working directory), `project.pbxproj` (the new file and three
+  settings of the E2E configuration), `check.sh` (one line).
+
+## Timings
+
+Measured on 2026-12-20 holding the shared burn-in lock, Apple Silicon, 10 cores, on a Mac
+other sessions kept building on; load average (1 min) in brackets. "Plain" is this branch's
+E2E build with the three coverage settings taken out of `project.pbxproj`; the plain suite
+has one expected failure (the `coverage` protocol test needs an instrumented build). Single
+samples: two runs at load 59 and 93 are left out of the comparison and listed as such.
+
+| | Plain E2E build | Instrumented (this step) |
+|---|---|---|
+| Build, app target rebuilt (a Swift flag changed) | 31 s (5.9) | 32 s (9.7) |
+| Build, nothing changed (the bundle is always rebuilt) | 23 s (8.0) | 27 s (9.8) |
+| JS bundle | 5.08 MB | 5.57 MB |
+| Full suite, `bun test e2e` (97 app tests and 28 selection tests) | 35.8 s (7.4), 34.3 s (6.1) | 40.2 s (6.5); 82 s at load 59 |
+| Per-test median, 97 app tests | 184 ms, 174 ms | 225 ms; 473 ms at load 59 |
+| Full suite collecting coverage (`SOL_E2E_COVERAGE_DIR`, the map's full run) | | 40.2 s, median 210 ms (~5, in `check.sh`); 114 s at load 93 |
+| Map build from a run (104 records: 13 launches, one of them a relaunch; 1 part; 90 tests) | | 0.2–0.45 s |
+
+So coverage costs the normal suite about 5 s (+15 %) of wall time and 40–50 ms (+25 %) of
+per-test median, and a build about 4 s (istanbul in the bundle); collecting it costs nothing
+measurable on top. Both stay well inside spec 0's limits (under 2 minutes, median under
+0.5 s), which is why it is always on.
+
+Other runs:
+
+| | Result |
+|---|---|
+| Burn-in, `bun test e2e --rerun-each 20` (acceptance excluded) | 2500 of 2500 passed (125 × 20), 807 s; load went from 93 to 4 during it; no new crash report |
+| `./scripts/check.sh` on this branch | passed in 243 s (4): debug build, E2E build, full run and map (125 pass, 40.2 s), burn-in of `protocol.test.ts` (540 of 540, its imports changed so all 27 tests count as changed) |
+| A one-file change (`src/lib/translator.ts`, 19 tests in 10 files) | 22.8 s (10–25): most of it is ten app launches (bun starts one per file with a selected test) and the spike's instances |
+| Docs only (the 11 `@smoke` tests, 8 files) | about 10 s (step 3's smoke timing) |
+
+## Still open
+
+- Line-level selection (istanbul and LLVM both know lines) would tell a change to a file's
+  start-up code from one in a function a test runs, and select less for big files like
+  `ui.store.tsx`. Not needed yet.
+- The map is per worktree and starts empty, so a new worktree's first check is a full run.
+  CI (step 7) can rebuild it on `main` and keep it as an artifact.
+- Random-order runs (step 5) pair records through the JUnit report, which follows the order
+  tests ran; check that once step 5 is in.
+- The timings above are single samples on a shared, busy Mac; repeat the plain vs.
+  instrumented comparison on a quiet machine (or in CI) before relying on the exact cost.
+- Small selections are dominated by app launches (one per selected file, ~0.8 s) and by
+  `launch.test.ts` and `spike.test.ts`, which run on every code change because they collect
+  no coverage. Collecting it there (they call `Sol.launch` themselves) would let the map
+  decide for them too.

@@ -274,7 +274,7 @@ function makePlan(base: string, forceFull: boolean): Plan {
 function printPlan(plan: Plan) {
 	const short = (sha: string) => sha.slice(0, 9);
 	const map = plan.map
-		? `map built at ${short(plan.map.commit)}${plan.map.uncommitted.length > 0 ? " (with uncommitted changes)" : ""} on ${plan.map.builtAt.slice(0, 16).replace("T", " ")}`
+		? `map built at ${short(plan.map.commit)}${plan.map.uncommitted.length > 0 ? " (with uncommitted changes)" : ""} on ${plan.map.builtAt.slice(0, 16).replace("T", " ")} UTC`
 		: "no map";
 	console.log(`base ${short(plan.base)}; ${map}`);
 	console.log(`changes (${plan.changes.length}):`);
