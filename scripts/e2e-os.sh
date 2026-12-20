@@ -66,7 +66,8 @@ build() {
   log=build/os-build.log
   # As scripts/run-debug.sh, without Metro or the Apple team: CI has no signing certificate,
   # so sign ad hoc as the E2E configuration does. An xcconfig, because the target sets the
-  # identity per SDK too, which the command line can't override.
+  # identity per SDK too, which the command line can't override. Compilation caching as in the
+  # E2E build (e2e-jobs.yml).
   xcconfig=build/os-signing.xcconfig
   cat >"$xcconfig" <<'XCCONFIG'
 CODE_SIGN_IDENTITY = -
@@ -75,6 +76,7 @@ CODE_SIGN_STYLE = Manual
 DEVELOPMENT_TEAM =
 PROVISIONING_PROFILE_SPECIFIER =
 ENABLE_HARDENED_RUNTIME = NO
+COMPILATION_CACHE_ENABLE_CACHING = YES
 XCCONFIG
   if xcodebuild -workspace macos/sol.xcworkspace -scheme debug -configuration Debug -derivedDataPath build \
       -xcconfig "$xcconfig" FORCE_BUNDLING=YES RCT_NO_LAUNCH_PACKAGER=1 \
@@ -90,9 +92,10 @@ XCCONFIG
 
 grant() {
   # The runner image's SIP is off, so root may write the system TCC database (as its own
-  # configure-tccdb-macos script does). The row's csreq pins the build's ad-hoc signature.
+  # configure-tccdb-macos script does). The csreq pins the build: an ad-hoc signature has only
+  # an implicit designated requirement, its code hash (cdhash H"...").
   csrutil status || true
-  req=$(codesign -d -r- "$APP" 2>&1 | sed -n 's/^designated => //p')
+  req=$(codesign -d -r- "$APP" 2>&1 | sed -n 's/^#* *designated => //p')
   [ -n "$req" ] || { echo "no designated requirement for $APP"; exit 1; }
   echo "designated requirement: $req"
   tmp=$(mktemp -d)

@@ -36,11 +36,13 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
-          key: derived-data-e2e-xcode${{ env.XCODE }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
-          restore-keys: derived-data-e2e-xcode${{ env.XCODE }}-
+          key: derived-data-v2-e2e-xcode${{ env.XCODE }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
+          restore-keys: derived-data-v2-e2e-xcode${{ env.XCODE }}-
 
       - name: Build the E2E app
-        run: ./scripts/e2e-build.sh
+        # Compilation caching: Xcode keys compiles by their inputs' content, so the cached
+        # DerivedData still pays off with a fresh checkout's new file times.
+        run: ./scripts/e2e-build.sh COMPILATION_CACHE_ENABLE_CACHING=YES
 
       - name: Save DerivedData (E2E)
         if: steps.derived-data.outputs.cache-hit != 'true'
@@ -92,8 +94,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
-          key: derived-data-debug-xcode${{ env.XCODE }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
-          restore-keys: derived-data-debug-xcode${{ env.XCODE }}-
+          key: derived-data-v2-debug-xcode${{ env.XCODE }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
+          restore-keys: derived-data-v2-debug-xcode${{ env.XCODE }}-
 
       - name: Build the Debug app (JS bundled, ad-hoc signed)
         run: ./scripts/e2e-os.sh build
