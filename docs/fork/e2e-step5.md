@@ -160,13 +160,14 @@ arguments (the app is started with `-SolConfigRoot <root>`).
   bun 1.4.5: a body failing at 1.7 s of a 2 s limit, then a 1.5 s hook, reports the body's
   error). Tests are unchanged. In `index.ts` the hooks are: the command log in `send`,
   registering running apps, the root's name, and gathering in `setupSol`'s hooks and on a
-  failed launch. Costs: a passing test pays nothing but the command
-  log (0.4 µs a command); one more frame in failure stacks (`preload.ts`). bun's modifiers
-  (`.each`, `.concurrent`, `.serial`, `.skip`, …) are passed on unwrapped, and a test with a
-  `done` callback isn't wrapped. A failure in a test made by `.each`, `.concurrent` or
-  `.serial` would leave no artifacts (and `describe.each` would drop its name from theirs), so
-  the `patterns` gate refuses them in e2e tests; none is used today. To allow one later, wrap
-  it in `preload.ts` like `test` (and lift it from the gate) rather than exempting a file. `bun test src` runs with the preload too and is unaffected (65 tests, same results).
+  failed launch. Costs: a passing test pays nothing but the command log (0.4 µs a command);
+  one more frame in failure stacks (`preload.ts`). bun's modifiers (`.each`, `.concurrent`,
+  `.serial`, `.skip`, …) are passed on unwrapped, and a test with a `done` callback isn't
+  wrapped. A failure in a test made by `.each`, `.concurrent` or `.serial` would leave no
+  artifacts (and `describe.each` would drop its name from theirs), so the `patterns` gate
+  refuses them in e2e tests; none is used today. To allow one later, wrap it in `preload.ts`
+  like `test` (and lift it from the gate) rather than exempting a file. `bun test src` runs
+  with the preload too and is unaffected (65 tests, same results).
 - **The time-limit case** is detected two ways: the body throws after the test's own limit (a
   number or `{ timeout }` as the third argument, else `--timeout` as passed through
   `e2e-run.sh`, else bun's 5 s; a plain `bun test --timeout` isn't seen), or `afterEach` finds
@@ -187,8 +188,11 @@ arguments (the app is started with `-SolConfigRoot <root>`).
   the run (a test outside the selection isn't run anyway), and only the names as bun reports
   them. bun exits 1 when `-t` matches nothing; the wrapper treats that as a pass only when bun
   said its `-t` "matched 0 tests" and the report shows every selected test filtered out by the
-  quarantine (a file that fails to load stays a failure). To read that message the wrapper
-  passes bun's output through itself (colours kept on a terminal).
+  quarantine and the quarantine run did run tests (a file that fails to load, or a `-t` typo
+  that matches nothing, stays a failure). To read that message the wrapper passes bun's output
+  through itself (colours kept on a terminal), writing each piece before reading the next and
+  setting the exit code instead of calling `process.exit()`, so a slow reader of a pipe still
+  gets all of it, with the summary last.
 - **The acceptance lock covers the guard-rails themselves** (`e2e/tools/`, the three
   `scripts/e2e-*.sh`), so a feature PR can't weaken a check, an exemption or the seams list
   without `[acceptance-change]`. `e2e/quarantine.json` stays open: quarantining a flaky test is
@@ -250,7 +254,7 @@ A 20-run burn-in of the round-1 fixes (`33a2820`, `scripts/e2e-burnin.sh 20`, ho
 lock, other sessions busy): all 20 runs passed, 101 tests each, 36 to 50 s a run (median 39 s),
 median per test 156 to 231 ms, slowest test 3.6 s. Its log is not kept in the repository.
 
-The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (52); `e2e-run.sh` adds
+The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (57); `e2e-run.sh` adds
 about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
 
 ## Still open
@@ -278,3 +282,8 @@ Known limits of the checks:
   id, say) needs a new pattern.
 - `patterns` checks the driver for skips only (its `click` legitimately retries), and not
   `e2e/tools/`, whose fixtures hold what the checks reject.
+- `patterns` reads raw lines: a comment that spells out a forbidden pattern (`test.only`,
+  `test.each`, the word `retry` in a test) is flagged too; reword the comment.
+- `assertion-exemptions.txt` isn't checked against the tests that exist: an entry for a test
+  that was renamed or removed stays in the list silently (and would exempt a new test of that
+  name). Prune it by hand when a listed test changes.
