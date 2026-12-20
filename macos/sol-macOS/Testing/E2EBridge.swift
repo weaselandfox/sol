@@ -242,6 +242,11 @@
       let description: String
     }
 
+    /// A click target that something else covers at its centre (`click` retries these).
+    struct CoveredError: Error, CustomStringConvertible {
+      let description: String
+    }
+
     private var panel: NSWindow? {
       NSApp.windows.first { $0 is Panel }
     }
@@ -262,16 +267,24 @@
       case "click":
         // Settled first: React has rendered what came before (typed text included), so the
         // element is laid out and its handler sees the current state, as after a user's pause.
-        settle { settled in
-          if case .failure(let error) = settled { return done(.failure(error)) }
-          do {
-            // `element`, not `id`: the request's `id` is its own.
-            try self.click(id: request["element"] as? String, text: request["text"] as? String)
-            done(.success([:]))
-          } catch {
-            done(.failure(error))
+        // While something else covers the element (a layout still moving), settle and retry,
+        // for at most a second.
+        let deadline = now() + 1
+        func attempt() {
+          settle { settled in
+            if case .failure(let error) = settled { return done(.failure(error)) }
+            do {
+              // `element`, not `id`: the request's `id` is its own.
+              try self.click(id: request["element"] as? String, text: request["text"] as? String)
+              done(.success([:]))
+            } catch is CoveredError where self.now() < deadline {
+              attempt()
+            } catch {
+              done(.failure(error))
+            }
           }
         }
+        attempt()
       case "clock":
         var args: [String: Any] = [:]
         if let set = request["set"] { args["set"] = set }
@@ -614,7 +627,7 @@
       // What a real click there would reach: the element itself or something inside it.
       let hit = content.hitTest(content.superview?.convert(center, from: nil) ?? center)
       guard let hit, hit === view || hit.isDescendant(of: view) else {
-        throw BridgeError(description: "the element is covered at its centre (a click would reach \(hit.map { String(describing: type(of: $0)) } ?? "nothing"))")
+        throw CoveredError(description: "the element is covered at its centre (a click would reach \(hit.map { String(describing: type(of: $0)) } ?? "nothing"))")
       }
       // AppKit controls (buttons, switches, sliders, pop-up menus) track the mouse in a loop
       // inside mouseDown that waits for a mouseUp, which would block the main thread here.
