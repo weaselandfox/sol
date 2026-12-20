@@ -1,0 +1,12 @@
+Sabotage: the key monitor no longer swallows Enter. JS still gets the key, but Enter
+also reaches the focused field and AppKit's default handling.
+
+diff --git a/macos/sol-macOS/managers/HotKeyManager.swift b/macos/sol-macOS/managers/HotKeyManager.swift
+index 5205554..477bbc7 100644
+--- a/macos/sol-macOS/managers/HotKeyManager.swift
++++ b/macos/sol-macOS/managers/HotKeyManager.swift
+@@ -6,3 +6,3 @@ import HotKey
+ final class HotKeyManager {
+-  let handledKeys: [UInt16] = [53, 123, 124, 126, 125, 36, 48]
++  let handledKeys: [UInt16] = [53, 123, 124, 126, 125, 48]
+   // j, k, n, p - used as vim/emacs-style up/down aliases when control is held

@@ -1,0 +1,11 @@
+Sabotage: Enter with no results no longer searches the web (only Cmd+Enter does).
+
+diff --git a/src/stores/keystroke.store.ts b/src/stores/keystroke.store.ts
+index 8704b02..9f090f9 100644
+--- a/src/stores/keystroke.store.ts
++++ b/src/stores/keystroke.store.ts
+@@ -329,3 +329,3 @@ export const createKeystrokeStore = (root: IRootStore) => {
+ 							// If there are no visible items, or if the query is a meta (⌘ is pressed) query, open a browser search
+-							if (!root.ui.searchItems.length || meta) {
++							if (meta) {
+ 								if (

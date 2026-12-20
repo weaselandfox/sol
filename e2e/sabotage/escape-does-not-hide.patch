@@ -1,0 +1,10 @@
+Sabotage: Escape no longer hides Sol from search, emoji, scratchpad and clipboard.
+
+diff --git a/src/stores/keystroke.store.ts b/src/stores/keystroke.store.ts
+index 8704b02..64d60fa 100644
+--- a/src/stores/keystroke.store.ts
++++ b/src/stores/keystroke.store.ts
+@@ -448,3 +448,2 @@ export const createKeystrokeStore = (root: IRootStore) => {
+ 						case Widget.GOOGLE_MAP:
+-							solNative.hideWindow();
+ 							break;

@@ -1,0 +1,13 @@
+Sabotage: Enter on a calculator or conversion result copies a garbled text: the
+expression first, then the value ("2+2 (4)" instead of today's "4 (2+2)").
+Spec 2 changes the copied text; its PR adds its own patch ("copies value (query) again").
+
+diff --git a/src/stores/ui.store.helpers.ts b/src/stores/ui.store.helpers.ts
+index 530e9d4..6ba58f0 100644
+--- a/src/stores/ui.store.helpers.ts
++++ b/src/stores/ui.store.helpers.ts
+@@ -503,3 +503,3 @@ export function formatTemporaryResultForClipboard(result: TemporaryResult) {
+ 		return result.secondary
+-			? `${result.value} (${result.secondary})`
++			? `${result.secondary} (${result.value})`
+ 			: result.value;

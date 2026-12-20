@@ -1,0 +1,13 @@
+Sabotage: config.json and state.json ignore the config root and go to the default
+location, ~/.config/sol of the home directory. Safe to build: in the E2E build the home
+directory is the fixture's (<configRoot>/e2e/home), so this never reaches the real one.
+
+diff --git a/src/stores/config.ts b/src/stores/config.ts
+index df9d49b..1c34364 100644
+--- a/src/stores/config.ts
++++ b/src/stores/config.ts
+@@ -3,3 +3,3 @@ import { solNative } from "../lib/SolNative";
+ // Fork: from native, so the E2E build can point it at a temp dir.
+-const CONFIG_DIRECTORY_PATH = solNative.configRoot;
++const CONFIG_DIRECTORY_PATH = `${solNative.homeDirectory}/.config/sol`;
+ const SCRIPTS_DIRECTORY_PATH = `${CONFIG_DIRECTORY_PATH}/scripts`;

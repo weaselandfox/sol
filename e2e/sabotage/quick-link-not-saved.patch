@@ -1,0 +1,10 @@
+Sabotage: Create in the quick-link form saves nothing (the form closes as usual).
+
+diff --git a/src/stores/ui.store.tsx b/src/stores/ui.store.tsx
+index 440dfc0..47ddb45 100644
+--- a/src/stores/ui.store.tsx
++++ b/src/stores/ui.store.tsx
+@@ -646,3 +646,2 @@ export const createUIStore = (root: IRootStore) => {
+ 		createCustomItem: (item: Item) => {
+-			store.customItems.push(item);
+ 		},

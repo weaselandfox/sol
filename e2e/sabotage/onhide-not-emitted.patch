@@ -1,0 +1,11 @@
+Sabotage: hiding the panel no longer emits onHide to JS, so nothing resets on hide
+(the query, the selection, the open widget stay as they were).
+
+diff --git a/macos/sol-macOS/managers/PanelManager.swift b/macos/sol-macOS/managers/PanelManager.swift
+index 28ea9e3..ee14e05 100644
+--- a/macos/sol-macOS/managers/PanelManager.swift
++++ b/macos/sol-macOS/managers/PanelManager.swift
+@@ -46,3 +46,2 @@ enum PreferredScreen {
+     E2E.record("hide")  // Fork: an effect the e2e tests observe
+-    SolEmitter.sharedInstance.onHide()
+     HotKeyManager.shared.settingsHotKey?.isPaused = true
