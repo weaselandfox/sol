@@ -261,8 +261,8 @@ function makePlan(base: string, forceFull: boolean): Plan {
 	}
 	// Head order within each file.
 	for (const [file, picked] of tests) {
-		const order = parsed.get(file)?.tests ?? [];
-		picked.sort((a, b) => order.indexOf(a.test) - order.indexOf(b.test));
+		const order = (parsed.get(file)?.tests ?? []).map((test) => test.pattern);
+		picked.sort((a, b) => order.indexOf(a.test.pattern) - order.indexOf(b.test.pattern));
 	}
 	if (changed.length === 0) notes.push("no changes: smoke only");
 	else if (changeNotes.every((change) => classify(change.path).kind === "docs")) notes.push("docs only: smoke only");
