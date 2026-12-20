@@ -1,0 +1,12 @@
+[test]
+# Acceptance tests of specs not built yet fail by design (e2e/acceptance/, one file per
+# spec): they stay out of normal runs. A spec's PR removes its line here, so its tests join
+# every run from then on. Run them anyway with:
+#   bun test e2e/acceptance --path-ignore-patterns=
+pathIgnorePatterns = [
+	"e2e/acceptance/spec-01.test.ts",
+	"e2e/acceptance/spec-02.test.ts",
+	"e2e/acceptance/spec-03.test.ts",
+	"e2e/acceptance/spec-04.test.ts",
+	"e2e/acceptance/spec-05.test.ts",
+]

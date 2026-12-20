@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
 import { type Subprocess, spawn } from "bun";
 import {
+	appendFileSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -22,7 +23,9 @@ import { inflateSync } from "node:zlib";
 const REPO = resolve(import.meta.dir, "../..");
 const DEFAULT_APP = join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
 const FIXTURES = resolve(import.meta.dir, "../fixtures");
-const PROTOCOL = 2;
+const PROTOCOL = 3;
+/** A file to append each command's round trip to (`{"cmd", "ms"}` per line), for timing tables. */
+const TIMINGS = process.env.SOL_E2E_TIMINGS;
 /** Default time a wait polls before it fails. */
 export const WAIT_MS = 2000;
 
@@ -218,28 +221,16 @@ export function fixtureFiles(fixture: Fixture = {}): { fixture: string; files: R
 export class Sol {
 	private nextId = 1;
 	private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+	private process!: Subprocess;
+	private socket!: WebSocket;
 
 	/** Process id of the app, from `hello`. */
 	pid = 0;
 
 	private constructor(
 		readonly configRoot: string,
-		private readonly process: Subprocess,
-		private readonly socket: WebSocket,
-	) {
-		socket.addEventListener("message", (event) => {
-			const reply = JSON.parse(String(event.data));
-			const waiter = this.pending.get(reply.id);
-			if (!waiter) return;
-			this.pending.delete(reply.id);
-			if (reply.ok) waiter.resolve(reply.result);
-			else waiter.reject(new BridgeError(`${reply.error}`));
-		});
-		socket.addEventListener("close", () => {
-			for (const waiter of this.pending.values()) waiter.reject(new BridgeError("bridge closed"));
-			this.pending.clear();
-		});
-	}
+		private readonly app: string,
+	) {}
 
 	/** Starts an instance with the default fixture, ready for a test (search field focused). */
 	static async launch(options: LaunchOptions = {}): Promise<Sol> {
@@ -254,10 +245,29 @@ export class Sol {
 			mkdirSync(dirname(file), { recursive: true });
 			writeFileSync(file, content);
 		}
+		const sol = new Sol(root, app);
+		await sol.start(options.startTimeout);
+		return sol;
+	}
+
+	/**
+	 * Quits the app and starts it again on the same config root, as a user restarting Sol:
+	 * the new process knows only what the old one persisted there. For tests tagged
+	 * `@relaunch` (spec 0 § E: reset, don't relaunch, except for persistence).
+	 */
+	async relaunch(startTimeout?: number): Promise<void> {
+		await this.stop();
+		await this.start(startTimeout);
+	}
+
+	/** Starts the app on this config root and connects (the root already holds a fixture). */
+	private async start(startTimeout = 20_000): Promise<void> {
+		const root = this.configRoot;
 		const token = crypto.randomUUID();
+		rmSync(join(root, "e2e-bridge.json"), { force: true }); // a previous process's port
 		const child = spawn({
 			cmd: [
-				app,
+				this.app,
 				"-SolConfigRoot", root,
 				"-SolBridgePort", "0",
 				"-SolOSVersion", "26.0",
@@ -270,6 +280,7 @@ export class Sol {
 			stdout: Bun.file(join(root, "app.log")),
 			stderr: Bun.file(join(root, "app.err.log")),
 		});
+		this.process = child;
 		try {
 			const info = await waitFor(
 				() => {
@@ -278,7 +289,7 @@ export class Sol {
 					return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
 				},
 				"the bridge to listen",
-				options.startTimeout ?? 20_000,
+				startTimeout,
 				20,
 			);
 			const socket = new WebSocket(`ws://127.0.0.1:${info.port}`);
@@ -286,17 +297,46 @@ export class Sol {
 				socket.addEventListener("open", () => ok(), { once: true });
 				socket.addEventListener("error", () => fail(new Error("could not connect to the bridge")), { once: true });
 			});
-			const sol = new Sol(root, child, socket);
-			const hello = (await sol.send("hello", { token, protocol: PROTOCOL })) as { protocol: number; pid: number };
+			this.attach(socket);
+			const hello = (await this.send("hello", { token, protocol: PROTOCOL })) as { protocol: number; pid: number };
 			if (hello.protocol !== PROTOCOL) throw new Error(`bridge speaks protocol ${hello.protocol}, driver ${PROTOCOL}`);
-			sol.pid = hello.pid;
+			this.pid = hello.pid;
 			// Ready once the UI has rendered and focused its search field.
-			await waitFor(async () => ((await sol.window()).inputFocused ? true : undefined), "the search field to focus", 10_000);
-			await sol.expectNoErrors(); // e.g. a request made while starting up
-			return sol;
+			await waitFor(async () => ((await this.window()).inputFocused ? true : undefined), "the search field to focus", 10_000);
+			await this.expectNoErrors(); // e.g. a request made while starting up
 		} catch (error) {
 			child.kill();
 			throw error;
+		}
+	}
+
+	private attach(socket: WebSocket) {
+		this.socket = socket;
+		socket.addEventListener("message", (event) => {
+			const reply = JSON.parse(String(event.data));
+			const waiter = this.pending.get(reply.id);
+			if (!waiter) return;
+			this.pending.delete(reply.id);
+			if (reply.ok) waiter.resolve(reply.result);
+			else waiter.reject(new BridgeError(`${reply.error}`));
+		});
+		socket.addEventListener("close", () => {
+			for (const waiter of this.pending.values()) waiter.reject(new BridgeError("bridge closed"));
+			this.pending.clear();
+		});
+	}
+
+	/** Quits the app (killing it if it doesn't exit within 3 s); the config root stays. */
+	private async stop() {
+		try {
+			await this.send("quit");
+		} catch {
+			// the bridge closes as the app exits
+		}
+		const exited = await Promise.race([this.process.exited, Bun.sleep(3000).then(() => null)]);
+		if (exited === null) {
+			this.process.kill();
+			await this.process.exited;
 		}
 	}
 
@@ -313,9 +353,11 @@ export class Sol {
 				this.pending.delete(id);
 				reject(new BridgeError(`no reply to ${cmd} within ${timeout} ms`));
 			}, timeout);
+			const sent = performance.now();
 			this.pending.set(id, {
 				resolve: (value) => {
 					clearTimeout(timer);
+					if (TIMINGS) appendFileSync(TIMINGS, `${JSON.stringify({ cmd, ms: performance.now() - sent })}\n`);
 					resolve(value);
 				},
 				reject: (error) => {
@@ -365,6 +407,14 @@ export class Sol {
 	/** Presses a key by name: "enter", "escape", "down", "cmd+a", "cmd+shift+z", "ctrl+n", "cmd+1". */
 	press(name: string) {
 		return this.send("key", parseKey(name));
+	}
+
+	/**
+	 * Clicks the center of the first visible element with this identifier or, given
+	 * `{ text }`, this exact text (a button's label, say).
+	 */
+	click(target: string | { text: string }) {
+		return this.send("click", typeof target === "string" ? { element: target } : { text: target.text });
 	}
 
 	/** Presses a key by macOS virtual key code. */
@@ -511,13 +561,7 @@ export class Sol {
 
 	/** Quits the app and removes its config root. */
 	async quit() {
-		try {
-			await this.send("quit");
-		} catch {
-			// the bridge closes as the app exits
-		}
-		const exited = await Promise.race([this.process.exited, Bun.sleep(3000).then(() => null)]);
-		if (exited === null) this.process.kill();
+		await this.stop();
 		rmSync(this.configRoot, { recursive: true, force: true });
 	}
 }
@@ -606,7 +650,7 @@ export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
 	}, 30_000);
 	beforeEach(async () => {
 		await sol?.reset(typeof fixture === "function" ? fixture() : fixture);
-	}, 30_000); // above reset's own limit
+	}, 40_000); // well above reset's own limit, so reset's error (naming its step) shows
 	afterEach(async () => {
 		await sol?.expectNoErrors();
 	});

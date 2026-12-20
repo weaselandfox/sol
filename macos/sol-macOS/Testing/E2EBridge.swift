@@ -8,7 +8,7 @@
   // user could observe: the view tree, the clipboard and recorded side effects.
   final class E2EBridge {
     static let shared = E2EBridge()
-    static let protocolVersion = 2
+    static let protocolVersion = 3
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.weaselandfox.sol.e2e.bridge")
@@ -242,6 +242,11 @@
       let description: String
     }
 
+    /// A click target that something else covers at its centre (`click` retries these).
+    struct CoveredError: Error, CustomStringConvertible {
+      let description: String
+    }
+
     private var panel: NSWindow? {
       NSApp.windows.first { $0 is Panel }
     }
@@ -259,6 +264,27 @@
         }
       case "reset":
         reset(request, done)
+      case "click":
+        // Settled first: React has rendered what came before (typed text included), so the
+        // element is laid out and its handler sees the current state, as after a user's pause.
+        // While something else covers the element (a layout still moving), settle and retry,
+        // for at most a second.
+        let deadline = now() + 1
+        func attempt() {
+          settle { settled in
+            if case .failure(let error) = settled { return done(.failure(error)) }
+            do {
+              // `element`, not `id`: the request's `id` is its own.
+              try self.click(id: request["element"] as? String, text: request["text"] as? String)
+              done(.success([:]))
+            } catch is CoveredError where self.now() < deadline {
+              attempt()
+            } catch {
+              done(.failure(error))
+            }
+          }
+        }
+        attempt()
       case "clock":
         var args: [String: Any] = [:]
         if let set = request["set"] { args["set"] = set }
@@ -340,9 +366,12 @@
 
     // MARK: Settled
 
-    /// JS reactions run and React committed (src/testing/), then the main queue drained, so
-    /// Fabric has mounted what JS committed.
+    /// The clipboard poller has looked (it would within a second), JS reactions ran and React
+    /// committed (src/testing/), then the main queue drained, so Fabric has mounted what JS
+    /// committed. A copy the poller reports reaches JS before the `settled` request does
+    /// (same emitter, in order).
     private func settle(_ done: @escaping (Result<Any, Error>) -> Void) {
+      ClipboardHelper.checkNow?()
       askJS("settled") { result in
         switch result {
         case .failure(let error):
@@ -370,6 +399,9 @@
       }
       // Cleared first: a copy the clipboard poller hasn't seen yet then reads as empty.
       NSPasteboard.general.clearContents()
+      // Shown before the quiesce, not after the fixture is written: showing makes JS reload
+      // the apps and persist its config, which would otherwise overwrite the new fixture.
+      if panel?.isVisible != true { PanelManager.shared.showWindow() }
       quiesce(timeout: 3) { quiet in
         guard quiet else { return fail("waiting for the previous test's work to settle", "timed out after 3 s") }
         let late = self.currentErrors(clear: true)
@@ -383,7 +415,6 @@
           }
           E2E.clearSecrets()
           NSPasteboard.general.clearContents()
-          if self.panel?.isVisible != true { PanelManager.shared.showWindow() }
           let clock: Any = E2EFixtures.clock() ?? NSNull()
           self.askJS("resetLoad", ["clock": clock]) { loaded in
             if case .failure(let error) = loaded { return fail("loading the fixture", error) }
@@ -408,7 +439,9 @@
       }
       func round(_ before: [Int]) {
         let remaining = max(0.1, deadline - now())
-        askJS("idle", ["ms": Int(remaining * 1000)], timeout: remaining) { result in
+        // JS stops waiting a little before native does, so its pending count still arrives.
+        let jsMs = max(50, Int(remaining * 1000) - 100)
+        askJS("idle", ["ms": jsMs], timeout: remaining) { result in
           // One more main-queue hop: native work JS started (a toast) lands first.
           DispatchQueue.main.async {
             let after = counters()
@@ -565,20 +598,77 @@
       client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
+    // MARK: Click
+
+    /// A left click at the center of the first visible element (document order, as in
+    /// `tree`) with identifier `id` or text `text`: mouse down and up sent to the panel, as
+    /// AppKit would deliver a click on its window; a text field is focused instead.
+    private func click(id: String?, text: String?) throws {
+      guard (id == nil) != (text == nil) else {
+        throw BridgeError(description: "click needs either an element or a text")
+      }
+      guard let panel, let content = panel.contentView else { throw BridgeError(description: "no panel") }
+      guard let view = firstVisible(in: content, where: { view in
+        if let id { return view.accessibilityIdentifier() == id }
+        return E2EBridge.text(of: view) == text
+      }) else {
+        throw BridgeError(description: "no visible element with \(id.map { "id \($0)" } ?? "text \(text ?? "")")")
+      }
+      // A text field takes focus the way a click gives it. AppKit tracks the mouse inside
+      // a field's mouse down until the button is released, which a synthetic click can't
+      // do reliably on a panel that is never key.
+      if view is NSTextField || view is NSTextView {
+        guard panel.makeFirstResponder(view) else {
+          throw BridgeError(description: "the text field did not take focus")
+        }
+        return
+      }
+      let center = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+      // What a real click there would reach: the element itself or something inside it.
+      let hit = content.hitTest(content.superview?.convert(center, from: nil) ?? center)
+      guard let hit, hit === view || hit.isDescendant(of: view) else {
+        throw CoveredError(description: "the element is covered at its centre (a click would reach \(hit.map { String(describing: type(of: $0)) } ?? "nothing"))")
+      }
+      // AppKit controls (buttons, switches, sliders, pop-up menus) track the mouse in a loop
+      // inside mouseDown that waits for a mouseUp, which would block the main thread here.
+      if hit is NSControl || view is NSControl {
+        throw BridgeError(description: "click can't drive a native control (\(String(describing: type(of: hit)))): AppKit's mouse tracking would block")
+      }
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        guard let event = NSEvent.mouseEvent(
+          with: type, location: center, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)
+        else { throw BridgeError(description: "could not make a mouse event") }
+        panel.sendEvent(event)
+      }
+    }
+
+    private func firstVisible(in view: NSView, where matches: (NSView) -> Bool) -> NSView? {
+      if view.isHiddenOrHasHiddenAncestor { return nil }
+      if matches(view) { return view }
+      for sub in view.subviews {
+        if let found = firstVisible(in: sub, where: matches) { return found }
+      }
+      return nil
+    }
+
     // MARK: Tree
+
+    /// The text `tree` reports for a view: a field's or text view's string, else its
+    /// accessibility label.
+    private static func text(of view: NSView) -> String? {
+      if let field = view as? NSTextField { return field.stringValue }
+      if let textView = view as? NSTextView { return textView.string }
+      if let label = view.accessibilityLabel(), !label.isEmpty { return label }
+      return nil
+    }
 
     /// Views with an identifier or text, in document order; `parent` is the index of the
     /// nearest such ancestor (-1 for none).
     private func walk(_ view: NSView, parent: Int, into nodes: inout [[String: Any]]) {
       let id = view.accessibilityIdentifier()
-      var text: String?
-      if let field = view as? NSTextField {
-        text = field.stringValue
-      } else if let textView = view as? NSTextView {
-        text = textView.string
-      } else if let label = view.accessibilityLabel(), !label.isEmpty {
-        text = label
-      }
+      let text = E2EBridge.text(of: view)
       var index = parent
       if !id.isEmpty || text != nil {
         var node: [String: Any] = ["class": String(describing: type(of: view)), "parent": parent]

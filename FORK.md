@@ -54,11 +54,15 @@ Kept small, so upstream merges stay easy:
     `getWifiInfo`): recorded instead of performed, or read from the fixture;
   - `index.js` (imports `src/testing/install`), `src/config.ts`
     (no Sentry in E2E), the config root in `src/stores/` (`config.ts`, `scripts.store.tsx`,
-    `clipboard.store.tsx`), the `testID`s in `search.widget.tsx` and `MainInput.tsx`, and
-    `hydrate` exposed on the UI and emoji stores.
+    `clipboard.store.tsx`), the `testID`s in `search.widget.tsx`, `MainInput.tsx` and
+    `createItem.widget.tsx` (`Input.tsx` passes `testID` on), and `hydrate` exposed on the UI
+    and emoji stores.
 - **Small fixes the tests needed**, useful in every build: time comes from `src/lib/clock.ts`;
   the home directory comes from native instead of `/Users/<name>` (bookmarks, default search
   folders, preference panes); the scripts settings page shows the real scripts folder.
+- **A crash fix:** `LoadingBar.tsx` animates its border colour on the native driver. On the JS
+  driver each frame went through `setNativeProps`, which races the main thread's layout in
+  React Native 0.81 and could crash Sol (`docs/fork/e2e-step3.md`, *The app crashes*).
 - `scripts/setup.sh`, `scripts/install-local.sh`, `CLAUDE.md`, `docs/fork/`, this file, and the
   secret-scanning setup below.
 

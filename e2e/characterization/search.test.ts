@@ -1,0 +1,242 @@
+// Characterization (spec 0, step 3): app search and launch, keyboard navigation and the
+// web-search fallback, as Sol behaves today, bugs included (each marked "Today:" and listed
+// in docs/fork/e2e-step3.md). Specs 3 and 4 change some of this on purpose; their PRs
+// update these tests.
+
+import { describe, expect, test } from "bun:test";
+import { setupSol } from "../driver";
+
+const sol = setupSol();
+
+const CALENDAR_APPS = {
+	apps: [
+		{ name: "Calendar", path: "/System/Applications/Calendar.app" },
+		{ name: "Calculator", path: "/System/Applications/Calculator.app" },
+		{ name: "Notion Calendar", path: "/Applications/Notion Calendar.app" },
+	],
+};
+
+/** Replaces the query, as selecting the field's text and typing over it would. */
+async function search(query: string) {
+	await sol().press("cmd+a");
+	await sol().type(query);
+	await sol().settled();
+}
+
+describe("app search and launch", () => {
+	test("an app is listed by name; Enter opens it and hides Sol @smoke", async () => {
+		await sol().type("safari");
+		await sol().expectRow(0, { text: "Safari" });
+		await sol().press("enter");
+		await sol().expectEffects([
+			{ kind: "openFile", path: /\/Applications\/Safari\.app\/?$/ },
+			{ kind: "hide" },
+		]);
+	});
+
+	test("an app shows its localized name and is found by it and by its initials", async () => {
+		await sol().reset({
+			apps: [
+				{
+					name: "Visual Studio Code",
+					path: "/Applications/Visual Studio Code.app",
+					localizedName: "Code",
+				},
+			],
+		});
+		await sol().type("vsc");
+		await sol().expectRow(0, { text: "Code" });
+		await search("code");
+		await sol().expectRow(0, { text: "Code" });
+	});
+
+	test("prefix matches list alphabetically until one is used; then it comes first", async () => {
+		await sol().reset(CALENDAR_APPS);
+		await sol().type("cal");
+		await sol().expectRow(0, { text: "Calculator" });
+		await sol().expectRow(1, { text: "Calendar" });
+		await sol().expectRow(2, { text: "Notion Calendar" });
+		await sol().press("down");
+		await sol().press("enter");
+		await sol().expectEffects([
+			{ kind: "openFile", path: /^\/System\/Applications\/Calendar\.app\/?$/ },
+		]);
+		await sol().show();
+		await search("cal");
+		await sol().expectRow(0, { text: "Calendar" });
+		await sol().expectRow(1, { text: "Calculator" });
+	});
+
+	test("Today: a typo still finds apps (fuzzy matching; spec 4 drops it)", async () => {
+		await sol().reset(CALENDAR_APPS);
+		await sol().type("calnedar");
+		await sol().expectRow(0, { text: "Calendar" });
+		await sol().expectRow(1, { text: "Notion Calendar" });
+	});
+
+	test("Today: a word-start match ranks below a name-prefix match, whatever was used (spec 4)", async () => {
+		await sol().reset({
+			...CALENDAR_APPS,
+			state: {
+				frequencies: { "file:///Applications/Notion%20Calendar.app/": 20 },
+				selectionTimestamps: {
+					"file:///Applications/Notion%20Calendar.app/": Date.parse(
+						"2026-12-18T10:00:00Z",
+					),
+				},
+			},
+		});
+		await sol().type("cal");
+		await sol().expectRow(0, { text: "Calculator" });
+		await sol().expectRow(2, { text: "Notion Calendar" });
+	});
+});
+
+describe("keyboard navigation", () => {
+	// Both rows start with the query and sort alphabetically, today and under spec 4, and only
+	// rows 0 and 1 are used, so the test doesn't depend on what else is listed.
+	test("Down and Up move the selection; Enter runs the selected row @smoke", async () => {
+		await sol().type("move window to previous");
+		await sol().expectRow(0, { text: "Move window to previous screen" });
+		await sol().expectRow(1, { text: "Move window to previous space" });
+		await sol().press("down");
+		await sol().press("up");
+		await sol().press("down");
+		await sol().press("enter");
+		await sol().expectEffects([{ kind: "windowManager", command: "moveToPreviousSpace" }, { kind: "hide" }]);
+	});
+
+	test("Ctrl+N and Ctrl+P move the selection like Down and Up", async () => {
+		await sol().type("move window to previous");
+		await sol().expectRow(1, { text: "Move window to previous space" });
+		await sol().press("ctrl+n");
+		await sol().press("ctrl+p");
+		await sol().press("ctrl+n");
+		await sol().settled();
+		// The letters never reach the field.
+		expect(await sol().textsOf("search-input")).toContain("move window to previous");
+		await sol().press("enter");
+		await sol().expectEffects([{ kind: "windowManager", command: "moveToPreviousSpace" }]);
+	});
+
+	test("Escape hides Sol and clears the query", async () => {
+		await sol().type("note");
+		await sol().expectRow(0, { text: "Notes" });
+		await sol().press("escape");
+		await sol().expectEffects([{ kind: "hide" }]);
+		await sol().show();
+		await sol().expectElement("search-input", { text: "" });
+		await sol().expectGone("search-row-0");
+	});
+
+	test("Up in an empty list recalls the last query run", async () => {
+		await sol().type("qwxzv");
+		await sol().settled();
+		await sol().press("enter"); // a web search: the query goes into the history
+		await sol().expectEffects([{ kind: "hide" }]);
+		await sol().show();
+		await sol().settled();
+		await sol().press("up");
+		await sol().expectElement("search-input", { text: "qwxzv" });
+	});
+
+	test("Today: ⌘1–⌘9 do nothing (swallowed, no action, no digit typed)", async () => {
+		await sol().type("note");
+		await sol().expectRow(0, { text: "Notes" });
+		const mark = await sol().effectsMark();
+		for (const digit of ["1", "2", "5", "9"]) await sol().press(`cmd+${digit}`);
+		await sol().settled();
+		expect(await sol().effects(mark)).toEqual([]);
+		expect(await sol().textsOf("search-input")).toContain("note");
+		await sol().expectRow(0, { text: "Notes" });
+	});
+
+	test("Today: with a disabled item, Down moves past the last row and Enter then does nothing", async () => {
+		// keystroke.store bounds Down by all matches, the disabled one included.
+		await sol().reset({ config: { disabledItemIds: ["move_to_previous_space"] } });
+		await sol().type("previous");
+		await sol().expectRow(0, { text: "Move window to previous screen" });
+		await sol().expectGone("search-row-1");
+		await sol().press("down");
+		await sol().press("enter");
+		await sol().settled();
+		expect(await sol().effects()).toEqual([]);
+		// Without the disabled item, Down stops at the last row and Enter runs it.
+		await sol().reset();
+		await sol().type("previous");
+		await sol().expectRow(1, { text: "Move window to previous space" });
+		await sol().press("down");
+		await sol().press("down");
+		await sol().press("enter");
+		await sol().expectEffects([{ kind: "windowManager", command: "moveToPreviousSpace" }]);
+	});
+});
+
+describe("web-search fallback", () => {
+	test("Enter with no results searches the web with Google and hides Sol @smoke", async () => {
+		await sol().type("qwxzv");
+		await sol().settled();
+		await sol().press("enter");
+		await sol().expectEffects([
+			{ kind: "openURL", url: "https://google.com/search?q=qwxzv" },
+			{ kind: "hide" },
+		]);
+	});
+
+	test("Today: no results shows an empty-list marker, and the footer offers the search", async () => {
+		await sol().type("qwxzv");
+		await sol().waitForText("[ ]");
+		await sol().expectElement("search-footer", { text: "Browser Search" });
+		await sol().expectGone("search-row-0");
+	});
+
+	test("the search engine from the settings is used", async () => {
+		await sol().reset({ config: { searchEngine: "duckduckgo" } });
+		await sol().type("qwxzv");
+		await sol().settled();
+		await sol().press("enter");
+		await sol().expectEffects([
+			{ kind: "openURL", url: "https://duckduckgo.com/?q=qwxzv" },
+		]);
+	});
+
+	test("a custom search URL gets the encoded query", async () => {
+		await sol().reset({
+			config: {
+				searchEngine: "custom",
+				customSearchUrl: "https://search.example.com/?q=%s",
+			},
+		});
+		await sol().type("hello world");
+		await sol().settled();
+		await sol().press("enter");
+		await sol().expectEffects([
+			{ kind: "openURL", url: "https://search.example.com/?q=hello%20world" },
+		]);
+	});
+
+	test("an invalid custom search URL shows an error toast and opens nothing", async () => {
+		await sol().reset({
+			config: { searchEngine: "custom", customSearchUrl: "not a url" },
+		});
+		await sol().type("qwxzv");
+		await sol().settled();
+		await sol().press("enter");
+		await sol().expectEffects([
+			{ kind: "toast", variant: "error", text: /^Invalid search URL/ },
+			{ kind: "hide" },
+		]);
+		expect((await sol().effects()).map((e) => e.kind)).not.toContain("openURL");
+	});
+
+	test("⌘Enter searches the web even when there are results", async () => {
+		await sol().type("safari");
+		await sol().expectRow(0, { text: "Safari" });
+		await sol().press("cmd+enter");
+		await sol().expectEffects([
+			{ kind: "openURL", url: "https://google.com/search?q=safari" },
+			{ kind: "hide" },
+		]);
+		expect((await sol().effects()).map((e) => e.kind)).not.toContain("openFile");
+	});
+});

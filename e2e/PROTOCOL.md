@@ -1,6 +1,6 @@
 # Sol test protocol
 
-**Version 2.** The contract between the e2e tests and any implementation of
+**Version 3.** The contract between the e2e tests and any implementation of
 Sol. The tests in `e2e/` drive Sol only through this protocol (via `e2e/driver/`), so a
 rewrite (for example a native Swift app) passes the same suite by implementing it. Spec:
 [`docs/fork/specs/00-e2e-test-suite.md`](../docs/fork/specs/00-e2e-test-suite.md).
@@ -8,6 +8,9 @@ rewrite (for example a native Swift app) passes the same suite by implementing i
 Version 2 (spec 0, step 2) adds `reset`, `settled`, `screenshot`, `clock`, `errors`,
 `state`, fixtures, the stable element identifiers, ⌘ key equivalents, `parent` in the tree,
 and records everything that would act outside the app. `coverage` comes with step 4.
+
+Version 3 (spec 0, step 3) adds `click` and the quick-link form's identifiers; `settled`
+now also runs the app's clipboard check, and `reset` shows a hidden panel before it waits.
 
 ## Launching
 
@@ -65,7 +68,7 @@ depend on:
 - JS `WebSocket` connections, which bypass the network replay (Sol opens none).
 
 Once listening, the app writes `<configRoot>/e2e-bridge.json`:
-`{"port": 51234, "pid": 4242, "protocol": 2}`.
+`{"port": 51234, "pid": 4242, "protocol": 3}`.
 
 ## Transport
 
@@ -89,13 +92,14 @@ app doesn't speak fails with an error.
 
 | Command | Arguments | Result |
 |---|---|---|
-| `hello` | `token`, `protocol` | `{"protocol": 2, "app": "sol", "pid": n}` |
+| `hello` | `token`, `protocol` | `{"protocol": 3, "app": "sol", "pid": n}` |
 | `reset` | optional `fixture` (absolute path of a fixture directory), optional `files` (`{relativePath: content}`) | `{"ms": n, "lateErrors": [...]}`, once the app is back in the ready state. See *Reset*. |
 | `settled` | | `{"ms": n}`, once the app has handled everything sent before and shows the result. See *Settled*. |
 | `show` | | `{}`. Shows the panel as the global hotkey would. |
 | `hide` | | `{}`. Hides the panel. |
 | `key` | `code` (macOS virtual key code), `mods` (`cmd`, `shift`, `ctrl`, `alt`), optional `chars` | `{}`. Delivers one key press the way AppKit would for the panel: modifier changes first (as `flagsChanged`), then the app's key handling (its local key monitor), and if that passes the key on: with ⌘, the window's key equivalents and then the main menu (so ⌘A, ⌘C, ⌘V, ⌘Z work in the field); otherwise, or if none took it, the focused view. |
 | `type` | `text`, optional `via` (`keys`, default, or `insert`) | `{}`. Types text into the focused field: key by key through the app's key handling (`keys`), or as one text input (`insert`). |
+| `click` | `element` (an identifier) or `text` (an exact text) | `{}`. Once settled (see *Settled*: what came before, typed text included, has been handled and rendered), clicks the first visible element with that identifier or text (a button's label, say), at its centre, as a left mouse click on the panel would; a text field (or text view) instead takes the keyboard focus. The panel stays non-activating and never becomes key, so the user's focus is untouched. Fails if there is no such element, if something else still covers its centre after a second of settling, or if it is a native AppKit control (`NSControl`: button, switch, slider, pop-up menu), whose mouse tracking would block the app. React Native views (`Pressable`, `Touchable…`) work; React Native macOS's `Switch` is an `NSSwitch` and is refused. |
 | `tree` | | Visible view tree as a flat list in document order: `[{"id"?: string, "text"?: string, "class": string, "hidden": bool, "parent": n}]`. `parent` is the index of the nearest listed ancestor, `-1` for none. |
 | `clipboard` | | `{"string": string \| null}`: the string on the app's (private) clipboard. |
 | `effects` | `since` (sequence number, default 0) | Side effects recorded after `since`: `[{"kind": string, "seq": n, ...}]`. |
@@ -111,7 +115,9 @@ app doesn't speak fails with an error.
 `reset` returns the running app to the state right after launch, with the given fixture,
 without relaunching it:
 
-1. it waits until the previous test's work has landed (no request pending, nothing new
+1. it shows the panel if it is hidden (as the hotkey would: the app reloads its apps and
+   saves its config, which must land before the fixture is written) and waits until the
+   previous test's work has landed (no request pending, nothing new
    recorded over a further settle; at most 3 s). Test errors reported since the last
    `errors` check are then taken out and returned as `lateErrors`; the driver fails on them
    (the previous test left work behind that went wrong);
@@ -133,8 +139,20 @@ failed; each step has its own time limit, about 15 s in all.
 
 `settled` replies once everything the app received before it has been handled and is on
 screen: the app's state reactions have run, the UI has rendered and committed, and the
-main thread has drained, so `tree` shows the result. Work that waits on something outside
-the app (a network response, a timer) may finish later: wait for its result instead.
+main thread has drained, so `tree` shows the result. It first runs the app's clipboard
+check (normally on a 1 s timer), so a copy is already in the clipboard history. Work that
+waits on something outside the app (a network response, a timer, a file watcher) may finish
+later: wait for its result instead.
+
+Two things `settled` (and `reset`, which uses it) does not wait for:
+
+- **Native promises.** A call into native code that resolves later (indexing a folder,
+  reading the calendar) is not awaited; wait for what it shows. `reset` itself awaits the
+  folder indexing it starts.
+- **Layout after the commit.** An animation, or a layout that moves views after the
+  rendered commit (a dropdown opening, a row sliding in), may still be running. `tree`
+  shows where things are now; `click` retries for up to a second while its element is
+  covered.
 
 ### Test errors
 
@@ -205,6 +223,7 @@ Stable identifiers, the `id` in `tree`. Rows count from 0 at the top of the list
 | `search-row-<n>` | Result row `n` of the main search, including the calculator/temporary row |
 | `search-temporary-result` | The calculator, conversion, timezone or flight result inside its row |
 | `search-footer` | The footer with the actions for the selected row |
+| `quick-link-name`, `quick-link-link` | The Name and Link fields of the Create Quick Link form (also when editing one) |
 
 ### Key codes used by the tests
 

@@ -16,7 +16,9 @@ export const LoadingBar = observer(() => {
 		Animated.timing(animatedBorderRef.current, {
 			toValue: isActive ? 1 : 0,
 			duration: 500,
-			useNativeDriver: false,
+			// Fork: native driver. On the JS driver every frame went through setNativeProps, whose
+			// write races the main thread's layout in React Native 0.81 and crashed the app.
+			useNativeDriver: true,
 		}).start();
 	}, [isActive]);
 

@@ -246,9 +246,14 @@ enum E2E {
     static let pasteboard = NSPasteboard.withUniqueName()
 
     /// Exits, releasing the private pasteboard so the pasteboard server doesn't keep it.
+    ///
+    /// `_exit`, not `exit`: `exit` runs C++ static destructors on the main thread while
+    /// React Native's JavaScript thread keeps running, and work on that thread can then
+    /// call into destroyed component descriptors and abort. Only stdio needs flushing; the pasteboard is released here.
     static func exit() -> Never {
       pasteboard.releaseGlobally()
-      Darwin.exit(0)
+      fflush(nil)
+      Darwin._exit(0)
     }
 
     static func redirectGeneralPasteboard() {

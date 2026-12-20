@@ -144,6 +144,7 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 								onChangeText={setName}
 								onFocus={() => setFocusedField(0)}
 								autoFocus
+								testID="quick-link-name" // Fork: e2e element identifier
 							/>
 						</View>
 					</View>
@@ -158,6 +159,7 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 							value={text}
 							onChangeText={setText}
 							onFocus={() => setFocusedField(1)}
+							testID="quick-link-link" // Fork: e2e element identifier
 						/>
 					</View>
 				</View>

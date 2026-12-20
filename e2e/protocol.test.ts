@@ -42,7 +42,8 @@ describe("reset", () => {
 			{ kind: "hide" },
 			{ kind: "toast", text: /Copied/ },
 		]);
-		expect(await sol().clipboard()).toBe("9 (3*3)");
+		// "9 (3*3)" today, "9" under spec 2.
+		expect(await sol().clipboard()).toMatch(/^9( |$)/);
 	});
 
 	test("fails when test errors arrive after the previous test ended", async () => {
@@ -74,6 +75,48 @@ describe("reset", () => {
 		expect((await sol().textsOf("search-row-0")) ?? []).not.toContain(
 			"Zebra Notes",
 		);
+	});
+});
+
+describe("reset after a hidden panel", () => {
+	// Showing the panel makes the app save its config; reset shows it before writing the
+	// fixture, so the previous test's settings can't overwrite the next fixture's.
+	test("a reset after a hidden panel loads the fixture's settings, not the previous ones", async () => {
+		await sol().reset({ config: { searchEngine: "duckduckgo" } });
+		await sol().type("qwxzv");
+		await sol().settled();
+		await sol().press("enter");
+		await sol().expectEffects([{ kind: "openURL", url: "https://duckduckgo.com/?q=qwxzv" }, { kind: "hide" }]);
+		await sol().reset(); // the panel is hidden now
+		await sol().type("qwxzv");
+		await sol().settled();
+		await sol().press("enter");
+		await sol().expectEffects([{ kind: "openURL", url: "https://google.com/search?q=qwxzv" }]);
+	});
+});
+
+describe("click", () => {
+	test("clicks a button by its text and focuses a field by its id, without taking focus", async () => {
+		await sol().type("create quick link");
+		await sol().expectRow(0, { text: "Create Quick Link" });
+		await sol().press("enter");
+		await sol().expectElement("quick-link-name", { text: "" });
+		await sol().settled(); // the Name field has taken the focus
+		await sol().type("Docs");
+		await sol().click("quick-link-link");
+		await sol().type("https://docs.example.com");
+		await sol().expectElement("quick-link-link", { text: "https://docs.example.com" });
+		await sol().expectElement("quick-link-name", { text: "Docs" });
+		await sol().click({ text: "Create" });
+		await sol().expectElement("search-input", { text: "" });
+		const window = await sol().window();
+		expect(window.key).toBe(false);
+		expect(window.appActive).toBe(false);
+	});
+
+	test("fails for an element that isn't there", async () => {
+		await expect(sol().click({ text: "No Such Button" })).rejects.toThrow(/no visible element/);
+		await expect(sol().click("no-such-id")).rejects.toThrow(/no visible element/);
 	});
 });
 
@@ -217,13 +260,17 @@ describe("network", () => {
 
 describe("clipboard history", () => {
 	// Leaving a widget swaps the search field in: settle before typing into it.
-	async function copyResult(query: string, result: string) {
+	/** Copies the calculator's result for `query` and returns the text copied. */
+	async function copyResult(query: string, result: string): Promise<string> {
 		await sol().show();
 		await sol().settled();
 		await sol().press("cmd+a");
 		await sol().type(query);
 		await sol().expectRow(0, { text: result });
+		const mark = await sol().effectsMark();
 		await sol().press("enter");
+		await sol().expectEffects([{ kind: "toast", text: /Copied/ }], { since: mark });
+		return (await sol().clipboard()) ?? "";
 	}
 
 	async function openHistory() {
@@ -236,15 +283,16 @@ describe("clipboard history", () => {
 	}
 
 	test("keeps two different copies made while the clock is frozen", async () => {
-		await copyResult("2+2", "4");
+		const four = await copyResult("2+2", "4");
 		await openHistory();
-		await sol().waitForText("4 (2+2)", 3000); // the app polls the clipboard every second
+		await sol().waitForText(four); // `settled` ran the app's clipboard check
 		await sol().press("escape");
 		await sol().settled();
-		await copyResult("3*3", "9");
+		const nine = await copyResult("3*3", "9");
+		expect(nine).not.toBe(four);
 		await openHistory();
-		await sol().waitForText("9 (3*3)", 3000);
-		await sol().waitForText("4 (2+2)");
+		await sol().waitForText(nine);
+		await sol().waitForText(four);
 	});
 });
 
