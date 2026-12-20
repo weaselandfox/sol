@@ -6,7 +6,8 @@ import { test } from "bun:test";
 import { resolve } from "node:path";
 
 const REPO = resolve(import.meta.dir, "../../..");
-const OUT = process.env.COVERAGE_OWNER_OUT ?? "";
+const OUT = process.env.COVERAGE_OWNER_OUT;
+if (!OUT) throw new Error("COVERAGE_OWNER_OUT is unset: run this through e2e/tools/affected.test.ts");
 
 test("who collects coverage", async () => {
 	if (process.env.COVERAGE_OWNER_CHILD) {

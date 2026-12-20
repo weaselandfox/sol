@@ -2,13 +2,13 @@
 
 Done on 2026-12-20. Step 4 of [spec 0](specs/00-e2e-test-suite.md) (§ D, wired as § G asks);
 step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
-[`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 4.
+[`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 5.
 
 ## Result
 
 - **Per-test coverage, JS and native.** The E2E build counts what runs: istanbul counters in
   every JS module under `src/` (`src/testing/` left out), LLVM coverage in the app's own Swift
-  and Objective-C (`macos/sol-macOS/`, not the pods). **Protocol 4** adds `coverage`: the JS
+  and Objective-C (`macos/sol-macOS/`, not the pods). **Protocol 5** adds `coverage`: the JS
   files run since the last reset, and the native raw profile written where the driver asks
   (`PROTOCOL.md` → *Coverage*). The app exits with `_exit`, so nothing relies on the profile
   runtime's dump at exit.
@@ -259,16 +259,15 @@ Measured after the rebase (`eae3651`, holding the lock, load 3.5 to 6.5):
 
 - **Coverage is always on in the E2E build**, not a separate instrumented build. Measured
   below: it costs about 5 s (+15 %) of a ~35 s full suite, +25 % of the per-test median and
-  about 4 s on a build, so one build serves normal runs and map rebuilds alike, and a full
-  run never needs a second, cold build (a separate derived-data directory would rebuild
-  every pod first). What the E2E
-  configuration sets in `project.pbxproj`: `CLANG_COVERAGE_MAPPING = YES` (Xcode's own
-  coverage switch: `-profile-generate -profile-coverage-mapping` for Swift,
+  about 4 s on a build, so one build serves normal runs and map rebuilds alike, and a full run
+  never needs a second, cold build (a separate derived-data directory would rebuild every pod
+  first). What the E2E configuration sets in `project.pbxproj`: `CLANG_COVERAGE_MAPPING = YES`
+  (Xcode's own coverage switch: `-profile-generate -profile-coverage-mapping` for Swift,
   `-fprofile-instr-generate -fcoverage-mapping` for clang, the profile runtime at link time,
   for the app target only), `SOL_E2E_COVERAGE` (compiles the calls into the runtime) and
   `BUNDLE_CONFIG` (React Native's bundle script then uses
-  `src/testing/metro.coverage.config.js`). Debug and Release don't change: check.sh's
-  `SOL_E2E` check and its "no bridge in the debug build" check still pass.
+  `src/testing/metro.coverage.config.js`). Debug and Release don't change: check.sh's `SOL_E2E`
+  check and its "no bridge in the debug build" check still pass.
 - **JS instrumentation through its own Metro config**, not `babel.config.js`: the config wraps
   `metro.config.js` and swaps in `src/testing/coverage-transformer.js` (React Native's Babel
   transformer plus `babel-plugin-istanbul` for `src/`), so no upstream file changes.
@@ -357,13 +356,13 @@ Measured after the rebase (`eae3651`, holding the lock, load 3.5 to 6.5):
   skip `e2e/tools/` (these tests import the selection, not the driver, and spell out
   `test.each` in parser fixtures). The table of path kinds is a loop, not `test.each`: the
   preload hands bun's modifiers on unbound, and `test.each` throws under it.
-- **Protocol 3 → 4.** Other tracks that add bridge commands bump the version too; whichever
-  lands second takes the next number and adds its line to `PROTOCOL.md`'s version notes
-  (the number lives in `E2EBridge.swift` and `e2e/driver/index.ts`); expect a merge conflict
-  there.
+- **Protocol 4 → 5.** Step 5's settled fix landed first as version 4, so `coverage` is
+  version 5, with its own line in `PROTOCOL.md`'s version notes. Other tracks that add bridge
+  commands bump the version too; whichever lands later takes the next number (it lives in
+  `E2EBridge.swift` and `e2e/driver/index.ts`); expect a merge conflict there.
 - Upstream files: `package.json` and `bun.lock` (one line each, the dev dependency). Fork
-  hot spots: `E2EBridge.swift` (protocol 4, one `case`),
-  `src/testing/bridge.ts` (one handler), `e2e/driver/index.ts` (protocol 4, the hooks in
+  hot spots: `E2EBridge.swift` (protocol 5, one `case`),
+  `src/testing/bridge.ts` (one handler), `e2e/driver/index.ts` (protocol 5, the hooks in
   `setupSol` and `relaunch`, the working directory), `project.pbxproj` (the new file and three
   settings of the E2E configuration), `check.sh` (one line).
 

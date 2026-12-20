@@ -75,7 +75,7 @@ depend on:
 - JS `WebSocket` connections, which bypass the network replay (Sol opens none).
 
 Once listening, the app writes `<configRoot>/e2e-bridge.json`:
-`{"port": 51234, "pid": 4242, "protocol": 4}`.
+`{"port": 51234, "pid": 4242, "protocol": 5}`.
 
 ## Transport
 
@@ -99,7 +99,7 @@ app doesn't speak fails with an error.
 
 | Command | Arguments | Result |
 |---|---|---|
-| `hello` | `token`, `protocol` | `{"protocol": 4, "app": "sol", "pid": n}` |
+| `hello` | `token`, `protocol` | `{"protocol": 5, "app": "sol", "pid": n}` |
 | `reset` | optional `fixture` (absolute path of a fixture directory), optional `files` (`{relativePath: content}`) | `{"ms": n, "lateErrors": [...]}`, once the app is back in the ready state. See *Reset*. |
 | `settled` | | `{"ms": n}`, once the app has handled everything sent before and shows the result. See *Settled*. |
 | `show` | | `{}`. Shows the panel as the global hotkey would. |

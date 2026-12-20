@@ -216,6 +216,9 @@ export async function buildMap(options: {
 				}
 			}
 		}
+		// A left-out test that relaunched and then timed out leaves its `part` record pending, and
+		// that merges into the file's next test record: that test maps to more files than it ran,
+		// which selects it more often, never less (the safe side).
 		const kept = perTest.filter((test) => !leftOut.has(test.name));
 		// The same tests, each as often as it ran (--rerun-each, a name used twice).
 		const recorded = kept.map((test) => test.name).sort();
