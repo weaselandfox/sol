@@ -56,6 +56,7 @@ if grep -nE "debugState|[\"'\`]state[\"'\`]" $e2e_tests; then
   echo "e2e tests use the debug state dump: assert on the tree, clipboard or effects"; e2e_bad=1
 fi
 [ $e2e_bad -eq 0 ] && echo "ok" || fail=1
+echo "== e2e gates"; ./scripts/e2e-gates.sh || fail=1  # Fork: anti-flake gates (docs/fork/e2e-step5.md)
 
 if [ "${1:-}" != "--no-build" ]; then
   echo "== debug build"

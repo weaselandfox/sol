@@ -1,0 +1,235 @@
+// One e2e run the way the gate and the burn-in run it (spec 0 § E); scripts/e2e-run.sh calls this.
+//
+//   1. sweeps config roots abandoned by killed runs (e2e/driver/sweep.ts);
+//   2. checks e2e/quarantine.json (malformed or expired: no run, exit 1);
+//   3. runs the tests in random order with a printed seed (--seed N reproduces the order), zero
+//      retries, the quarantined tests left out: this run decides the exit code;
+//   4. runs the quarantined tests in scope on their own: failures are reported, never gating;
+//   5. failure artifacts and a JUnit report go to build/e2e-artifacts/<run>/.
+//
+// Usage: scripts/e2e-run.sh [--seed N] [--quarantine FILE] [--artifacts DIR] [bun test args …]
+// The bun test arguments select what runs (default: e2e), as with `bun test`: paths (`e2e/
+// characterization/search.test.ts`), `-t <pattern>`, `--rerun-each N`. Paths with a dot need
+// "./" or a directory to be read as paths, as in bun.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { sweepRoots } from "../driver/sweep";
+import { type Entry, localToday, QUARANTINE_FILE, readQuarantine, testNamePattern } from "./quarantine";
+
+const REPO = resolve(import.meta.dir, "../..");
+const ARTIFACTS = join(REPO, "build/e2e-artifacts");
+/** Run folders older than this are deleted at the start of a run. */
+const KEEP_RUNS_DAYS = 7;
+/** bun test flags that take a value as the next argument (so it isn't read as a path). */
+const VALUE_FLAGS = new Set([
+	"-t",
+	"--test-name-pattern",
+	"--timeout",
+	"--rerun-each",
+	"--bail",
+	"--reporter",
+	"--reporter-outfile",
+	"--max-concurrency",
+	"--path-ignore-patterns",
+	"--shard",
+	"--parallel",
+	"--preload",
+	"--timings",
+	"--coverage-dir",
+	"--coverage-reporter",
+]);
+
+export type RunOptions = {
+	seed: number;
+	quarantine: string;
+	artifacts?: string;
+	/** bun test arguments, without -t (in `namePattern`). */
+	bunArgs: string[];
+	paths: string[];
+	namePattern?: string;
+};
+
+/** Splits the wrapper's own options from bun test's. */
+export function parseArgs(argv: string[]): RunOptions {
+	const options: RunOptions = {
+		seed: Math.floor(Math.random() * 2 ** 32),
+		quarantine: QUARANTINE_FILE,
+		bunArgs: [],
+		paths: [],
+	};
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i];
+		const [flag, inline] = arg.startsWith("--") && arg.includes("=") ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)] : [arg, undefined];
+		const value = () => {
+			const next = inline ?? argv[++i];
+			if (next === undefined) throw new Error(`${flag} needs a value`);
+			return next;
+		};
+		if (flag === "--seed") {
+			const seed = Number(value());
+			if (!Number.isInteger(seed) || seed < 0) throw new Error("--seed takes a whole number ≥ 0");
+			options.seed = seed;
+		} else if (flag === "--quarantine") options.quarantine = resolve(value());
+		else if (flag === "--artifacts") options.artifacts = resolve(value());
+		else if (flag === "--retry" || /^--retry=/.test(arg)) throw new Error("no retries: a test that passes only on a retry is flaky (quarantine it)");
+		else if (flag === "--randomize" || flag === "--no-randomize") {
+			// always random, with the printed seed
+		} else if (flag === "-t" || flag === "--test-name-pattern") options.namePattern = value();
+		else if (VALUE_FLAGS.has(flag) && inline === undefined) {
+			options.bunArgs.push(arg, value());
+		} else {
+			options.bunArgs.push(arg);
+			if (!arg.startsWith("-")) options.paths.push(arg);
+		}
+	}
+	if (options.paths.length === 0) {
+		options.paths.push("e2e");
+		options.bunArgs.push("e2e");
+	}
+	return options;
+}
+
+/** Whether a quarantined test's file is among the selected paths (bun's path filters are substrings). */
+export function inScope(entry: Entry, paths: string[]): boolean {
+	return paths.some((path) => entry.file.includes(path.replace(/^\.\//, "").replace(/\/$/, "")));
+}
+
+/** The -t pattern of the blocking run: the user's, minus every quarantined name. */
+export function blockingPattern(namePattern: string | undefined, quarantined: Entry[]): string | undefined {
+	if (quarantined.length === 0) return namePattern;
+	const out = `(?!(?:${quarantined.map((entry) => testNamePattern(entry.test)).join("|")})$)`;
+	return namePattern ? `^${out}(?=.*(?:${namePattern}))` : `^${out}`;
+}
+
+/** The -t pattern of the quarantine run: the quarantined names (that also match the user's). */
+export function quarantinePattern(namePattern: string | undefined, quarantined: Entry[]): string {
+	const names = `(?:${quarantined.map((entry) => testNamePattern(entry.test)).join("|")})$`;
+	return namePattern ? `^(?=.*(?:${namePattern}))${names}` : `^${names}`;
+}
+
+type Report = { tests: number; failures: { file: string; name: string }[]; times: number[] };
+
+/** Failures and per-test times from bun's JUnit report. */
+export function readJunit(path: string): Report {
+	const report: Report = { tests: 0, failures: [], times: [] };
+	if (!existsSync(path)) return report;
+	const xml = readFileSync(path, "utf8");
+	const xmlText = (text: string) =>
+		text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+	for (const match of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
+		const attrs = Object.fromEntries([...match[1].matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], xmlText(m[2])]));
+		const body = match[3] ?? "";
+		if (/<skipped\b/.test(body)) continue; // filtered out by -t
+		report.tests++;
+		report.times.push(Number(attrs.time) * 1000);
+		if (/<(?:failure|error)\b/.test(body)) {
+			// classname lists the describes innermost first ("inner > outer").
+			const describes = (attrs.classname ?? "").split(" > ").filter(Boolean).reverse();
+			report.failures.push({ file: attrs.file ?? "", name: [...describes, attrs.name].join(" > ") });
+		}
+	}
+	return report;
+}
+
+function median(values: number[]): number {
+	const sorted = [...values].sort((a, b) => a - b);
+	if (sorted.length === 0) return 0;
+	const mid = Math.floor(sorted.length / 2);
+	return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function pruneOldRuns() {
+	if (!existsSync(ARTIFACTS)) return;
+	const cutoff = Date.now() - KEEP_RUNS_DAYS * 86_400_000;
+	for (const name of readdirSync(ARTIFACTS)) {
+		const path = join(ARTIFACTS, name);
+		if (statSync(path).mtimeMs < cutoff) rmSync(path, { recursive: true, force: true });
+	}
+}
+
+function bunTest(args: string[], env: Record<string, string>): number {
+	console.log(`$ bun test ${args.map((arg) => (/[\s"'()|?*$\\]/.test(arg) ? `'${arg}'` : arg)).join(" ")}`);
+	const run = spawnSync("bun", ["test", ...args], { cwd: REPO, stdio: "inherit", env: { ...process.env, ...env } });
+	return run.status ?? 1;
+}
+
+export function main(argv: string[]): number {
+	let options: RunOptions;
+	try {
+		options = parseArgs(argv);
+	} catch (error) {
+		console.error(`e2e-run: ${(error as Error).message}`);
+		return 2;
+	}
+	const started = Date.now();
+
+	const { removed } = sweepRoots();
+	console.log(
+		removed.length === 0
+			? "sweep: no abandoned config roots"
+			: `sweep: removed ${removed.length} abandoned config root(s):\n${removed.map((root) => `  ${root}`).join("\n")}`,
+	);
+
+	const { entries, problems } = readQuarantine(options.quarantine, process.env.SOL_E2E_TODAY || localToday(), REPO);
+	if (problems.length > 0) {
+		for (const problem of problems) console.error(`quarantine: ${problem}`);
+		console.error(`e2e-run: fix ${relative(REPO, options.quarantine) || options.quarantine} first; nothing ran`);
+		return 1;
+	}
+
+	pruneOldRuns();
+	const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+	const runDir = options.artifacts ?? join(ARTIFACTS, `${stamp}-seed${options.seed}-${process.pid}`);
+	mkdirSync(runDir, { recursive: true });
+	const env = { SOL_E2E_ARTIFACTS: runDir };
+	console.log(`seed ${options.seed} (same order again: scripts/e2e-run.sh --seed ${options.seed} …)`);
+
+	const ordered = ["--randomize", `--seed=${options.seed}`];
+	const junit = (name: string) => [`--reporter=junit`, `--reporter-outfile=${join(runDir, name)}`];
+	const ownReporter = options.bunArgs.some((arg) => arg.startsWith("--reporter"));
+	// Blocking: everything selected but the quarantined tests.
+	const pattern = blockingPattern(options.namePattern, entries);
+	const status = bunTest(
+		[...ordered, ...(pattern ? ["-t", pattern] : []), ...(ownReporter ? [] : junit("junit.xml")), ...options.bunArgs],
+		env,
+	);
+	const report = readJunit(join(runDir, "junit.xml"));
+
+	// Non-blocking: the quarantined tests in scope.
+	const scoped = entries.filter((entry) => inScope(entry, options.paths));
+	let quarantineReport: Report | undefined;
+	if (scoped.length > 0) {
+		console.log(`\n== quarantined (non-blocking): ${scoped.length} test(s)`);
+		const files = [...new Set(scoped.map((entry) => `./${entry.file}`))];
+		const flags = options.bunArgs.filter((arg) => !options.paths.includes(arg));
+		bunTest(
+			[...ordered, "-t", quarantinePattern(options.namePattern, scoped), ...(ownReporter ? [] : junit("junit-quarantine.xml")), ...flags, ...files],
+			env,
+		);
+		quarantineReport = readJunit(join(runDir, "junit-quarantine.xml"));
+	}
+
+	const seconds = ((Date.now() - started) / 1000).toFixed(1);
+	console.log(`\n== e2e run: ${status === 0 ? "passed" : "FAILED"} (seed ${options.seed}, ${seconds} s)`);
+	if (report.tests > 0) {
+		console.log(
+			`tests: ${report.tests}, failed: ${report.failures.length}, median ${median(report.times).toFixed(0)} ms, max ${Math.max(...report.times).toFixed(0)} ms per test`,
+		);
+	}
+	for (const failure of report.failures) console.log(`  failed: ${failure.file} > ${failure.name}`);
+	if (quarantineReport) {
+		const scopedEntry = (failure: { name: string }) => scoped.find((entry) => entry.test === failure.name);
+		console.log(`quarantined: ${quarantineReport.tests} ran, ${quarantineReport.failures.length} failed (not gating)`);
+		for (const failure of quarantineReport.failures) {
+			console.log(`  failed (quarantined, ${scopedEntry(failure)?.issue ?? "see e2e/quarantine.json"}): ${failure.file} > ${failure.name}`);
+		}
+	}
+	const kept = readdirSync(runDir).filter((name) => !name.startsWith("junit"));
+	if (kept.length > 0) console.log(`artifacts of the failures: ${relative(process.cwd(), runDir) || runDir}`);
+	else console.log(`junit report: ${relative(process.cwd(), join(runDir, "junit.xml"))}`);
+	return status === 0 ? 0 : 1;
+}
+
+if (import.meta.main) process.exit(main(process.argv.slice(2)));
