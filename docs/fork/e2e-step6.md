@@ -282,12 +282,19 @@ and the protocol).
 
 ## Burn-in
 
-The suite on the finished branch, unsabotaged (`build/Build/Products/E2E`), 20 times:
-`bun test e2e --rerun-each 20`: **1900 of 1900 passed** (95 tests × 20), 704 s, about
-35 s per full run, and no new `sol-e2e` crash report (none since the sabotage runs either).
-Per-test times from bun's JUnit report: median **188 ms**, 95th percentile 604 ms, max 1.79 s
-(the `@relaunch` test). The sabotage runs left `build/Build/Products/E2E` as it was (the
-burn-in ran the build from before them).
+After the rebase on step 5, with the E2E app rebuilt (`./scripts/e2e-build.sh`) after the
+sabotage run: `./scripts/e2e-burnin.sh 20` (step 5's script: random order, under the lock),
+**all 20 runs passed, 2020 of 2020 tests** (101 per run, acceptance excluded), 35–53 s a run
+(median 35 s, 753 s in all). Per-test times from the runs' JUnit reports: median **165 ms**,
+95th percentile 619 ms, max 2.93 s. Other sessions burned in just before and after, so the
+times are noisy. Seeds, in order: 3026521709, 27953527, 918914211, 7514675, 3536283180,
+4105803266, 4175493429, 2851714010, 1867045508, 2414647921, 1593007256, 2947104270,
+2569812757, 2208344566, 2765128255, 3341304469, 2940039657, 3818594156, 3779718827,
+4236316025.
+
+Before the rebase (95 tests, `bun test e2e --rerun-each 20`): 1900 of 1900 passed, 704 s,
+median 188 ms, 95th percentile 604 ms, max 1.79 s. The sabotage runs never touch
+`build/Build/Products/E2E`.
 
 ## Decisions and deviations
 
