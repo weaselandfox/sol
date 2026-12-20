@@ -139,7 +139,15 @@ failed; each step has its own time limit, about 15 s in all.
 
 `settled` replies once everything the app received before it has been handled and is on
 screen: the app's state reactions have run, the UI has rendered and committed, and the
-main thread has drained, so `tree` shows the result. It first runs the app's clipboard
+main thread has drained, so `tree` shows the result. "Received" includes input the UI
+framework still holds: text typed with `type` or `key` counts from the moment that command
+replies, even if the framework hands it to the app's logic later. (React Native's Fabric
+queues a text field's change events and passes them to JS only when the main run loop is
+about to wait; the bridge sends its own requests to JS from that same moment, after them.
+Under load, a request sent at once overtook the typed text: see
+`docs/fork/e2e-step5.md`, "The settled flake". A native rewrite has the same duty for
+whatever its UI framework queues.) The same holds for `click`, which settles first, and for
+`reset`. It first runs the app's clipboard
 check (normally on a 1 s timer), so a copy is already in the clipboard history. Work that
 waits on something outside the app (a network response, a timer, a file watcher) may finish
 later: wait for its result instead.

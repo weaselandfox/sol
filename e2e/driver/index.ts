@@ -89,6 +89,8 @@ export type LaunchOptions = {
 	startTimeout?: number;
 	/** What the app starts from (default: the `default` fixture). */
 	fixture?: Fixture;
+	/** More environment for the app: the E2E build's experiment knobs (`SOL_E2E_…`). */
+	env?: Record<string, string>;
 };
 
 class BridgeError extends Error {}
@@ -235,6 +237,7 @@ export class Sol {
 	private constructor(
 		readonly configRoot: string,
 		private readonly app: string,
+		private readonly env: Record<string, string> = {},
 	) {}
 
 	/** Starts an instance with the default fixture, ready for a test (search field focused). */
@@ -251,7 +254,7 @@ export class Sol {
 			mkdirSync(dirname(file), { recursive: true });
 			writeFileSync(file, content);
 		}
-		const sol = new Sol(root, app);
+		const sol = new Sol(root, app, options.env);
 		await sol.start(options.startTimeout);
 		return sol;
 	}
@@ -282,7 +285,7 @@ export class Sol {
 				"-AppleLocale", "en_US",
 			],
 			// The token goes in the environment: other users can read argv, not the environment.
-			env: { ...process.env, TZ: "Europe/Amsterdam", SOL_E2E_TOKEN: token },
+			env: { ...process.env, ...this.env, TZ: "Europe/Amsterdam", SOL_E2E_TOKEN: token },
 			stdout: Bun.file(join(root, "app.log")),
 			stderr: Bun.file(join(root, "app.err.log")),
 		});

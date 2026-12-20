@@ -193,8 +193,11 @@
       nextJSId += 1
       jsWaiters[id] = done
       let send = {
-        SolEmitter.sharedInstance.dispatch(
-          name: "e2eRequest", body: ["id": id, "cmd": cmd, "args": args])
+        // After the UI events the app has received so far: see afterQueuedUIEvents.
+        self.afterQueuedUIEvents {
+          SolEmitter.sharedInstance.dispatch(
+            name: "e2eRequest", body: ["id": id, "cmd": cmd, "args": args])
+        }
       }
       if jsReady { send() } else { jsBacklog.append(send) }
       DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
@@ -202,6 +205,62 @@
           waiter(.failure(BridgeError(description: "JS did not answer \(cmd) within \(timeout) s")))
         }
       }
+    }
+
+    /// Runs `block` on the main thread when the main run loop is next about to wait, after React
+    /// Native's own observer of that moment. A request to JS and the UI events the app received
+    /// before it take different paths: the request is queued for the JS thread at once, while
+    /// Fabric keeps UI events (a text field's change as text is typed, a scroll, a focus) in its
+    /// event queue and hands them to the same JS queue only when the main run loop is about to
+    /// wait (AppleEventBeat, a BeforeWaiting observer of order 0). While the main thread stays
+    /// busy, a request sent straight away overtakes them: `settled` then answered before JS had
+    /// even seen the typed text (docs/fork/e2e-step5.md, "The settled flake"). Sent from here,
+    /// the request is queued behind them, and JS handles them first.
+    private func afterQueuedUIEvents(_ block: @escaping () -> Void) {
+      let observer = CFRunLoopObserverCreateWithHandler(
+        nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max
+      ) { _, _ in block() }
+      CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
+
+    /// Experiment knob for e2e/settled.test.ts, read at launch: after `key` and `type`, keeps
+    /// the main run loop from going idle for this many milliseconds, as a busy main thread
+    /// does under load, so Fabric holds the input's UI events back that long.
+    private let busyAfterInput =
+      (Double(ProcessInfo.processInfo.environment["SOL_E2E_BUSY_AFTER_INPUT_MS"] ?? "") ?? 0) / 1000
+
+    private final class BusyLoop {
+      let until: Double
+      var source: CFRunLoopSource?
+      init(until: Double) { self.until = until }
+    }
+
+    /// Keeps a run loop source signalled until `seconds` from now: the main run loop keeps
+    /// handling its queue and timers but never reaches "about to wait".
+    private func keepMainLoopBusy(_ seconds: Double) {
+      guard seconds > 0 else { return }
+      let busy = BusyLoop(until: now() + seconds)
+      var context = CFRunLoopSourceContext(
+        version: 0, info: Unmanaged.passRetained(busy).toOpaque(), retain: nil, release: nil,
+        copyDescription: nil, equal: nil, hash: nil, schedule: nil, cancel: nil,
+        perform: { info in
+          guard let info else { return }
+          let busy = Unmanaged<BusyLoop>.fromOpaque(info).takeUnretainedValue()
+          guard let source = busy.source else { return }
+          if ProcessInfo.processInfo.systemUptime < busy.until {
+            CFRunLoopSourceSignal(source)
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+          } else {
+            CFRunLoopSourceInvalidate(source)
+            busy.source = nil
+            Unmanaged<BusyLoop>.fromOpaque(info).release()
+          }
+        })
+      let source = CFRunLoopSourceCreate(nil, 0, &context)
+      busy.source = source
+      CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+      CFRunLoopSourceSignal(source)
+      CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 
     /// From React Native's module queue.
@@ -325,6 +384,7 @@
         let mods = request["mods"] as? [String] ?? []
         let chars = request["chars"] as? String
         try press(keyCode: code, characters: chars, mods: mods)
+        keepMainLoopBusy(busyAfterInput)
         return [:]
       case "type":
         guard let text = request["text"] as? String else { throw BridgeError(description: "type needs text") }
@@ -333,6 +393,7 @@
         } else {
           for ch in text { try typeCharacter(ch) }
         }
+        keepMainLoopBusy(busyAfterInput)
         return [:]
       case "tree":
         guard let content = panel?.contentView else { return [] }
@@ -366,10 +427,11 @@
 
     // MARK: Settled
 
-    /// The clipboard poller has looked (it would within a second), JS reactions ran and React
-    /// committed (src/testing/), then the main queue drained, so Fabric has mounted what JS
-    /// committed. A copy the poller reports reaches JS before the `settled` request does
-    /// (same emitter, in order).
+    /// The clipboard poller has looked (it would within a second), JS has received the UI
+    /// events queued so far (typed text: askJS sends only once Fabric has passed them on),
+    /// JS reactions ran and React committed (src/testing/), then the main queue drained, so
+    /// Fabric has mounted what JS committed. A copy the poller reports reaches JS before the
+    /// `settled` request does (same emitter, in order).
     private func settle(_ done: @escaping (Result<Any, Error>) -> Void) {
       ClipboardHelper.checkNow?()
       askJS("settled") { result in
