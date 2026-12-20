@@ -1,8 +1,8 @@
 // Failure artifacts (spec 0, step 5): a failing test leaves what an agent needs to debug it, and
 // gathering them neither hangs nor hides the failure. Runs tests that fail on purpose
 // (e2e/tools/fixtures/*.fixture.ts, never part of a normal run) in a child `bun test` and checks
-// what they left: an expectation failing, the app dying mid-test, a reset failing after that,
-// and a test stopped at bun's time limit.
+// what they left: an expectation failing, a wait failing just before the time limit, the app
+// dying mid-test, a reset failing after that, and a test stopped at bun's time limit.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -22,7 +22,12 @@ beforeAll(async () => {
 	const started = Date.now();
 	const child = Bun.spawn(
 		["bun", "test", "./e2e/tools/fixtures/failing.fixture.ts", "./e2e/tools/fixtures/timeout.fixture.ts"],
-		{ cwd: REPO, env: { ...process.env, SOL_E2E_ARTIFACTS: dir }, stdout: "pipe", stderr: "pipe" },
+		{
+			cwd: REPO,
+			env: { ...process.env, SOL_E2E_ARTIFACTS: dir, SOL_E2E_SLOW_GATHER: "a wait fails near the time limit" },
+			stdout: "pipe",
+			stderr: "pipe",
+		},
 	);
 	const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
 	exitCode = await child.exited;
@@ -44,7 +49,7 @@ describe("failure artifacts", () => {
 		expect(output).toContain("(fail) an expectation fails");
 		expect(output).toContain('Expected: "never this"');
 		expect(output).toContain(`e2e artifacts (failed): ${folder("failing", "an-expectation-fails")}`);
-		// Gathering is bounded: four failures, two app launches, well under the limit.
+		// Gathering is bounded: five failures, two app launches, well under the limit.
 		expect(seconds).toBeLessThan(45);
 	});
 
@@ -62,6 +67,15 @@ describe("failure artifacts", () => {
 		expect(commands).toContain("type 2+2");
 		expect(commands.at(-1)).toBe("clipboard");
 		expect(json(join(at, "summary.json"))).toMatchObject({ test: "an expectation fails", why: "failed", apps: [{ missing: [] }] });
+	});
+
+	test("a test failing near its time limit is reported with its own error, not as a timeout", () => {
+		// Gathering for this test took over a second (SOL_E2E_SLOW_GATHER), past its 1.2 s limit.
+		expect(output).toContain("timed out after 500 ms waiting for text never shown");
+		expect(output).not.toContain("this test timed out after 1200ms");
+		const at = folder("failing", "a-wait-fails-near-the-time-limit");
+		expect([...readFileSync(join(at, "screenshot.png")).subarray(0, 4)]).toEqual(PNG);
+		expect(json(join(at, "summary.json")).why).toBe("failed");
 	});
 
 	test("an app that died still leaves its logs and its last commands", () => {

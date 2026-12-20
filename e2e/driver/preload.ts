@@ -1,19 +1,24 @@
 // Loaded before every test file (bunfig.toml → [test] preload). bun's hooks can't tell whether a
-// test failed or what it is called, so this wraps `test`/`it` and `describe` from "bun:test": a test
-// whose body throws gets its failure artifacts gathered (artifacts.ts) before bun reports the
-// error, which is passed on unchanged. A test bun stops at its time limit is caught by the global
-// `afterEach` below. Tests that don't drive an app (bun test src) are unaffected.
+// test failed or what it is called, so this wraps `test`/`it` and `describe` from "bun:test": the
+// wrapper notes the test's full name and what its body threw, and rethrows it at once, unchanged.
+// The global `afterEach` below gathers the failure artifacts (artifacts.ts) after the test, in hook
+// time that doesn't count against the test's limit; it also catches a test bun stopped at its
+// limit. Tests that don't drive an app (bun test src) are unaffected.
 
 import * as bunTest from "bun:test";
-import { callerTestFile, collectFailure, type TestInfo, testFileLoaded, testStarted } from "./artifacts";
+import { callerTestFile, gatherAfterTest, type TestInfo, testFileLoaded, testStarted } from "./artifacts";
 
 type Fn = (...args: unknown[]) => unknown;
 type Registrar = Fn & Record<string, unknown>;
 
-/** bun's default time limit per test (a `--timeout` flag or `setDefaultTimeout` isn't seen here). */
-const DEFAULT_TIMEOUT_MS = 5000;
+/**
+ * The default time limit per test: bun's 5 s, or what scripts/e2e-run.sh passed with --timeout
+ * (it sets SOL_E2E_TEST_TIMEOUT; setDefaultTimeout isn't seen here). Only names the failure.
+ */
+const DEFAULT_TIMEOUT_MS = Number(process.env.SOL_E2E_TEST_TIMEOUT) || 5000;
+/** How long the global afterEach may take to gather (several apps, each at most ~2.5 s). */
+const GATHER_HOOK_MS = 15_000;
 const names: string[] = [];
-let running: TestInfo | undefined;
 
 /** bun's modifiers (lazy properties, not own ones); the wrapper hands them on, unwrapped. */
 const MODIFIERS = ["skip", "only", "todo", "each", "if", "skipIf", "todoIf", "failing", "concurrent", "serial"];
@@ -35,18 +40,17 @@ function wrapTest(original: Registrar): Registrar {
 		return original(
 			name,
 			async () => {
-				const test = { file, name: fullName, finished: false };
+				const test: TestInfo = { file, name: fullName, finished: false };
 				const started = performance.now();
-				running = test;
 				testStarted(test);
 				try {
 					return await (fn as Fn)();
 				} catch (error) {
 					if (!test.finished) {
-						test.finished = true;
-						// Past bun's limit, bun has already failed the test (and killed the app it started).
+						// Past the limit bun has already failed the test (and killed the app it started).
 						const late = performance.now() - started >= limit;
-						await collectFailure(test, error, late ? `timed out (bun's limit, ${limit} ms)` : "failed");
+						test.error = error;
+						test.why = late ? `timed out (bun's limit, ${limit} ms)` : "failed";
 					}
 					throw error;
 				} finally {
@@ -76,16 +80,9 @@ function wrapDescribe(original: Registrar): Registrar {
 	}, original);
 }
 
-// A test bun stopped at its time limit never returns: gather its artifacts here, while its last
-// command may still be pending.
-bunTest.afterEach(async () => {
-	const test = running;
-	running = undefined;
-	if (test && !test.finished) {
-		test.finished = true;
-		await collectFailure(test, new Error("the test did not finish in time (bun's time limit)"), "timed out");
-	}
-});
+// After every test: gather a failed test's artifacts, or a timed-out one's (its body never
+// returned; its last command may still be pending). setupSol's afterEach does the same first.
+bunTest.afterEach(() => gatherAfterTest(), GATHER_HOOK_MS);
 
 const test = wrapTest(bunTest.test as unknown as Registrar);
 const describe = wrapDescribe(bunTest.describe as unknown as Registrar);

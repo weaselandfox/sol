@@ -17,6 +17,8 @@ const VALUE_CHARS = 4000;
 /** Time limits for gathering from a live app: one command, and the screenshot. */
 const CAPTURE_MS = 1000;
 const SCREENSHOT_MS = 2000;
+/** See SOL_E2E_SLOW_GATHER below. */
+const SLOW_GATHER_MS = 1000;
 
 export type CommandRecord = {
 	at: string;
@@ -100,7 +102,15 @@ export function untrack(app: ArtifactSource) {
 }
 
 /** The test being run and the file being run, set by `preload.ts`; hooks name their artifacts by them. */
-export type TestInfo = { file: string; name: string; finished?: boolean; collected?: boolean };
+export type TestInfo = {
+	file: string;
+	name: string;
+	finished?: boolean;
+	/** What the test body threw, kept for gathering after the test (outside its time limit). */
+	error?: unknown;
+	why?: string;
+	collected?: boolean;
+};
 let lastTest: TestInfo | undefined;
 let fileInRun: string | undefined;
 
@@ -227,6 +237,9 @@ export async function collectFailure(test: TestInfo, error: unknown, why = "fail
 	if (test.collected || running.size === 0) return undefined;
 	test.collected = true;
 	try {
+		// For e2e/artifacts.test.ts only: makes gathering for one test slow on purpose, to prove that
+		// slow gathering can't turn that test's failure into a timeout.
+		if (process.env.SOL_E2E_SLOW_GATHER === test.name) await new Promise((done) => setTimeout(done, SLOW_GATHER_MS));
 		const folder = failureFolder(test.file, test.name);
 		const apps = [...running];
 		const summary: Record<string, unknown> = {
@@ -259,15 +272,26 @@ export async function collectFailure(test: TestInfo, error: unknown, why = "fail
 	}
 }
 
+/**
+ * Gathers the artifacts of the test that just ran if its body failed or never finished (bun
+ * stopped it at its time limit). Called from `afterEach` hooks, whose time doesn't count
+ * against the test's own limit: gathering inside the test could push a failure near the limit
+ * past it, and bun would then report a timeout instead of the test's error. Never throws.
+ */
+export async function gatherAfterTest(): Promise<void> {
+	const test = lastTest;
+	if (!test || test.collected) return;
+	if (test.error !== undefined) await collectFailure(test, test.error, test.why ?? "failed");
+	else if (test.finished === false) {
+		await collectFailure(test, new Error("the test did not finish in time (bun's time limit)"), "timed out");
+	}
+}
+
 /** For a failing hook (`reset` before a test, the error check after one) of `setupSol`. */
-export function collectHookFailure(hook: "reset" | "after-test", error: unknown): Promise<string | undefined> {
+export async function collectHookFailure(hook: "reset" | "after-test", error: unknown): Promise<string | undefined> {
 	const file = currentFile();
 	if (hook === "after-test" && lastTest?.file === file) {
-		// bun ran the hooks of a test it stopped at its time limit (and killed the app it started).
-		if (lastTest.finished === false) {
-			const timedOut = new Error(`the test did not finish in time (bun's time limit); then: ${error}`);
-			return collectFailure(lastTest, timedOut, "timed out");
-		}
+		await gatherAfterTest(); // the test's own failure first, if it had one
 		return collectFailure(lastTest, error, "failed after the test");
 	}
 	return collectFailure({ file, name: `${hook} failed` }, error, `${hook} failed`);

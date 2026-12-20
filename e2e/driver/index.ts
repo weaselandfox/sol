@@ -19,7 +19,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { inflateSync } from "node:zlib";
-import { CommandLog, collectHookFailure, saveLaunchFailure, track, untrack } from "./artifacts";
+import { CommandLog, collectHookFailure, gatherAfterTest, saveLaunchFailure, track, untrack } from "./artifacts";
 import { rootPrefix } from "./sweep";
 
 const REPO = resolve(import.meta.dir, "../..");
@@ -664,8 +664,8 @@ export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
 	beforeAll(async () => {
 		sol = await Sol.launch();
 	}, 30_000);
-	// A failing hook leaves failure artifacts too (artifacts.ts); a failing test body gets them
-	// from preload.ts.
+	// A failing hook leaves failure artifacts too (artifacts.ts), and so does a failing test body
+	// (noted by preload.ts, gathered after the test).
 	beforeEach(async () => {
 		try {
 			await sol?.reset(typeof fixture === "function" ? fixture() : fixture);
@@ -675,13 +675,15 @@ export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
 		}
 	}, 40_000); // well above reset's own limit, so reset's error (naming its step) shows
 	afterEach(async () => {
+		// A failed test's artifacts first: the error check below clears the test errors.
+		await gatherAfterTest();
 		try {
 			await sol?.expectNoErrors();
 		} catch (error) {
 			await collectHookFailure("after-test", error);
 			throw error;
 		}
-	});
+	}, 15_000); // gathering takes up to ~2.5 s, outside the test's own limit
 	afterAll(async () => {
 		await sol?.quit();
 	});
