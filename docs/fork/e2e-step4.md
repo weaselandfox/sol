@@ -234,6 +234,14 @@ first; this branch was rebased onto it. How the two fit:
   the `acceptance` gate wants the tag; the integration commit carries it, and the change
   needs the maintainer's OK as step 5's docs say.
 
+Measured after the rebase (`eae3651`, holding the lock, load 3.5 to 6.5):
+
+| | Result |
+|---|---|
+| `./scripts/check.sh` | passed in 189 s: gates (103 tooling tests), debug and E2E builds, full run through `e2e-run.sh` (103 tests, 46.0 s, median 200 ms; map rebuilt from named records: 90 tests, 84 files), burn-in of `protocol.test.ts` (540 of 540, 115.5 s) |
+| `./scripts/e2e-burnin.sh 20` (the instrumented E2E build, acceptance excluded) | all 20 runs passed, 2060 of 2060 tests (103 per run), 39 to 41 s a run (796 s in all), median per test 179 to 194 ms, slowest test 1.85 s |
+| The `translator.ts` case, run (`--base HEAD --no-build`) | 25 of 103 tests in 11 files (now also the six of `artifacts.test.ts`, which collects no coverage), 18.8 s, all passed |
+
 ## Decisions and deviations
 
 - **Coverage is always on in the E2E build**, not a separate instrumented build. Measured
