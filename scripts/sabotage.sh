@@ -209,7 +209,8 @@ for p in $patches; do
   suite "$name"
   if [ "$failed" -gt 0 ]; then
     echo "  RED: $failed failing ($summary)"
-    sed 's/^/    - /' "$LOGS/$name.failed"
+    sed -n 's/^/    - /; 1,15p' "$LOGS/$name.failed"
+    [ "$failed" -gt 15 ] && echo "    ... and $((failed - 15)) more ($LOGS/$name.failed)"
     echo "$name|RED|$failed|$(($(now) - t0))" >>"$results"
   elif [ "$suite_rc" -ne 0 ]; then
     echo "  ERROR: the suite failed without a failing test (log: $LOGS/$name.test.log)"
