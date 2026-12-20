@@ -254,6 +254,13 @@ A 20-run burn-in of the round-1 fixes (`33a2820`, `scripts/e2e-burnin.sh 20`, ho
 lock, other sessions busy): all 20 runs passed, 101 tests each, 36 to 50 s a run (median 39 s),
 median per test 156 to 231 ms, slowest test 3.6 s. Its log is not kept in the repository.
 
+**The final burn-in**, of the reviewed code (`90eb357`, `scripts/e2e-burnin.sh 20`, holding the
+lock, the Mac quieter): all 20 runs passed, 2020 of 2020 tests (101 per run), 34 to 35 s a run,
+median per test 150 to 164 ms, slowest test 1.68 s (the `@relaunch` test). Seeds, in order:
+3569107379, 4129638263, 1833535136, 1437101458, 103349163, 1043513577, 2979092184, 2990629908,
+2709111234, 3805709840, 3438166711, 3226580006, 681406120, 3381117900, 1635376410, 4206679826,
+2928027471, 3794424483, 2901238989, 3636187459.
+
 The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (57); `e2e-run.sh` adds
 about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
 
