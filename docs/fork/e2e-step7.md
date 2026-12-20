@@ -264,6 +264,23 @@ seeded config. bun draws the random order once per process, so all 20 passes ran
 order, not the file's: typed keys, Paste as JSON, another app, ⌥Space. Other orders need
 other seeds (a later dispatch, or the nightly).
 
+## What CI caught that the local burn-in didn't (2026-12-20)
+
+The suite's sixth CI run failed 1 test of 95 on a doc-only commit
+([50634438069](https://github.com/weaselandfox/sol/actions/runs/50634438069)): in
+`calculator.test.ts`, "Today: units of length…", `result("5 kg to lb")` returned the previous
+query's row (`100 km` → `62.137121 mi`). The test's `result()` helper reads the temporary
+result right after `settled()`; on the runner `settled` returned before the conversion
+re-rendered. The race is step 3's, not this track's, and the local burn-ins never hit it: 1900
+of 1900 in step 3 and again here, on a 10-core Mac. The hosted runner is slower (the suite
+takes 80–94 s there, 31–56 s here), which widens the window between `settled` and the
+render enough to show it.
+
+That is what CI is for: a second, slower machine finds timing assumptions a fast one hides.
+The failure was not rerun to green (a pass after a retry counts as a flake under spec 0 § E);
+the anti-flake step fixes the root cause, and this track lands only on a first-run green after
+that fix.
+
 ## Local runs (2026-12-20)
 
 - `./scripts/check.sh` (full, with the debug build): all checks passed (65 unit tests, 4 type
@@ -292,14 +309,8 @@ For Phase 2 (the rest of step 7):
 - **Seed the caches on `main`** after landing: `gh workflow run e2e.yml --ref main`, and again
   each month until Phase 2 runs on `main` (the key holds the month). Until then branch runs
   build cold.
-- **A suite flake CI found (step 3's test, not this track's):** run
-  [50634438069](https://github.com/weaselandfox/sol/actions/runs/50634438069) failed 1 of 95:
-  `calculator.test.ts`, "Today: units of length…": `result("5 kg to lb")` returned the previous
-  query's row (`100 km` → `62.137121 mi`). Its `result()` helper reads the temporary result
-  right after `settled()`, and on the slower runner `settled` returned before the conversion
-  re-rendered. Never seen in the local burn-ins. Fix for the anti-flake step: have `result()`
-  wait for the temporary result of the new query, or make `settled` cover the conversion's
-  path.
+- **The calculator race CI found** (*What CI caught…* above): fixed by the anti-flake step
+  before this track lands.
 - **Cache budget:** `main` holds two 1.5 GB DerivedData caches per dependency set and month;
   old ones age out after 7 days unused (this branch's own `derived-data-v1-*` and `v2-*`
   will). If the 10 GB budget gets tight, drop `ModuleCache.noindex` and `Index.noindex` from
