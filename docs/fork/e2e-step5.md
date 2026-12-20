@@ -17,17 +17,17 @@ version 3.
   scripts (checked), and `e2e-run.sh` refuses `--retry`. No script reruns a failing run.
 - **Quarantine:** `e2e/quarantine.json` (empty). A quarantined test still runs, in a separate
   run whose failures are reported, not gating. The gate fails on a malformed entry and on one
-  older than 7 days.
+  older than 7 days; a run fails on an entry that doesn't name exactly one test.
 - **Guard-rails** (`scripts/e2e-gates.sh`, one line in `check.sh`, no app needed): no skips,
   `.only`, `.todo`, `.failing` or retries in e2e tests; test-mode code only in the listed
-  seams; every test asserts; the acceptance lock; the quarantine; the sweep; and the tests of
-  this tooling.
+  seams; every test asserts something user-visible; the acceptance lock (now over these
+  guard-rails too); the quarantine; the sweep; and the tests of this tooling.
 - **Failure artifacts:** every failing e2e test leaves the tree, effects, clipboard, test
   errors, window state, a panel screenshot, the debug dump, the app's logs and its last bridge
   commands in `build/e2e-artifacts/<run>/<file>/<test>/`, and prints the folder.
 - **Sweep:** config roots abandoned by killed runs are removed at the start of each run (and
   by the gate); a live run's root never is.
-- The suite has 100 tests now: the 95 of step 3 and `artifacts.test.ts` (5), which proves the
+- The suite has 101 tests now: the 95 of step 3 and `artifacts.test.ts` (6), which proves the
   artifacts on tests that fail on purpose.
 
 ## Using it
@@ -43,14 +43,20 @@ version 3.
 
 In order: sweeps abandoned config roots; checks `e2e/quarantine.json` (malformed or expired:
 nothing runs, exit 1); runs the selection in random order without the quarantined tests (this
-run is the exit code); runs the quarantined tests in the selection on their own (reported, never
+run is the exit code; when every selected test is quarantined it has nothing to run and passes);
+checks that each quarantine entry in the selection names exactly one test, in its own file (from
+that run's JUnit report, which lists the left-out tests too; otherwise the run fails: a typo or
+a renamed test would leave the entry quarantining nothing, a duplicate name would leave out
+another test); runs the quarantined tests in the selection on their own (reported, never
 gating); prints a summary: seed, time, tests, median and slowest test, failed tests and the
 artifacts folder. Each run gets `build/e2e-artifacts/<time>-seed<N>-<pid>/` with bun's JUnit
 report (`junit.xml`) and the artifacts of its failures; runs older than 7 days are deleted.
 
 Options: `--seed N`, `--quarantine FILE` (another quarantine file), `--artifacts DIR` (another
 run folder). Everything else goes to `bun test` as it is: test paths, `-t`, `--rerun-each`,
-`--timeout`. With no path it runs `e2e`. Paths of files outside `*.test.ts` need `./`, as in bun.
+`--timeout` (also passed to the failure artifacts as `SOL_E2E_TEST_TIMEOUT`, so they can tell a
+timeout), `--bail` (a count only as `--bail=N` or a number right after it). With no path it runs
+`e2e`. Paths of files outside `*.test.ts` need `./`, as in bun.
 
 **Under Track A's `scripts/test-affected.sh`:** call it with the selected files and filters,
 e.g. `./scripts/e2e-run.sh e2e/characterization/search.test.ts e2e/protocol.test.ts -t @smoke`,
@@ -64,7 +70,10 @@ part; `-t` applies to both parts (the wrapper combines it with the quarantine's 
 Takes the lock `$TMPDIR/sol-e2e-burnin.lock` (`mkdir`, its pid inside; removed on exit, Ctrl-C
 and kill: Ctrl-C stops the run in progress too, a `kill` of the script lets it finish first) and
 refuses to start while someone else holds it; a lock whose pid is gone (a burn-in
-killed with `-9`) is taken over, a lock without a pid (someone's plain `mkdir`) never is. It
+killed with `-9`) is taken over, a lock without a pid (someone's plain `mkdir`) never is. Two
+burn-ins that find the same stale lock don't both take it: the takeover happens under a second
+lock (`$TMPDIR/sol-e2e-burnin.lock.takeover`), which checks the pid again first; the other one
+reports the lock taken. It
 runs all runs even after a failure (a nightly job wants the whole picture), prints one line per
 run (`run 3/20 seed 123: pass (31 s; tests: 100, …)`, with the failed tests and artifacts
 folder under a failing run), and ends with `all 20 runs passed` or the failing seeds. Exit 1 if
@@ -79,9 +88,9 @@ any run failed. Each run's full output is in `build/e2e-burnin/<time>/run-N.log`
 | Check | Fails when |
 |---|---|
 | `patterns` | an e2e test or the driver (not `e2e/tools/`) uses `test`/`it`/`describe` `.skip`, `.only`, `.todo`, `.failing`, `.if`, `.skipIf`, `.todoIf` or `xit`/`xtest`/`xdescribe`; a test (not the driver, whose `click` retries while covered) has the word `retry`; `bunfig.toml` sets `retry`; a script in `scripts/` passes `--retry`. Comments mentioning "only" or "skips" are fine. |
-| `seams` | a file in `src/`, `macos/sol-macOS/` or `index.js` that isn't listed in `e2e/tools/test-mode-seams.txt` refers to the E2E test mode in code (comments don't count): `SOL_E2E`, `E2E.<member>`, `SolE2E`, `E2EBridge`/`E2ESeams`, `e2e…` bridge methods and constants, `getConstants().e2e`, imports of `src/testing/`. The list is today's 22 entries (the `Testing/` folders and the upstream files with a `// Fork:` hook). |
-| `asserts` | a test in an e2e `*.test.ts` file calls neither `expect` nor a driver expectation or wait (`expect…`, `waitFor…`), directly or through a function of the same file. |
-| `acceptance` | since the merge base with `origin/main`, committed or not, something under `e2e/acceptance/`, `e2e/driver/` or `e2e/sabotage/` changed, or `bunfig.toml` changed other than by removing a spec's own `e2e/acceptance/spec-NN.test.ts` line, and no commit since then has `[acceptance-change]` in its message. Without `origin/main` it says it skipped. |
+| `seams` | a file in `src/`, `macos/sol-macOS/` or `index.js` that isn't listed in `e2e/tools/test-mode-seams.txt` refers to the E2E test mode in code (comments don't count; `//` inside a string isn't one): `SOL_E2E` and `SOL_E2E_…` (`SOL_E2E_TOKEN`, …), `E2E.<member>`, `SolE2E`, `E2EBridge`/`E2ESeams`, `e2e…` bridge methods and constants, `getConstants().e2e`, imports of `src/testing/`. The list is today's 22 entries (the `Testing/` folders and the upstream files with a `// Fork:` hook). |
+| `asserts` | a test in an e2e `*.test.ts` file asserts nothing user-visible, or can't be checked. What counts, directly or through a function of the same file: a driver expectation (`sol().expectRow`, `a.waitForText`: an `expect…` or `waitFor…` method), or `expect(x)` / `waitFor(probe)` where `x` or the probe reads the app through the driver (`tree`, `textsOf`, `byId`, `clipboard`, `effects`, `effectsMark`, `errors`, `window`, `screenshot`, `clock`, `reset`, `watchFrontmost`), also through a variable of the file (`const { rows } = await sol().tree()`). `expect(true).toBe(true)` doesn't count. Covers `test`, `it`, their modifiers (`test.serial`), `test.each(…)(…)`, and a body given by name (`test("x", checksRow)`); a body it can't read (imported) is reported. Exemptions, with a reason each: `e2e/tools/assertion-exemptions.txt` (a file, or `file > test name`); an exempted test must still assert something. |
+| `acceptance` | since the merge base with `origin/main`, committed or not, something under `e2e/acceptance/`, `e2e/driver/`, `e2e/sabotage/` or `e2e/tools/` (these guard-rails), or `scripts/e2e-gates.sh`, `e2e-run.sh` or `e2e-burnin.sh` changed, or `bunfig.toml` changed other than by removing a spec's own `e2e/acceptance/spec-NN.test.ts` line, and no commit since then has `[acceptance-change]` in its message. Without `origin/main` it says it skipped. |
 | `quarantine` | `e2e/quarantine.json` is malformed or has an entry older than 7 days. |
 | `sweep` | never; it reports the abandoned config roots it removed. |
 | `tools` | the tests of this tooling (`bun test e2e/tools --path-ignore-patterns=`) fail. |
@@ -107,7 +116,7 @@ a red run. To handle one:
 ### Failure artifacts
 
 On a failure the output shows `e2e artifacts (failed): build/e2e-artifacts/<run>/<file>/<test>`
-next to bun's error. The folder holds:
+after bun's error. The folder holds:
 
 | File | What |
 |---|---|
@@ -119,8 +128,11 @@ next to bun's error. The folder holds:
 | `commands.json` | The app's last 50 bridge commands with arguments, replies or errors and times; a command repeated with the same arguments (a wait polling `tree`) is one entry with `repeated` |
 
 With two apps (the spike), each gets an `app-N/` subfolder. Each command has a 1 s limit (the
-screenshot 2 s), all are sent at once, and nothing that goes wrong while gathering replaces the
-test's own error. A dead app still yields its logs and command history; a test bun stops at its
+screenshot 2 s), all are sent at once. Gathering happens after the test, in `afterEach` hooks,
+whose time doesn't count against the test's limit: a test that fails just before its limit is
+still reported with its own error, not as a timeout, and nothing that goes wrong while
+gathering replaces that error (`artifacts.test.ts` proves it with a wait failing 0.7 s before
+the limit and gathering slowed past it by `SOL_E2E_SLOW_GATHER`, a hook for that test only). A dead app still yields its logs and command history; a test bun stops at its
 time limit too, but by then bun has killed the app it started (`killed 1 dangling process`), so
 those artifacts hold the logs and the commands only. A reset that fails before a test leaves
 `<file>/reset-failed/`; a launch that fails, `<file>/launch-failed/` (also named in the error).
@@ -141,18 +153,23 @@ arguments (the app is started with `-SolConfigRoot <root>`).
   neither the test's name nor whether it failed (`onTestFinished` neither; checked in bun
   1.4.5), and gathering after every test would cost each test a screenshot. So
   `e2e/driver/preload.ts`, loaded by `bunfig.toml` for every `bun test`, replaces `test`, `it`
-  and `describe` of `bun:test` (`mock.module`) with wrappers that know the full name and gather
-  when the body throws, then rethrow the same error. Tests are unchanged. In `index.ts` the hooks
-  are: the command log in `send`, registering running apps, the root's name, and gathering in
-  `setupSol`'s hooks and on a failed launch. Costs: a passing test pays nothing but the command
+  and `describe` of `bun:test` (`mock.module`) with wrappers that know the full name and note
+  what the body threw, then rethrow the same error at once. The gathering is done afterwards by
+  a global `afterEach` (15 s limit) and, first, by `setupSol`'s `afterEach` (before its
+  test-errors check clears the errors): bun budgets a hook separately from the test (checked in
+  bun 1.4.5: a body failing at 1.7 s of a 2 s limit, then a 1.5 s hook, reports the body's
+  error). Tests are unchanged. In `index.ts` the hooks are: the command log in `send`,
+  registering running apps, the root's name, and gathering in `setupSol`'s hooks and on a
+  failed launch. Costs: a passing test pays nothing but the command
   log (0.4 µs a command); one more frame in failure stacks (`preload.ts`). bun's modifiers
   (`.each`, `.skip`, …) are passed on unwrapped, and a test with a `done` callback isn't
   wrapped. `bun test src` runs with the preload too and is unaffected (65 tests, same results).
 - **The time-limit case** is detected two ways: the body throws after the test's own limit (a
-  number or `{ timeout }` as the third argument, else bun's 5 s; a `--timeout` flag isn't
-  seen), or `afterEach` finds the body still running.
+  number or `{ timeout }` as the third argument, else `--timeout` as passed through
+  `e2e-run.sh`, else bun's 5 s; a plain `bun test --timeout` isn't seen), or `afterEach` finds
+  the body still running.
 - **`artifacts.test.ts` is part of the suite,** so every full run (and every run Track A
-  selects for a driver change) proves the artifacts still work. It costs about 4 s (two app
+  selects for a driver change) proves the artifacts still work. It costs about 5 s (two app
   launches in a child `bun test`). Its fixtures, `e2e/tools/fixtures/*.fixture.ts`, aren't
   named `*.test.ts`, so no run picks them up by accident.
 - **The tooling's tests (`e2e/tools/*.test.ts`) are not e2e tests of Sol:** `bunfig.toml`
@@ -161,7 +178,19 @@ arguments (the app is started with `-SolConfigRoot <root>`).
   what those checks reject.
 - **Quarantine split by test name:** bun has no "exclude this test", so the blocking run gets
   `-t '^(?!(?:<names>)$)'` and the non-blocking one `-t '^(?:<names>)$'`. A test elsewhere with
-  exactly the same full name would be left out too; give tests distinct names.
+  exactly the same full name would be left out too, so the run fails then (and when the name
+  matches no test). bun exits 1 when `-t` matches nothing; the wrapper treats that as a pass
+  only when the report shows every selected test filtered out by the quarantine.
+- **The acceptance lock covers the guard-rails themselves** (`e2e/tools/`, the three
+  `scripts/e2e-*.sh`), so a feature PR can't weaken a check, an exemption or the seams list
+  without `[acceptance-change]`. `e2e/quarantine.json` stays open: quarantining a flaky test is
+  an ordinary PR (and expires on its own).
+- **`asserts` counts user-visible assertions only,** so `expect(true).toBe(true)` or an
+  assertion on a local constant doesn't pass. Of the 95 existing tests, every one passes
+  except `protocol.test.ts > click > fails for an element that isn't there`, which asserts the
+  bridge's error reply to a click on nothing (the protocol's contract, not something a user
+  sees); it is listed in `e2e/tools/assertion-exemptions.txt` with that reason, as is
+  `artifacts.test.ts` (it asserts on the files a child run left).
 - **Expiry:** an entry from day D passes through D+7 and fails from D+8 ("older than 7 days").
   The day is the local date; `SOL_E2E_TODAY=YYYY-MM-DD` overrides it (for the tests).
 - **An expired or malformed quarantine stops `e2e-run.sh` before it runs anything,** like the
@@ -174,6 +203,10 @@ arguments (the app is started with `-SolConfigRoot <root>`).
 - **The burn-in continues after a failing run** and reports all of them, since a nightly job
   wants every failing seed, not just the first.
 - `check.sh` got one line: `echo "== e2e gates"; ./scripts/e2e-gates.sh || fail=1`.
+- **The seams check strips comments with a small scanner** that knows `'…'`, `"…"` and `` `…` ``
+  strings, so `"http://x // y"` keeps its `//`. It doesn't know regex literals or Swift's
+  `"""` strings; a `//` inside those is cut as a comment (it can only hide a pattern after it
+  on that line, not invent one).
 
 ## Timings
 
@@ -197,7 +230,13 @@ in the file's `beforeAll`, not in a test). The driver's command log costs 0.4 µ
 (measured over 100,000). An earlier single run, while another session's burn-in ran at the
 same time, took 73.9 s (median 393 ms), like `main`'s 77.7 s in such conditions.
 
-The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (42); `e2e-run.sh` adds
+After the review fixes (gathering after the test, one more artifacts test, the stricter checks),
+one run through `scripts/e2e-run.sh` (no lock needed; load average 6 to 9 from other
+sessions): seed 3167746421, 101 tests, all passed, 36.9 s, median 166 ms, slowest 1.68 s.
+`artifacts.test.ts` now takes about 5 s (its fifth failure, and gathering slowed by 1 s on
+purpose).
+
+The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (52); `e2e-run.sh` adds
 about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
 
 ## Still open
@@ -217,9 +256,9 @@ For Phase 2 (CI, spec 0 step 7):
 Known limits of the checks:
 
 - `asserts` can't see assertions in other modules (tests import only the driver), whether the
-  branch holding the assertion runs, an `expect` whose promise isn't awaited, or whether the
-  assertion is about something user-visible; tests made by `test.each` or in loops are named
-  by their template.
+  branch holding the assertion runs, an `expect` whose promise isn't awaited, or whether a
+  driver read inside `expect(…)` is what the matcher checks (`expect((await sol().tree(), 1))`
+  passes); tests made by `test.each` or in loops are named by their template.
 - `seams` matches the patterns above; test-mode code written another way (reading the bundle
   id, say) needs a new pattern.
 - `patterns` checks the driver for skips only (its `click` legitimately retries), and not
