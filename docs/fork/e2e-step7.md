@@ -250,6 +250,16 @@ never run locally.
 - A temporary workflow built the E2E app on `macos-26` once to answer the image question; it
   was removed in the next commit.
 
+## OS smoke burn-in on CI (2026-12-20)
+
+<https://github.com/weaselandfox/sol/actions/runs/50633043789> (head `75a4489`, dispatched
+with `os_rerun_each=20`, `os_random=true`): **80 of 80 passed** (4 tests × 20 passes), seed
+`466729439`, 286 s for the test step, OS smoke job 13.2 min (cold build). Per test: median
+2.5 s, 95th percentile 4.4 s, max 6.3 s. Each pass relaunched TextEdit and Sol with a freshly
+seeded config. bun draws the random order once per process, so all 20 passes ran in the same
+order, not the file's: typed keys, Paste as JSON, another app, ⌥Space. Other orders need
+other seeds (a later dispatch, or the nightly).
+
 ## Local runs (2026-12-20)
 
 - `./scripts/check.sh` (full, with the debug build): all checks passed (65 unit tests, 4 type
@@ -281,8 +291,8 @@ For Phase 2 (the rest of step 7):
   old ones age out after 7 days unused (this branch's own `derived-data-v1-*` and `v2-*`
   will). If the 10 GB budget gets tight, drop `ModuleCache.noindex` and `Index.noindex` from
   the cached path.
-- **OS smoke burn-in:** CI run(s) with `os_rerun_each` and `os_random` are under *Local runs*
-  below; the nightly can pass the same inputs.
+- **OS smoke burn-in:** one CI run of 20 passes (*OS smoke burn-in on CI* above); the nightly
+  can pass the same inputs, each night with a new seed and so a new order.
 - **Track B (anti-flake guard-rails) overlaps this track:** its worktree has an uncommitted
   `[test] preload` in `bunfig.toml` and edits to the same `CLAUDE.md` paragraph. Once it
   lands, that preload wraps `e2e/os` too: rerun `check-guard` in CI, and stub in it any tool
