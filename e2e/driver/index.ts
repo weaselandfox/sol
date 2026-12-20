@@ -416,12 +416,17 @@ export class Sol {
 		return ((await this.send("settled")) as { ms: number }).ms;
 	}
 
+	/** Shows the panel as the global hotkey would; replies once settled (PROTOCOL.md § Settled). */
 	show() {
-		return this.send("show");
+		// Above the app's worst case (two 5 s steps: caught up, then settled), so its error,
+		// which names the step that failed, arrives first.
+		return this.send("show", {}, 12_000);
 	}
 
+	/** Hides the panel; replies once settled (PROTOCOL.md § Settled). */
 	hide() {
-		return this.send("hide");
+		// Same timeout as show.
+		return this.send("hide", {}, 12_000);
 	}
 
 	/** Types text key by key through the app's key handling; `via: "insert"` uses insertText. */
