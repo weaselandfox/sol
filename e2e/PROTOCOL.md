@@ -1,6 +1,6 @@
 # Sol test protocol
 
-**Version 5.** The contract between the e2e tests and any implementation of
+**Version 6.** The contract between the e2e tests and any implementation of
 Sol. The tests in `e2e/` drive Sol only through this protocol (via `e2e/driver/`), so a
 rewrite (for example a native Swift app) passes the same suite by implementing it. Spec:
 [`docs/fork/specs/00-e2e-test-suite.md`](../docs/fork/specs/00-e2e-test-suite.md).
@@ -17,6 +17,10 @@ keeps its order: `key`, `type` and `click` act after the input sent before them,
 `settled` waits for input the UI framework still holds.
 
 Version 5 (spec 0, step 4) adds `coverage` (see *Coverage*).
+
+Version 6 (spec 0, step 5) adds the launch knob `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS`, and
+`key`, `type`, `show` and `hide` act only once the app has caught up with everything before
+them, what the app did on its own included; `show` and `hide` reply once settled.
 
 ## Launching
 
@@ -76,7 +80,7 @@ depend on:
 - JS `WebSocket` connections, which bypass the network replay (Sol opens none).
 
 Once listening, the app writes `<configRoot>/e2e-bridge.json`:
-`{"port": 51234, "pid": 4242, "protocol": 5}`.
+`{"port": 51234, "pid": 4242, "protocol": 6}`.
 
 ## Transport
 
@@ -100,7 +104,7 @@ app doesn't speak fails with an error.
 
 | Command | Arguments | Result |
 |---|---|---|
-| `hello` | `token`, `protocol` | `{"protocol": 5, "app": "sol", "pid": n}` |
+| `hello` | `token`, `protocol` | `{"protocol": 6, "app": "sol", "pid": n}` |
 | `reset` | optional `fixture` (absolute path of a fixture directory), optional `files` (`{relativePath: content}`) | `{"ms": n, "lateErrors": [...]}`, once the app is back in the ready state. See *Reset*. |
 | `settled` | | `{"ms": n}`, once the app has handled everything sent before and shows the result. See *Settled*. |
 | `show` | | `{}`. Shows the panel as the global hotkey would, once the app has caught up with what came before (see *Settled*), and replies once settled: the app has handled the show and shows the result. |
