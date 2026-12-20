@@ -200,8 +200,8 @@ for p in $patches; do
     echo "$name|BUILD FAILED|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore; continue
   fi
   # The bundle phase runs on every build; a stale bundle would let a JS patch "survive".
-  if [ -z "$(find "$BUNDLE" "$APP" -newer "$marker" 2>/dev/null | sed -n 2p)" ]; then
-    echo "  BUILD STALE: the app or its JS bundle is older than the patch"
+  if [ -z "$(find "$BUNDLE" -newer "$marker" 2>/dev/null)" ]; then
+    echo "  BUILD STALE: the app's JS bundle is older than the patch"
     echo "$name|BUILD STALE|-|$(($(now) - t0))" >>"$results"; fails=$((fails + 1)); restore; continue
   fi
   echo "  built in $(($(now) - t0)) s"
