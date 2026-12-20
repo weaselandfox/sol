@@ -277,9 +277,10 @@ takes 80–94 s there, 31–56 s here), which widens the window between `settled
 render enough to show it.
 
 That is what CI is for: a second, slower machine finds timing assumptions a fast one hides.
-The failure was not rerun to green (a pass after a retry counts as a flake under spec 0 § E);
-the anti-flake step fixes the root cause, and this track lands only on a first-run green after
-that fix.
+The failure was not rerun to green (a pass after a retry counts as a flake under spec 0 § E).
+The anti-flake step fixed the root cause in the bridge (`settled` no longer overtakes typed
+text; protocol 4; `docs/fork/e2e-step5.md` → *The settled flake*), and this track was rebased
+onto that fix and landed on a first-run green.
 
 ## Local runs (2026-12-20)
 
@@ -304,24 +305,24 @@ For Phase 2 (the rest of step 7):
   `main`, refreshing the coverage map there, as spec 0 § G says; today CI runs everything.
 - **Nightly:** the full suite in random order with the seed printed, and the sabotage set
   (steps 5 and 6).
-- **Failure artifacts:** point the upload at step 5's artifact folder once it lands (the
-  workflow guesses `build/e2e-artifacts`).
+- **Run wrapper:** the suite step runs `bun test e2e` in file order. Switch it to
+  `./scripts/e2e-run.sh` (step 5: random order with the seed printed, quarantined tests apart
+  and non-blocking, JUnit and failure artifacts in `build/e2e-artifacts/`, which the upload
+  already includes). Until then a quarantined test still runs, and can fail the job.
+- **The e2e gates** (`scripts/e2e-gates.sh`) don't run in CI yet. On PRs they need
+  `fetch-depth: 0` for the acceptance lock's merge base (step 5 → *Still open*).
 - **Seed the caches on `main`** after landing: `gh workflow run e2e.yml --ref main`, and again
   each month until Phase 2 runs on `main` (the key holds the month). Until then branch runs
   build cold.
-- **The calculator race CI found** (*What CI caught…* above): fixed by the anti-flake step
-  before this track lands.
 - **Cache budget:** `main` holds two 1.5 GB DerivedData caches per dependency set and month;
   old ones age out after 7 days unused (this branch's own `derived-data-v1-*` and `v2-*`
   will). If the 10 GB budget gets tight, drop `ModuleCache.noindex` and `Index.noindex` from
   the cached path.
 - **OS smoke burn-in:** one CI run of 20 passes (*OS smoke burn-in on CI* above); the nightly
   can pass the same inputs, each night with a new seed and so a new order.
-- **Track B (anti-flake guard-rails) overlaps this track:** its worktree has an uncommitted
-  `[test] preload` in `bunfig.toml` and edits to the same `CLAUDE.md` paragraph. Once it
-  lands, that preload wraps `e2e/os` too: rerun `check-guard` in CI, and stub in it any tool
-  the preload's failure-artifacts code calls (`screencapture`, for example), so the guard
-  check still proves nothing touched the machine. Merge the `CLAUDE.md` paragraph by hand.
+- **Step 5's preload wraps `e2e/os` too** (`bunfig.toml` → `preload`). Its artifact code
+  uses only `node:fs`, so `check-guard`'s stubs still cover every tool that could drive the
+  machine. If it ever calls a tool (`screencapture`, say), add that tool to the stubs.
 - **Shared file:** `scripts/e2e-build.sh` (now forwarding build settings to `xcodebuild`) is
   touched by this track; other tracks changing it should keep that.
 - **`scripts/check.sh` can start Metro:** its debug build runs the project's "Start Packager"
