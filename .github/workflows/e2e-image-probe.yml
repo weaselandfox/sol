@@ -1,0 +1,31 @@
+# TEMPORARY (spec 0, step 7): does the macos-26 image's Xcode 26.6 build the E2E app?
+# Answers which hosted image to pin; removed once answered (docs/fork/e2e-step7.md).
+name: E2E image probe
+
+on:
+  push:
+    branches: ["fork/00-e2e-ci"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: E2E build on macos-26 (Xcode 26.6)
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-sol
+      - name: Build the E2E app
+        run: ./scripts/e2e-build.sh
+      - name: Build errors
+        if: failure()
+        run: |
+          grep -E "error:" build/e2e-build.log | sort -u | head -40 || true

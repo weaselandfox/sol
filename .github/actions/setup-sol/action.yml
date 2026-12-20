@@ -1,0 +1,67 @@
+# Prepares a checkout for building Sol on a GitHub-hosted macOS runner, like
+# scripts/worktree-setup.sh does locally: bun, node_modules and CocoaPods (both cached),
+# and src/env.ts from the example (Sentry off). Needs DEVELOPER_DIR set by the job.
+name: Set up Sol
+description: Bun, node_modules, CocoaPods and src/env.ts for building Sol (cached).
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: "1.4.5"
+
+    - name: Toolchain
+      shell: bash
+      run: |
+        sw_vers
+        xcodebuild -version
+        echo "bun $(bun --version), pod $(pod --version), node $(node --version)"
+
+    - name: src/env.ts (Sentry off)
+      shell: bash
+      run: cp src/env.example.ts src/env.ts
+
+    - name: Restore node_modules
+      id: node-modules
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'package.json', 'patches/**') }}
+
+    - name: bun install
+      shell: bash
+      run: bun install --frozen-lockfile
+
+    - name: Save node_modules
+      if: steps.node-modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: ${{ steps.node-modules.outputs.cache-primary-key }}
+
+    - name: Restore Pods
+      id: pods
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: macos/Pods
+        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('macos/Podfile', 'macos/Podfile.lock', 'bun.lock', 'patches/**') }}
+
+    - name: pod install
+      shell: bash
+      env:
+        LANG: en_US.UTF-8
+        LC_ALL: en_US.UTF-8
+      run: |
+        (cd macos && pod install)
+        # As locally (CLAUDE.md): the image's CocoaPods may rewrite the COCOAPODS line and reorder
+        # project.pbxproj; keep both as committed and sync the manifest.
+        git diff --stat
+        git checkout -- macos/Podfile.lock macos/sol.xcodeproj/project.pbxproj
+        cp macos/Podfile.lock macos/Pods/Manifest.lock
+
+    - name: Save Pods
+      if: steps.pods.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: macos/Pods
+        key: ${{ steps.pods.outputs.cache-primary-key }}

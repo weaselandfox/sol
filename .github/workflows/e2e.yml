@@ -1,0 +1,19 @@
+# Runs the e2e jobs (e2e-jobs.yml) on every push to a fork/** branch, and by hand.
+# Phase 2 adds pull requests, main and a nightly run by calling the same jobs.
+name: E2E
+
+on:
+  push:
+    branches: ["fork/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    uses: ./.github/workflows/e2e-jobs.yml
