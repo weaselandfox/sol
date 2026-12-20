@@ -37,7 +37,10 @@ One time: `./scripts/setup.sh`, then `bun install` and `cd macos && LANG=en_US.U
   `e2e/PROTOCOL.md`. That build records what would act outside it (URLs, apps, scripts,
   window manager, notch, alerts) and replays the network; what still reads the machine is in
   `PROTOCOL.md` → *Not yet isolated* (process list, preference panes, media info).
-  `bun test e2e -t @smoke` runs the smoke set. Acceptance tests of specs not built yet
+  `bun test e2e -t @smoke` runs the smoke set. `./scripts/test-affected.sh` (which
+  `check.sh` runs) picks what a change affects through a per-test coverage map and burns in
+  new or changed tests; `--plan` shows what it would run and why (`docs/fork/e2e-step4.md`).
+  Acceptance tests of specs not built yet
   (`e2e/acceptance/`) fail by design, so `bunfig.toml` leaves them out; run them with
   `bun test e2e/acceptance --path-ignore-patterns=`, and drop a spec's line from `bunfig.toml`
   in its PR. How to write tests: `docs/fork/e2e-step3.md`. Random order, burn-in, quarantine,
