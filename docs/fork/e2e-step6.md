@@ -48,18 +48,20 @@ The runner:
   timestamps were unchanged after the runs below);
 - restores the tree right after each build (the suite doesn't read the sources) and again on
   every exit: success, failure, `INT`, `TERM`, `HUP`. Restoring checks out exactly the files
-  the patch names, so it works however far `git apply` got, and then requires a clean tree
-  (otherwise the run stops with exit 2 instead of building the next patch on top). Every
+  the patch names, so it works however far `git apply` got (a checkout that fails, say on
+  another git process's `index.lock`, is tried up to five times), and then requires a clean
+  tree (otherwise the run stops with exit 2 instead of building the next patch on top). Every
   signal trap and the exit trap start by ignoring `INT`, `TERM` and `HUP`, so a second
   signal (a second Ctrl-C, or `INT` then `TERM` from a CI cancel) is ignored from then on;
-  the exit trap restores first and only then stops the build or test run in progress, then
-  removes its temp file and the lock. What stays open: a signal that arrives in the few
+  the exit trap restores first and only then stops the build or test run in progress (also
+  one started just before the signal, before `run()` noted its pid: then it takes `$!`),
+  then removes its temp file and the lock. What stays open: a signal that arrives in the few
   instructions between the first signal and the trap's first command (bash runs a trap only
   at a command boundary), and `kill -9`, which no trap sees;
 - runs each build and test run in the background in its own process group and waits: `sh`
   runs a trap only between commands, and stopping the group also stops what the command
   started (the apps `bun` launched). Job control (`set -m`) is on only from that command's
-  start to the end of the wait (and in the exit trap): every other command (`git`, `find`,
+  start to the end of the wait: every other command (`git`, `find`,
   `bun -e`) stays in the runner's process group, so a Ctrl-C there reaches the runner's trap
   instead of killing only that command. Job control during the wait also avoids a bash 3.2
   bug: without it, `wait` installs bash's own `SIGINT` handler, and an `INT` arriving just
@@ -105,12 +107,21 @@ Tested (each time `git status` clean afterwards, no temp file, the lock gone):
   worktree's path left);
 - mid-suite with `INT` (exit 130; no `sol-e2e` from `build/sabotage` left running);
 - round 3, two signals 0–50 ms apart while a stand-in child waited in `run()`, in a scratch
-  repo with the runner's own functions and traps: `TERM TERM`, `TERM HUP TERM`, `INT INT`,
-  `INT TERM`, `TERM INT` and `HUP INT`, 100 runs each: **0 of 600** lost the restore, left
-  the lock or the child, or hung. The same loop with the round-2 traps (or with job control
-  off during the wait) hung or crashed in about half of the `TERM INT` and `HUP INT` runs;
-  with signals during a foreground command instead (`TERM INT`, `INT INT`, `TERM TERM`, 30
-  each): 0 of 90;
+  repo with the runner's own functions and traps: 0 of 600 runs went wrong. But every
+  signal there came after `child=$!`; a signal between the `&` and `child=$!` (the code
+  review found it) left the child running after the runner had exited and released the
+  lock. The same loop with the round-2 traps (or with job control off during the wait) hung
+  or crashed in about half of the `TERM INT` and `HUP INT` runs;
+- round 4, the same scratch setup driven from Perl (microsecond timing): one `TERM` 0–1.5 ms
+  after the line before `run()`, so it often lands inside the spawn: the round-3 code left
+  the child running in **46 of 150** runs, the fixed code in **0 of 150**. Two signals
+  (`TERM TERM`, `TERM INT`, `INT INT`, `INT TERM`, `HUP INT`, `TERM HUP`; the second 0–50 ms
+  after the first), first at the spawn and first 0–200 ms later, 100 runs each, then 1,100
+  more at the spawn: **1 of 2,300** went wrong. That one (`TERM HUP` at the spawn) hung and
+  was killed after 2 s, so the patch and the lock stayed; it didn't come back in 300 more
+  `TERM HUP` runs at the spawn, which recorded the state of a hung runner (none hung), so its
+  cause is unknown. A runner killed like that is what the next run's dirty-tree check and
+  the stale-lock takeover handle;
 - round 3, in a pty (`script`, Ctrl-C typed as `^C`): during a foreground command the
   command and then the runner's trap ran (exit 130, tree restored, lock gone); during
   `run()` the child had its own process group, the Ctrl-C reached the trap, and the group
@@ -118,8 +129,10 @@ Tested (each time `git status` clean afterwards, no temp file, the lock gone):
 - the lock: a plain `mkdir` lock and a live pid are refused (exit 2), a dead pid's lock is
   taken over and released at the end.
 
-A shell started in the background with `&` ignores `INT`, and `sh` can't trap a signal
-ignored on entry: stop such a run with `TERM`, or start it in the foreground.
+Started with `&` from a script or a CI step (a non-interactive shell), the runner ignores
+`INT` from the start, and `sh` can't trap a signal ignored on entry: stop such a run with
+`TERM`, or start it in the foreground. Started with `&` from an interactive shell, it gets
+its own process group and `INT` works.
 
 **The shared lock.** The runner takes `$TMPDIR/sol-e2e-burnin.lock` itself with step 5's
 protocol (`scripts/e2e-burnin.sh`): `mkdir` with its pid inside; a lock whose pid is gone is
