@@ -104,6 +104,8 @@ describe("seams", () => {
 			"macos/sol-macOS/lib/Feature.swift": "if E2E.isOn { return }",
 			"macos/sol-macOS/lib/Other.mm": "#ifdef SOL_E2E\n#endif",
 			"macos/sol-macOS/lib/Third.mm": "if ([SolE2E isOn]) {}",
+			"src/widgets/env.ts": 'const visible = process.env["SOL_E2E_VISIBLE"];',
+			"macos/sol-macOS/lib/Token.swift": 'let token = environment["SOL_E2E_TOKEN"]',
 			"index.js": "import './src/testing/install'\n",
 		});
 		const flagged = checkSeams(root).map((p) => p.split(":")[0]);
@@ -112,13 +114,20 @@ describe("seams", () => {
 			"macos/sol-macOS/lib/Feature.swift",
 			"macos/sol-macOS/lib/Other.mm",
 			"macos/sol-macOS/lib/Third.mm",
+			"macos/sol-macOS/lib/Token.swift",
 			"src/stores/thing.ts",
+			"src/widgets/env.ts",
 			"src/widgets/feature.tsx",
 		]);
 	});
 
-	test("drops comments but keeps URLs and line numbers", () => {
+	test("drops comments but keeps strings and line numbers", () => {
 		expect(withoutComments("a // b\nc /* d\ne */ f\ng('http://x') // h")).toBe("a \nc     \n     f\ng('http://x') ");
+		expect(withoutComments('u = "x // not a comment"; // SOL_E2E')).toBe('u = "x // not a comment"; ');
+		expect(withoutComments("s = `a\n/* kept */`; t = 'it\\'s // kept' /* gone */")).toBe(
+			`s = \`a\n/* kept */\`; t = 'it\\'s // kept' ${" ".repeat(10)}`,
+		);
+		expect(withoutComments('q = "unclosed\n// dropped')).toBe('q = "unclosed\n');
 	});
 
 	test("every file that refers to the test mode today is listed", () => {
@@ -127,23 +136,41 @@ describe("seams", () => {
 });
 
 describe("asserts", () => {
-	test("a test that asserts nothing is found; expect, driver expectations, waits and local helpers count", () => {
-		const source = `
+	const HEADER = `
 import { describe, expect, test } from "bun:test";
 import { setupSol, waitFor } from "../driver";
 const sol = setupSol();
+`;
+	const names = (source: string, exempt?: (test: string) => boolean) =>
+		testsWithoutAssertions(HEADER + source, "t.test.ts", exempt).map((p) => p.test);
+
+	test("driver expectations, and expect / waitFor on what the driver reads, count", () => {
+		const source = `
 async function copies(text: string) {
 	await sol().press("enter");
 	await sol().expectEffects([{ kind: "toast" }]);
 }
 const helper = async () => { await copies("x"); };
-const typeOnly = async () => { await sol().type("x"); };
+const rows = async () => (await sol().tree()).rows;
 test("expect", async () => { expect(await sol().clipboard()).toBe("4"); });
 test("rejects", async () => { await expect(sol().reset()).rejects.toThrow(); });
 test("driver", async () => { await sol().expectRow(0, { text: "4" }); });
 test("wait", async () => { await sol().waitForText("4"); });
-test("waitFor", async () => { await waitFor(async () => true, "x"); });
+test("waitFor", async () => { await waitFor(async () => (await sol().textsOf("x")).length > 0, "x"); });
 test("helper", async () => { await helper(); });
+test("read helper", async () => { expect(await rows()).toHaveLength(2); });
+test("variable", async () => {
+	const { rows: shown } = await sol().tree();
+	const first = shown[0];
+	expect(first.text).toBe("4");
+});
+`;
+		expect(names(source)).toEqual([]);
+	});
+
+	test("asserting nothing, or nothing the app shows, is found", () => {
+		const source = `
+const typeOnly = async () => { await sol().type("x"); };
 describe("group", () => {
 	test("only types", async () => { await sol().type("2+2"); });
 	describe("inner", () => {
@@ -151,26 +178,65 @@ describe("group", () => {
 	});
 });
 test("settles only", async () => { await sol().settled(); });
+test("trivial", async () => { await sol().type("x"); expect(true).toBe(true); });
+test("a constant", async () => { const n = 2 + 2; expect(n).toBe(4); });
+test("a wait on nothing", async () => { await waitFor(async () => true, "x"); });
 `;
-		expect(testsWithoutAssertions(source)).toEqual([
+		expect(names(source)).toEqual([
 			"group > only types",
 			"group > inner > helper without assertion",
 			"settles only",
+			"trivial",
+			"a constant",
+			"a wait on nothing",
 		]);
 	});
 
-	test("checkAsserts names the file and the test", () => {
+	test("test.each, modifiers and named bodies are checked; what can't be read is reported", () => {
+		const source = `
+async function checksRow() { await sol().expectRow(0, { text: "4" }); }
+async function typesOnly() { await sol().type("4"); }
+test.each([1, 2])("each %p", async (n) => { await sol().expectRow(n, { text: "4" }); });
+it.each([1, 2])("each without", async (n) => { await sol().type(String(n)); });
+test.serial("serial", async () => { await sol().type("x"); });
+test("named body", checksRow);
+test("named body without", typesOnly);
+test("imported body", importedFn);
+test(\`template\`, async () => { await sol().type("x"); });
+`;
+		expect(testsWithoutAssertions(HEADER + source, "t.test.ts")).toEqual([
+			{ test: "each without", problem: "asserts nothing user-visible" },
+			{ test: "serial", problem: "asserts nothing user-visible" },
+			{ test: "named body without", problem: "asserts nothing user-visible" },
+			{ test: "imported body", problem: "can't be checked: its body isn't a function of this file" },
+			{ test: "template", problem: "asserts nothing user-visible" },
+		]);
+	});
+
+	test("an exempted test may assert on anything, but must still assert", () => {
+		const source = `
+test("files", async () => { expect(existsSync("x")).toBe(true); });
+test("nothing", async () => {});
+`;
+		expect(names(source, () => true)).toEqual(["nothing"]);
+	});
+
+	test("checkAsserts names the file and the test, and reads the exemptions", () => {
 		const root = fixture({
 			"e2e/a.test.ts": GOOD_TEST,
 			"e2e/acceptance/spec-09.test.ts": 'import { test } from "bun:test";\ntest("does nothing", async () => {});\n',
+			"e2e/b.test.ts": 'test("files", () => { expect(1).toBe(1); });\ntest("other", () => { expect(1).toBe(1); });\n',
+			"e2e/c.test.ts": 'test("files", () => { expect(1).toBe(1); });\n',
+			"e2e/tools/assertion-exemptions.txt": "# why\ne2e/b.test.ts > files # why\ne2e/c.test.ts\n",
 			"e2e/tools/fixtures/f.fixture.ts": 'test("tooling is not checked", async () => {});\n',
 		});
-		expect(checkAsserts(root)).toEqual([
-			'e2e/acceptance/spec-09.test.ts: "does nothing" asserts nothing: use expect(…) or a driver expectation (expectRow, expectEffects, waitForText, …)',
+		expect(checkAsserts(root).map((p) => p.split(": assert with")[0])).toEqual([
+			'e2e/acceptance/spec-09.test.ts: "does nothing" asserts nothing user-visible',
+			'e2e/b.test.ts: "other" asserts nothing user-visible',
 		]);
 	});
 
-	test("every e2e test in this repository asserts something", () => {
+	test("every e2e test in this repository asserts something user-visible (or is listed as exempt)", () => {
 		expect(checkAsserts(REPO)).toEqual([]);
 	});
 });
@@ -217,15 +283,37 @@ describe("acceptance lock", () => {
 		expect(checkAcceptance(root).problems).toEqual([]);
 	});
 
-	test("editing an acceptance test or the driver fails without the tag, committed or not", () => {
+	test("editing an acceptance test, the driver or the guard-rails fails without the tag, committed or not", () => {
 		const { root, commit } = repo();
 		write(root, { "e2e/acceptance/spec-01.test.ts": "// weakened\n" });
 		commit("Feature");
-		write(root, { "e2e/driver/index.ts": "// changed\n", "e2e/sabotage/x.patch": "new\n" });
+		write(root, {
+			"e2e/driver/index.ts": "// changed\n",
+			"e2e/sabotage/x.patch": "new\n",
+			"e2e/tools/gates.ts": "// weakened\n",
+			"scripts/e2e-gates.sh": "exit 0\n",
+			"scripts/e2e-run.sh": "exit 0\n",
+			"scripts/e2e-burnin.sh": "exit 0\n",
+		});
 		const problems = checkAcceptance(root).problems.join("\n");
-		expect(problems).toContain("e2e/acceptance/spec-01.test.ts: locked");
-		expect(problems).toContain("e2e/driver/index.ts: locked");
-		expect(problems).toContain("e2e/sabotage/x.patch: locked");
+		for (const file of [
+			"e2e/acceptance/spec-01.test.ts",
+			"e2e/driver/index.ts",
+			"e2e/sabotage/x.patch",
+			"e2e/tools/gates.ts",
+			"scripts/e2e-gates.sh",
+			"scripts/e2e-run.sh",
+			"scripts/e2e-burnin.sh",
+		]) {
+			expect(problems).toContain(`${file}: locked`);
+		}
+	});
+
+	test("the quarantine list and other scripts stay open", () => {
+		const { root, commit } = repo();
+		write(root, { "e2e/quarantine.json": "[]\n", "scripts/check.sh": "echo\n", "e2e/calc.test.ts": "// new\n" });
+		commit("Quarantine a flaky test");
+		expect(checkAcceptance(root).problems).toEqual([]);
 	});
 
 	test("passes with [acceptance-change] in a commit message", () => {

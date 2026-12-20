@@ -1,0 +1,13 @@
+# Tests that may assert on something other than what the app shows through the driver (the
+# "asserts" check of scripts/e2e-gates.sh; e2e/tools/gates.ts). Every e2e test must assert
+# something user-visible: a driver expectation (expectRow, expectEffects, waitForText, …), or
+# expect / waitFor on what the driver reads (tree, textsOf, clipboard, effects, errors, window,
+# screenshot, clock, reset). A test listed here still has to assert something. One entry per
+# line: a file, or `file > full test name`. Adding one is a deliberate change: say why here.
+
+# Tests the failure artifacts: asserts on the files a child `bun test` run left on disk.
+e2e/artifacts.test.ts
+
+# A protocol test: asserts on the bridge's error reply to a click on nothing (the protocol's
+# contract), which no user sees.
+e2e/protocol.test.ts > click > fails for an element that isn't there

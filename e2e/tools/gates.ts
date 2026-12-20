@@ -5,9 +5,12 @@
 //   patterns    no .skip / .only / .todo / .failing / conditional skips / retries in e2e tests
 //               (the driver: no skips), no retry in bunfig.toml or the scripts
 //   seams       only the files in e2e/tools/test-mode-seams.txt refer to the E2E test mode
-//   asserts     every e2e test asserts something (expect, or a driver expectation or wait)
-//   acceptance  e2e/acceptance/, e2e/driver/, e2e/sabotage/ and bunfig.toml change only with
-//               [acceptance-change] in a commit message (a spec's own bunfig line may go without)
+//   asserts     every e2e test asserts something user-visible (a driver expectation, or expect /
+//               waitFor on what the driver reads); exemptions in e2e/tools/assertion-exemptions.txt
+//   acceptance  e2e/acceptance/, e2e/driver/, e2e/sabotage/, e2e/tools/ (these guard-rails),
+//               scripts/e2e-{gates,run,burnin}.sh and bunfig.toml change only with
+//               [acceptance-change] in a commit message (a spec's own bunfig line may go without;
+//               e2e/quarantine.json stays open: quarantining is a normal PR)
 //   quarantine  e2e/quarantine.json is well formed and no entry is older than 7 days
 //
 // Usage: bun e2e/tools/gates.ts [check ...]   (all checks by default)
@@ -82,7 +85,7 @@ export function checkPatterns(root = REPO): string[] {
 
 /** Code (comments are dropped first) that refers to the E2E test mode. */
 const TEST_MODE = [
-	/\bSOL_E2E\b/, // the Swift / ObjC compile condition, the env variables
+	/\bSOL_E2E\w*/, // the Swift / ObjC compile condition, the env variables (SOL_E2E_TOKEN, …)
 	/\bE2E\.[a-z]/, // the Swift E2E namespace (Testing/E2E.swift): E2E.isOn, E2E.intercept(…)
 	/\bSolE2E\b/, // the same from ObjC
 	/\bE2E(?:Bridge|Seams|Process)\b/, // the bridge's types
@@ -100,11 +103,33 @@ export function readSeams(root = REPO): string[] {
 		.filter(Boolean);
 }
 
-/** Drops // and /* *\/ comments (not inside a URL's "://"), keeping line numbers. */
+/**
+ * Drops // and /* *\/ comments, keeping line numbers. A small scanner: comment markers inside
+ * '…', "…" and `…` strings are left alone (a string ends at its line's end, except `…`).
+ */
 export function withoutComments(source: string): string {
-	return source
-		.replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, " "))
-		.replace(/(^|[^:])\/\/.*$/gm, "$1");
+	let out = "";
+	let quote = "";
+	for (let i = 0; i < source.length; i++) {
+		const c = source[i];
+		if (quote) {
+			out += c;
+			if (c === "\\") out += source[++i] ?? "";
+			else if (c === quote || (c === "\n" && quote !== "`")) quote = "";
+		} else if (c === "/" && source[i + 1] === "/") {
+			while (i < source.length && source[i] !== "\n") i++;
+			if (i < source.length) out += "\n";
+		} else if (c === "/" && source[i + 1] === "*") {
+			const end = source.indexOf("*/", i + 2);
+			const comment = source.slice(i, end < 0 ? source.length : end + 2);
+			out += comment.replace(/[^\n]/g, " ");
+			i += comment.length - 1;
+		} else {
+			if (c === '"' || c === "'" || c === "`") quote = c;
+			out += c;
+		}
+	}
+	return out;
 }
 
 /** Files under src/, macos/sol-macOS/ and index.js that refer to the test mode, with the first line. */
@@ -137,8 +162,24 @@ export function checkSeams(root = REPO): string[] {
 
 // MARK: asserts
 
-/** Calls that assert: bun's expect, and the driver's expect… and waitFor… (they fail on timeout). */
-const ASSERTING = /^(?:expect\w*|waitFor\w*)$/;
+/** Driver expectations, as methods: sol().expectRow(…), a.waitForText(…). They fail on timeout. */
+const DRIVER_EXPECTATION = /^(?:expect[A-Z]\w*|waitFor\w*)$/;
+/** Driver calls whose result is something a user could observe (or the app's own report of it). */
+const APP_READS = new Set([
+	"tree",
+	"textsOf",
+	"byId",
+	"clipboard",
+	"effects",
+	"effectsMark",
+	"errors",
+	"window",
+	"screenshot",
+	"clock",
+	"reset",
+	"watchFrontmost",
+]);
+export const EXEMPTIONS_FILE = "e2e/tools/assertion-exemptions.txt";
 
 function calleeName(call: ts.CallExpression): string | undefined {
 	const callee = call.expression;
@@ -147,79 +188,143 @@ function calleeName(call: ts.CallExpression): string | undefined {
 	return undefined;
 }
 
-/**
- * Tests (by full name) whose body neither asserts nor calls a function of the same file that does.
- * It can't see assertions in other modules (tests import only the driver), whether a branch with
- * the assertion runs, or whether what is asserted is user-visible.
- */
-export function testsWithoutAssertions(source: string, fileName = "test.ts"): string[] {
-	const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-	// Local helpers: name → body.
-	const helpers = new Map<string, ts.Node>();
-	const visitHelpers = (node: ts.Node) => {
-		if (ts.isFunctionDeclaration(node) && node.name && node.body) helpers.set(node.name.text, node.body);
-		if (
-			ts.isVariableDeclaration(node) &&
-			ts.isIdentifier(node.name) &&
-			node.initializer &&
-			(ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
-		) {
-			helpers.set(node.name.text, node.initializer.body);
-		}
-		ts.forEachChild(node, visitHelpers);
-	};
-	visitHelpers(file);
+function isFunction(node: ts.Node | undefined): node is ts.ArrowFunction | ts.FunctionExpression {
+	return node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+}
 
-	const memo = new Map<ts.Node, boolean>();
-	const asserts = (node: ts.Node, seen: Set<string>): boolean => {
-		const known = memo.get(node);
-		if (known !== undefined) return known;
+export type AssertProblem = { test: string; problem: string };
+
+/**
+ * Tests (by full name) that assert nothing a user could see, or that the check can't analyse.
+ * A test asserts when its body (or a function of the same file it calls) calls a driver
+ * expectation (`sol().expectRow`, `a.waitForText`, …), or `expect(x)` / `waitFor(probe)` where x or
+ * the probe reads the app through the driver (`tree`, `textsOf`, `clipboard`, `effects`, `errors`,
+ * `window`, `screenshot`, `clock`, `reset`, `watchFrontmost`), directly or through a variable of the
+ * file. With `anyAssertion` (exempted files), any expect or waitFor counts. It can't see which
+ * branch runs, or an expect whose promise isn't awaited.
+ */
+export function testsWithoutAssertions(
+	source: string,
+	fileName = "test.ts",
+	exempt: (test: string) => boolean = () => false,
+): AssertProblem[] {
+	const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+	// Local functions (name → body) and variables (name → initializers, destructuring included).
+	const helpers = new Map<string, ts.Node>();
+	const variables = new Map<string, ts.Node[]>();
+	const bind = (name: ts.BindingName, initializer: ts.Node) => {
+		if (ts.isIdentifier(name)) variables.set(name.text, [...(variables.get(name.text) ?? []), initializer]);
+		else for (const element of name.elements) if (ts.isBindingElement(element)) bind(element.name, initializer);
+	};
+	const collect = (node: ts.Node) => {
+		if (ts.isFunctionDeclaration(node) && node.name && node.body) helpers.set(node.name.text, node.body);
+		if (ts.isVariableDeclaration(node) && node.initializer) {
+			if (ts.isIdentifier(node.name) && isFunction(node.initializer)) helpers.set(node.name.text, node.initializer.body);
+			else bind(node.name, node.initializer);
+		}
+		ts.forEachChild(node, collect);
+	};
+	collect(file);
+
+	/** Whether evaluating `node` reads the app through the driver. */
+	const readsApp = (node: ts.Node, seen: Set<string>): boolean => {
 		let found = false;
 		const visit = (child: ts.Node) => {
 			if (found) return;
 			if (ts.isCallExpression(child)) {
 				const name = calleeName(child);
-				if (name && ASSERTING.test(name)) found = true;
-				else if (name && ts.isIdentifier(child.expression) && helpers.has(name) && !seen.has(name)) {
-					found = asserts(helpers.get(name) as ts.Node, new Set([...seen, name]));
+				const method = ts.isPropertyAccessExpression(child.expression);
+				if (name && (APP_READS.has(name) || (method && DRIVER_EXPECTATION.test(name)))) found = true;
+				else if (name && !method && helpers.has(name) && !seen.has(name)) {
+					found = readsApp(helpers.get(name) as ts.Node, new Set([...seen, name]));
+				}
+			} else if (ts.isIdentifier(child) && variables.has(child.text) && !seen.has(child.text)) {
+				const next = new Set([...seen, child.text]);
+				found = (variables.get(child.text) ?? []).some((initializer) => readsApp(initializer, next));
+			}
+			if (!found) ts.forEachChild(child, visit);
+		};
+		visit(node);
+		return found;
+	};
+
+	const asserts = (node: ts.Node, seen: Set<string>, anyAssertion: boolean): boolean => {
+		let found = false;
+		const visit = (child: ts.Node) => {
+			if (found) return;
+			if (ts.isCallExpression(child)) {
+				const name = calleeName(child);
+				const method = ts.isPropertyAccessExpression(child.expression);
+				const [subject] = child.arguments;
+				if (method && name && DRIVER_EXPECTATION.test(name)) found = true;
+				else if (!method && (name === "expect" || name === "waitFor")) {
+					found = anyAssertion || (subject !== undefined && readsApp(subject, new Set()));
+				} else if (!method && name && helpers.has(name) && !seen.has(name)) {
+					found = asserts(helpers.get(name) as ts.Node, new Set([...seen, name]), anyAssertion);
 				}
 			}
 			if (!found) ts.forEachChild(child, visit);
 		};
 		visit(node);
-		memo.set(node, found);
 		return found;
 	};
 
-	const missing: string[] = [];
+	const problems: AssertProblem[] = [];
 	const names: string[] = [];
+	const title = (node: ts.Node | undefined) =>
+		node === undefined ? "(unnamed)" : ts.isStringLiteralLike(node) ? node.text : node.getText(file);
+	/** `test`, `it`, `describe`, their modifiers (`test.concurrent`), and `test.each(table)`. */
+	const registrar = (callee: ts.Expression): string | undefined => {
+		if (ts.isCallExpression(callee)) callee = callee.expression; // test.each(table)(…)
+		if (ts.isPropertyAccessExpression(callee)) callee = callee.expression;
+		return ts.isIdentifier(callee) && ["test", "it", "describe"].includes(callee.text) ? callee.text : undefined;
+	};
 	const visitTests = (node: ts.Node) => {
-		if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-			const kind = node.expression.text;
-			const [title, body] = node.arguments;
-			const name = title && ts.isStringLiteralLike(title) ? title.text : "(unnamed)";
-			if ((kind === "test" || kind === "it") && body && (ts.isArrowFunction(body) || ts.isFunctionExpression(body))) {
-				if (!asserts(body.body, new Set())) missing.push([...names, name].join(" > "));
-				return;
+		const kind = ts.isCallExpression(node) ? registrar(node.expression) : undefined;
+		if (kind && ts.isCallExpression(node) && !(ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "each")) {
+			const [label, body] = node.arguments;
+			const name = [...names, title(label)].join(" > ");
+			const fn = isFunction(body) ? body.body : body && ts.isIdentifier(body) ? helpers.get(body.text) : undefined;
+			if (kind === "describe") {
+				if (!fn) problems.push({ test: name, problem: "a describe whose body the check can't read" });
+				else {
+					names.push(title(label));
+					ts.forEachChild(fn, visitTests);
+					names.pop();
+				}
+			} else if (!fn) {
+				problems.push({ test: name, problem: "can't be checked: its body isn't a function of this file" });
+			} else if (!asserts(fn, new Set(), exempt(name))) {
+				problems.push({ test: name, problem: exempt(name) ? "asserts nothing" : "asserts nothing user-visible" });
 			}
-			if (kind === "describe" && body && (ts.isArrowFunction(body) || ts.isFunctionExpression(body))) {
-				names.push(name);
-				ts.forEachChild(body.body, visitTests);
-				names.pop();
-				return;
-			}
+			return;
 		}
 		ts.forEachChild(node, visitTests);
 	};
 	visitTests(file);
-	return missing;
+	return problems;
+}
+
+/**
+ * Tests that may assert on something other than what the driver reads (any expect or waitFor
+ * counts for them): `file` for a whole file, or `file > full test name`; # starts a comment.
+ */
+export function readExemptions(root = REPO): string[] {
+	if (!existsSync(join(root, EXEMPTIONS_FILE))) return [];
+	return lines(root, EXEMPTIONS_FILE)
+		.map((line) => line.replace(/#.*$/, "").trim())
+		.filter(Boolean);
 }
 
 export function checkAsserts(root = REPO): string[] {
+	const exempt = readExemptions(root);
 	const problems: string[] = [];
 	for (const file of e2eTestSources(root).filter((path) => path.endsWith(".test.ts"))) {
-		for (const name of testsWithoutAssertions(readFileSync(join(root, file), "utf8"), file)) {
-			problems.push(`${file}: "${name}" asserts nothing: use expect(…) or a driver expectation (expectRow, expectEffects, waitForText, …)`);
+		const exempted = (test: string) => exempt.includes(file) || exempt.includes(`${file} > ${test}`);
+		for (const { test, problem } of testsWithoutAssertions(readFileSync(join(root, file), "utf8"), file, exempted)) {
+			problems.push(
+				`${file}: "${test}" ${problem}: assert with a driver expectation (expectRow, expectEffects, waitForText, …) or expect(…) on what the driver reads (tree, textsOf, clipboard, effects, …)`,
+			);
 		}
 	}
 	return problems;
@@ -228,7 +333,9 @@ export function checkAsserts(root = REPO): string[] {
 // MARK: acceptance
 
 export const ACCEPTANCE_TAG = "[acceptance-change]";
-const LOCKED = /^e2e\/(?:acceptance|driver|sabotage)\//;
+/** The acceptance tests, the driver, the sabotage set, and the guard-rails themselves. */
+const LOCKED = /^(?:e2e\/(?:acceptance|driver|sabotage|tools)\/|scripts\/e2e-(?:gates|run|burnin)\.sh$)/;
+const LOCKED_TEXT = "e2e/acceptance/, e2e/driver/, e2e/sabotage/, e2e/tools/, scripts/e2e-{gates,run,burnin}.sh";
 /** The one bunfig.toml change a spec's PR may make without the tag: dropping its acceptance file. */
 const SPEC_LINE_REMOVED = /^-\s*"e2e\/acceptance\/spec-\d+\.test\.ts",?\s*$/;
 
@@ -256,7 +363,7 @@ export function checkAcceptance(root = REPO, base = "origin/main"): { problems: 
 	const problems = [...changed]
 		.filter((file) => LOCKED.test(file))
 		.sort()
-		.map((file) => `${file}: locked (e2e/acceptance/, e2e/driver/, e2e/sabotage/)`);
+		.map((file) => `${file}: locked (${LOCKED_TEXT})`);
 	if (changed.has("bunfig.toml")) {
 		const diff = git(root, ["diff", "--unified=0", from, "--", "bunfig.toml"]).out.split("\n");
 		const edits = diff.filter((line) => /^[+-]/.test(line) && !/^(?:\+\+\+|---) /.test(line));
@@ -269,7 +376,7 @@ export function checkAcceptance(root = REPO, base = "origin/main"): { problems: 
 	}
 	if (problems.length > 0) {
 		problems.push(
-			`these need "${ACCEPTANCE_TAG}" in a commit message (and the maintainer's OK): feature work doesn't change the acceptance tests, the driver or the sabotage set`,
+			`these need "${ACCEPTANCE_TAG}" in a commit message (and the maintainer's OK): feature work doesn't change the acceptance tests, the driver, the sabotage set or the e2e guard-rails`,
 		);
 	}
 	return { problems };
