@@ -15,7 +15,7 @@ and the OS smoke tests in `e2e/os/`. Pull requests, `main` and the nightly run a
 
   | Job | What it does |
   |---|---|
-  | **E2E suite** | builds the E2E app (`./scripts/e2e-build.sh`), then `bun test e2e`: the contract suite, acceptance and OS smoke left out by `bunfig.toml` as locally (103 tests since step 5; 95 before); a JUnit report goes with the failure artifacts |
+  | **E2E suite** | builds the E2E app (`./scripts/e2e-build.sh`), then `bun test e2e`: the contract suite, acceptance and OS smoke left out by `bunfig.toml` as locally (109 tests since steps 4–6; 95 before); a JUnit report goes with the failure artifacts |
   | **OS smoke** | proves the OS smoke's guard (below), builds the Debug app with its JS bundled, grants it Accessibility, then `bun test e2e/os` (4 tests; by hand, `--rerun-each N` and random order: *OS smoke*) |
 
 - **Shared setup** in `.github/actions/setup-sol` (a composite action), like
@@ -282,16 +282,27 @@ The anti-flake step fixed the root cause in the bridge (`settled` no longer over
 text; protocol 4; `docs/fork/e2e-step5.md` → *The settled flake*), and this track was rebased
 onto that fix, to land only on a first-run green.
 
+It happened once more after the rebase onto step 4: run
+[50652972028](https://github.com/weaselandfox/sol/actions/runs/50652972028) failed 1 test of
+105, `search.test.ts`, "prefix matches list alphabetically until one is used", waiting for
+`Calendar` in row 0 after `show()` and `search("cal")`. It did not reproduce locally (18 good
+local burn-in runs). Again not rerun; step 5 fixed it in the driver and the bridge (the panel's
+show and hide wait until the app has caught up; protocol 6), and this track was rebased onto
+that fix.
+
 ## Local runs (2026-12-20)
 
-- `./scripts/check.sh` (full, with the debug build): all checks passed (65 unit tests, 4 type
-  errors = baseline). Run with `RCT_NO_LAUNCH_PACKAGER=1`: see *Still open*.
-- **Burn-in:** `bun test e2e --rerun-each 20` under the shared lock
-  (`$TMPDIR/sol-e2e-burnin.lock`): **1900 of 1900 passed** (95 × 20), 1112 s wall, about 56 s
-  per full run. Per test (bun's JUnit report): median 255 ms over all 1900 (238 ms median of
-  the per-test medians), 95th percentile 1.2 s, max 5.4 s (window manager's quarters and
-  thirds). Noisy: other sessions were building with `xcodebuild` and running their own e2e
-  runs at the same time; step 3 measured 614 s on a quieter machine.
+On the final head, rebased onto main `da7da65` (steps 4–6):
+
+- `RCT_NO_LAUNCH_PACKAGER=1 ./scripts/check.sh` (full, with the debug build): all checks
+  passed (unit tests, type check at baseline, e2e gates, affected tests); its e2e run passed
+  109 of 109 in 51.5 s, median 221 ms per test.
+- **Burn-in:** `./scripts/e2e-burnin.sh 20` (random order, a new seed per run, under the shared
+  lock): **20 of 20 runs passed, 2180 of 2180 tests**, 47–49 s per run. Per run, the median
+  per test was 185–201 ms and the slowest test 2.0–2.3 s. Other sessions may have been building
+  at the same time, so the timings are noisy.
+- Earlier, before steps 4–6: `bun test e2e --rerun-each 20` passed 1900 of 1900 (95 × 20),
+  about 56 s per full run, median 255 ms per test.
 
 ## Still open
 
