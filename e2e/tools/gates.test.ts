@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
+	ACCEPTANCE_TAG,
 	checkAcceptance,
 	checkAsserts,
 	checkPatterns,
@@ -47,7 +48,7 @@ test("2+2 shows 4 @smoke", async () => {
 `;
 
 describe("patterns", () => {
-	test("finds skips, focused tests, expected failures and retries in tests (in the driver: skips only)", () => {
+	test("finds skips, focused tests, expected failures, unwrapped modifiers and retries in tests (in the driver: skips only)", () => {
 		const root = fixture({
 			"e2e/a.test.ts": GOOD_TEST,
 			"e2e/characterization/b.test.ts": [
@@ -58,9 +59,14 @@ describe("patterns", () => {
 				'test.if(false)("v", async () => {});',
 				'xit("u", async () => {});',
 				'test("t", async () => {}, { retry: 3 });',
+				'test.each([1, 2])("s %p", async () => {});',
+				'describe.each([1])("r %p", () => {});',
+				'test.concurrent("q", async () => {});',
+				'it.serial("p", async () => {});',
 				"// only one Down: the selection skips nothing (comments with the words are fine)",
 			].join("\n"),
-			"e2e/driver/index.ts": 'export const modifiers = ["skip", "only"]; // click: retry while covered\nconst x = test.only;',
+			"e2e/driver/index.ts":
+				'export const modifiers = ["skip", "only"]; // click: retry while covered\nconst x = test.only;\nconst y = test.each;',
 			"bunfig.toml": "[test]\nretry = 2\n",
 			"scripts/e2e-run.sh": "bun test --retry=3 e2e\n# --retry in a comment is fine\n",
 		});
@@ -73,7 +79,12 @@ describe("patterns", () => {
 			"5",
 			"6",
 			"7",
+			"8",
+			"9",
+			"10",
+			"11",
 		]);
+		expect(problems).toContainEqual(expect.stringContaining("b.test.ts:8: uses .each, .concurrent or .serial"));
 		expect(problems.filter((p) => p.startsWith("e2e/driver/"))).toEqual([
 			"e2e/driver/index.ts:2: skips, focuses or expects a failure: const x = test.only;",
 		]);
@@ -153,7 +164,6 @@ async function copies(text: string) {
 const helper = async () => { await copies("x"); };
 const rows = async () => (await sol().tree()).rows;
 test("expect", async () => { expect(await sol().clipboard()).toBe("4"); });
-test("rejects", async () => { await expect(sol().reset()).rejects.toThrow(); });
 test("driver", async () => { await sol().expectRow(0, { text: "4" }); });
 test("wait", async () => { await sol().waitForText("4"); });
 test("waitFor", async () => { await waitFor(async () => (await sol().textsOf("x")).length > 0, "x"); });
@@ -181,6 +191,10 @@ test("settles only", async () => { await sol().settled(); });
 test("trivial", async () => { await sol().type("x"); expect(true).toBe(true); });
 test("a constant", async () => { const n = 2 + 2; expect(n).toBe(4); });
 test("a wait on nothing", async () => { await waitFor(async () => true, "x"); });
+test("reset's reply", async () => { expect(await sol().reset()).toBeGreaterThanOrEqual(0); });
+test("reset rejects", async () => { await expect(sol().reset()).rejects.toThrow(); });
+test("clock's reply", async () => { expect(await sol().clock({ advance: 1 })).toBeTruthy(); });
+test("effectsMark's reply", async () => { expect(await sol().effectsMark()).toBeGreaterThanOrEqual(0); });
 `;
 		expect(names(source)).toEqual([
 			"group > only types",
@@ -189,6 +203,10 @@ test("a wait on nothing", async () => { await waitFor(async () => true, "x"); })
 			"trivial",
 			"a constant",
 			"a wait on nothing",
+			"reset's reply",
+			"reset rejects",
+			"clock's reply",
+			"effectsMark's reply",
 		]);
 	});
 
@@ -242,6 +260,7 @@ test("nothing", async () => {});
 });
 
 describe("acceptance lock", () => {
+	const CHECK = 'fail=0\necho "== e2e gates"; ./scripts/e2e-gates.sh || fail=1\nexit $fail\n';
 	const BUNFIG = `[test]\npathIgnorePatterns = [\n\t"e2e/acceptance/spec-01.test.ts",\n\t"e2e/acceptance/spec-02.test.ts",\n]\n`;
 
 	/** A repository whose origin/main has the base files, on a feature branch. */
@@ -251,6 +270,7 @@ describe("acceptance lock", () => {
 			"e2e/acceptance/spec-01.test.ts": "// spec 1\n",
 			"e2e/driver/index.ts": "// driver\n",
 			"src/feature.ts": "export const x = 1;\n",
+			"scripts/check.sh": CHECK,
 		});
 		const git = (...args: string[]) => {
 			const run = spawnSync("git", args, { cwd: root, encoding: "utf8" });
@@ -311,7 +331,7 @@ describe("acceptance lock", () => {
 
 	test("the quarantine list and other scripts stay open", () => {
 		const { root, commit } = repo();
-		write(root, { "e2e/quarantine.json": "[]\n", "scripts/check.sh": "echo\n", "e2e/calc.test.ts": "// new\n" });
+		write(root, { "e2e/quarantine.json": "[]\n", "scripts/check.sh": `echo more\n${CHECK}`, "e2e/calc.test.ts": "// new\n" });
 		commit("Quarantine a flaky test");
 		expect(checkAcceptance(root).problems).toEqual([]);
 	});
@@ -336,9 +356,30 @@ describe("acceptance lock", () => {
 		expect(problems).toContain("+retry = 3");
 	});
 
-	test("says so when there is no origin/main to compare with", () => {
-		const root = fixture({ "a.txt": "x" });
+	test("without origin/main it says it skipped, but fails on CI (a shallow checkout)", () => {
+		const root = fixture({ "a.txt": "x", "scripts/check.sh": CHECK });
 		spawnSync("git", ["init", "-q"], { cwd: root });
-		expect(checkAcceptance(root)).toMatchObject({ problems: [], note: expect.stringContaining("skipped") });
+		expect(checkAcceptance(root, "origin/main", {})).toMatchObject({ problems: [], note: expect.stringContaining("skipped") });
+		expect(checkAcceptance(root, "origin/main", { CI: "false" }).problems).toEqual([]);
+		const onCi = checkAcceptance(root, "origin/main", { CI: "true" });
+		expect(onCi.problems).toEqual([expect.stringContaining("fetch-depth: 0")]);
+		expect(onCi.note).toBeUndefined();
+	});
+
+	test("scripts/check.sh must still run the gates, wherever the line is, tag or not", () => {
+		const { root, commit } = repo();
+		write(root, { "scripts/check.sh": `fail=0\necho new check\n${CHECK.split("\n")[1]}\nexit $fail\n` });
+		commit("Feature: a new check before the gates");
+		expect(checkAcceptance(root).problems).toEqual([]);
+		for (const broken of [
+			"fail=0\nexit $fail\n",
+			"# ./scripts/e2e-gates.sh || fail=1\n",
+			"./scripts/e2e-gates.sh || true\n",
+			"./scripts/e2e-gates.sh || :\n",
+		]) {
+			write(root, { "scripts/check.sh": broken });
+			commit(`Feature ${ACCEPTANCE_TAG}`);
+			expect(checkAcceptance(root).problems).toEqual([expect.stringContaining("no longer runs ./scripts/e2e-gates.sh")]);
+		}
 	});
 });

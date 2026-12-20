@@ -3,7 +3,8 @@
 // can run it on a fixture repository.
 //
 //   patterns    no .skip / .only / .todo / .failing / conditional skips / retries in e2e tests
-//               (the driver: no skips), no retry in bunfig.toml or the scripts
+//               (the driver: no skips), no .each / .concurrent / .serial in e2e tests (not
+//               wrapped for the failure artifacts), no retry in bunfig.toml or the scripts
 //   seams       only the files in e2e/tools/test-mode-seams.txt refer to the E2E test mode
 //   asserts     every e2e test asserts something user-visible (a driver expectation, or expect /
 //               waitFor on what the driver reads); exemptions in e2e/tools/assertion-exemptions.txt
@@ -11,6 +12,8 @@
 //               scripts/e2e-{gates,run,burnin}.sh and bunfig.toml change only with
 //               [acceptance-change] in a commit message (a spec's own bunfig line may go without;
 //               e2e/quarantine.json stays open: quarantining is a normal PR)
+//               scripts/check.sh must still call scripts/e2e-gates.sh; without a merge base with
+//               origin/main it is skipped locally and fails on CI (CI set)
 //   quarantine  e2e/quarantine.json is well formed and no entry is older than 7 days
 //
 // Usage: bun e2e/tools/gates.ts [check ...]   (all checks by default)
@@ -54,6 +57,13 @@ function lines(root: string, file: string): string[] {
 const FORBIDDEN_IN_TESTS: [RegExp, string, boolean][] = [
 	[/\b(?:test|it|describe)\s*\.\s*(?:skip|only|todo|failing|skipIf|todoIf|if)\b/, "skips, focuses or expects a failure", true],
 	[/\b(?:xit|xtest|xdescribe)\s*\(/, "skips (x-prefixed)", true],
+	// e2e/driver/preload.ts wraps plain test/it/describe only: tests made by these would leave no
+	// failure artifacts, and describe.each would drop its name from theirs. Wrap them there first.
+	[
+		/\b(?:test|it|describe)\s*\.\s*(?:each|concurrent|serial)\b/,
+		"uses .each, .concurrent or .serial, which the failure artifacts don't cover yet (e2e/driver/preload.ts wraps plain test/it/describe only)",
+		false,
+	],
 	// The driver may say "retry" (click retries while its element is covered: a wait, not a rerun).
 	[/\bretry\b/, "retries", false],
 ];
@@ -171,12 +181,9 @@ const APP_READS = new Set([
 	"byId",
 	"clipboard",
 	"effects",
-	"effectsMark",
 	"errors",
 	"window",
 	"screenshot",
-	"clock",
-	"reset",
 	"watchFrontmost",
 ]);
 export const EXEMPTIONS_FILE = "e2e/tools/assertion-exemptions.txt";
@@ -198,8 +205,9 @@ export type AssertProblem = { test: string; problem: string };
  * Tests (by full name) that assert nothing a user could see, or that the check can't analyse.
  * A test asserts when its body (or a function of the same file it calls) calls a driver
  * expectation (`sol().expectRow`, `a.waitForText`, …), or `expect(x)` / `waitFor(probe)` where x or
- * the probe reads the app through the driver (`tree`, `textsOf`, `clipboard`, `effects`, `errors`,
- * `window`, `screenshot`, `clock`, `reset`, `watchFrontmost`), directly or through a variable of the
+ * the probe reads the app through the driver (`tree`, `textsOf`, `byId`, `clipboard`, `effects`,
+ * `errors`, `window`, `screenshot`, `watchFrontmost`; not the replies of `reset`, `clock` or
+ * `effectsMark`, which are setup and bookkeeping), directly or through a variable of the
  * file. With `anyAssertion` (exempted files), any expect or waitFor counts. It can't see which
  * branch runs, or an expect whose promise isn't awaited.
  */
@@ -344,13 +352,48 @@ function git(root: string, args: string[]): { ok: boolean; out: string } {
 	return { ok: run.status === 0, out: run.stdout ?? "" };
 }
 
+export const CHECK_SCRIPT = "scripts/check.sh";
+
+/**
+ * scripts/check.sh still runs the gates: a line that calls scripts/e2e-gates.sh, not commented
+ * out and not made to pass with `|| true` / `|| :`. check.sh isn't locked (other work adds its
+ * own checks there), so this looks for the call, wherever it is.
+ */
+export function checkGatesWired(root = REPO): string[] {
+	const path = join(root, CHECK_SCRIPT);
+	const calls = existsSync(path)
+		? readFileSync(path, "utf8")
+				.split("\n")
+				.map((line) => line.replace(/(?:^|\s)#.*$/, ""))
+				.filter((code) => /(?:^|[\s;&|(])(?:\.\/)?scripts\/e2e-gates\.sh\b/.test(code))
+				.filter((code) => !/\|\|\s*(?:true|:)\s*(?:;|$)/.test(code))
+		: [];
+	return calls.length > 0 ? [] : [`${CHECK_SCRIPT} no longer runs ./scripts/e2e-gates.sh: the e2e guard-rails would be off`];
+}
+
 /**
  * The acceptance lock: changes since the merge base with `base` (committed or not) to the locked
  * folders or bunfig.toml need a commit in base..HEAD whose message has [acceptance-change].
  */
-export function checkAcceptance(root = REPO, base = "origin/main"): { problems: string[]; note?: string } {
+export function checkAcceptance(
+	root = REPO,
+	base = "origin/main",
+	env: Record<string, string | undefined> = process.env,
+): { problems: string[]; note?: string } {
+	const wiring = checkGatesWired(root);
 	const mergeBase = git(root, ["merge-base", base, "HEAD"]);
-	if (!mergeBase.ok) return { problems: [], note: `skipped: no merge base with ${base} (fetch it to run this check)` };
+	if (!mergeBase.ok) {
+		// Locally that is a clone without origin/main; on CI a shallow checkout would pass every PR.
+		if (env.CI && env.CI !== "false" && env.CI !== "0") {
+			return {
+				problems: [
+					...wiring,
+					`no merge base with ${base}: on CI this check needs the history (fetch-depth: 0, or fetch ${base} and the merge base)`,
+				],
+			};
+		}
+		return { problems: wiring, note: `skipped: no merge base with ${base} (fetch it to run this check)` };
+	}
 	const from = mergeBase.out.trim();
 	const changed = new Set(
 		[
@@ -359,11 +402,11 @@ export function checkAcceptance(root = REPO, base = "origin/main"): { problems: 
 		].filter(Boolean),
 	);
 	const tagged = git(root, ["log", "--format=%B", `${from}..HEAD`]).out.includes(ACCEPTANCE_TAG);
-	if (tagged) return { problems: [], note: `${ACCEPTANCE_TAG} in a commit since ${base}: changes allowed` };
-	const problems = [...changed]
+	if (tagged) return { problems: wiring, note: `${ACCEPTANCE_TAG} in a commit since ${base}: changes allowed` };
+	const problems = [...wiring, ...[...changed]
 		.filter((file) => LOCKED.test(file))
 		.sort()
-		.map((file) => `${file}: locked (${LOCKED_TEXT})`);
+		.map((file) => `${file}: locked (${LOCKED_TEXT})`)];
 	if (changed.has("bunfig.toml")) {
 		const diff = git(root, ["diff", "--unified=0", from, "--", "bunfig.toml"]).out.split("\n");
 		const edits = diff.filter((line) => /^[+-]/.test(line) && !/^(?:\+\+\+|---) /.test(line));
@@ -374,7 +417,7 @@ export function checkAcceptance(root = REPO, base = "origin/main"): { problems: 
 			);
 		}
 	}
-	if (problems.length > 0) {
+	if (problems.length > wiring.length) {
 		problems.push(
 			`these need "${ACCEPTANCE_TAG}" in a commit message (and the maintainer's OK): feature work doesn't change the acceptance tests, the driver, the sabotage set or the e2e guard-rails`,
 		);
