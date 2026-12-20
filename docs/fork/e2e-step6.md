@@ -15,7 +15,8 @@ session.
 - **Runner** (`scripts/sabotage.sh`): builds the unpatched app and requires a green suite,
   then for each patch applies it, builds, runs `bun test e2e` (acceptance tests excluded, as
   always) and requires at least one failing test, then restores the tree. The full set took
-  **18 min 20 s** on a loaded Mac (baseline included); per patch 1–4 min.
+  **16 min 9 s** on the final branch (18 min 20 s in the first round; baseline included) and
+  exits 0; per patch 1–4 min.
 - **Mutation report** (`scripts/mutation.sh`): StrykerJS 10.2.0 through `bunx`, on the `src/`
   lines changed since the merge base, killed by the unit tests (`bun test src`). Advisory at
   70%, always exits 0 unless Stryker can't run. On the fork's own `src/` changes it scores
@@ -100,7 +101,7 @@ the unpatched suite took 32–65 s against step 3's 31 s.
 
 Each patch starts with a comment saying what it breaks (text before the first `diff --git`,
 which `git apply` ignores), was made with `git diff -U1` from the worktree, and applies to
-`origin/main` (3683c20). Results from the full run on this branch:
+`origin/main` (3683c20). Results from the full runs on this branch (two runs, same counts):
 
 | Patch | Breaks | Red | Red tests |
 |---|---|---|---|

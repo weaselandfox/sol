@@ -189,7 +189,7 @@ suite() {
     console.log([...names].sort().join("\n"));
   ' "$junit" | grep . >"$LOGS/$1.failed"
   failed=$(wc -l <"$LOGS/$1.failed" | tr -d ' ')
-  summary=$(grep -E '^ *[0-9]+ (pass|fail)$|^Ran [0-9]+ tests' "$log" | tr -s ' ' | tr '\n' ',' | sed 's/,$//; s/^ //; s/,/, /g')
+  summary=$(grep -E '^ *[0-9]+ (pass|fail)$|^Ran [0-9]+ tests' "$log" | tr -s ' ' | tr '\n' ',' | sed 's/,$//; s/^ //; s/, */, /g')
 }
 
 # --- Baseline: the unpatched build must be green -----------------------------------------
