@@ -195,6 +195,9 @@
       let send = {
         // After the UI events the app has received so far: see afterQueuedUIEvents.
         self.afterQueuedUIEvents {
+          // Timed out already (the main run loop stayed busy all along): JS would only run
+          // a request nobody waits for.
+          guard self.jsWaiters[id] != nil else { return }
           SolEmitter.sharedInstance.dispatch(
             name: "e2eRequest", body: ["id": id, "cmd": cmd, "args": args])
         }
@@ -215,7 +218,8 @@
     /// wait (AppleEventBeat, a BeforeWaiting observer of order 0). While the main thread stays
     /// busy, a request sent straight away overtakes them: `settled` then answered before JS had
     /// even seen the typed text (docs/fork/e2e-step5.md, "The settled flake"). Sent from here,
-    /// the request is queued behind them, and JS handles them first.
+    /// the request is queued behind them, and JS handles them first. Keys take the fast path
+    /// too (HotKeyManager's keyDown event to JS), so `key` and `type` deliver from here as well.
     private func afterQueuedUIEvents(_ block: @escaping () -> Void) {
       let observer = CFRunLoopObserverCreateWithHandler(
         nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max
@@ -344,6 +348,18 @@
           }
         }
         attempt()
+      case "key", "type":
+        // Input keeps its order with the input before it: delivered only once Fabric has
+        // passed on the UI events queued so far (see afterQueuedUIEvents), and each typed
+        // character on its own, as from a user typing.
+        do {
+          deliver(try inputSteps(cmd, request)) { result in
+            if case .success = result { self.keepMainLoopBusy(self.busyAfterInput) }
+            done(result)
+          }
+        } catch {
+          done(.failure(error))
+        }
       case "clock":
         var args: [String: Any] = [:]
         if let set = request["set"] { args["set"] = set }
@@ -377,24 +393,6 @@
       case "hide":
         PanelManager.shared.hideWindow()
         return [:]
-      case "key":
-        guard let code = (request["code"] as? Int).flatMap({ UInt16(exactly: $0) }) else {
-          throw BridgeError(description: "key needs a code from 0 to 65535")
-        }
-        let mods = request["mods"] as? [String] ?? []
-        let chars = request["chars"] as? String
-        try press(keyCode: code, characters: chars, mods: mods)
-        keepMainLoopBusy(busyAfterInput)
-        return [:]
-      case "type":
-        guard let text = request["text"] as? String else { throw BridgeError(description: "type needs text") }
-        if (request["via"] as? String) == "insert" {
-          try insert(text)
-        } else {
-          for ch in text { try typeCharacter(ch) }
-        }
-        keepMainLoopBusy(busyAfterInput)
-        return [:]
       case "tree":
         guard let content = panel?.contentView else { return [] }
         var nodes: [[String: Any]] = []
@@ -422,6 +420,42 @@
         return [:]
       default:
         throw BridgeError(description: "unknown command \(cmd)")
+      }
+    }
+
+    // MARK: Input
+
+    /// What `key` or `type` delivers, one step per key (checked before anything is sent).
+    private func inputSteps(_ cmd: String, _ request: [String: Any]) throws -> [() throws -> Void] {
+      if cmd == "key" {
+        guard let code = (request["code"] as? Int).flatMap({ UInt16(exactly: $0) }) else {
+          throw BridgeError(description: "key needs a code from 0 to 65535")
+        }
+        let mods = request["mods"] as? [String] ?? []
+        let chars = request["chars"] as? String
+        return [{ try self.press(keyCode: code, characters: chars, mods: mods) }]
+      }
+      guard let text = request["text"] as? String else { throw BridgeError(description: "type needs text") }
+      if (request["via"] as? String) == "insert" {
+        return [{ try self.insert(text) }]
+      }
+      return text.map { ch in { try self.typeCharacter(ch) } }
+    }
+
+    /// Runs each step once the UI events queued before it have been passed on, then replies.
+    private func deliver(_ steps: [() throws -> Void], _ done: @escaping (Result<Any, Error>) -> Void) {
+      guard let step = steps.first else { return done(.success([:])) }
+      afterQueuedUIEvents {
+        // A step runs while the main run loop is about to wait, after Fabric's observer of
+        // that moment: woken, the loop takes one more turn and Fabric passes on what the step
+        // queued, instead of keeping it until something else wakes the loop.
+        defer { CFRunLoopWakeUp(CFRunLoopGetMain()) }
+        do {
+          try step()
+        } catch {
+          return done(.failure(error))
+        }
+        self.deliver(Array(steps.dropFirst()), done)
       }
     }
 
@@ -501,8 +535,10 @@
       }
       func round(_ before: [Int]) {
         let remaining = max(0.1, deadline - now())
-        // JS stops waiting a little before native does, so its pending count still arrives.
-        let jsMs = max(50, Int(remaining * 1000) - 100)
+        // JS stops waiting well before native does, so its pending count still arrives: the
+        // native timeout also covers the wait for the main run loop to go idle before the
+        // request is sent (askJS), and the reply's trip back.
+        let jsMs = max(50, Int(remaining * 1000) - 300)
         askJS("idle", ["ms": jsMs], timeout: remaining) { result in
           // One more main-queue hop: native work JS started (a toast) lands first.
           DispatchQueue.main.async {

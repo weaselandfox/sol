@@ -27,11 +27,12 @@ version 3.
   commands in `build/e2e-artifacts/<run>/<file>/<test>/`, and prints the folder.
 - **Sweep:** config roots abandoned by killed runs are removed at the start of each run (and
   by the gate); a live run's root never is.
-- The suite has 102 tests now: the 95 of step 3, `artifacts.test.ts` (6), which proves the
-  artifacts on tests that fail on purpose, and `settled.test.ts` (1), the regression test of
+- The suite has 103 tests now: the 95 of step 3, `artifacts.test.ts` (6), which proves the
+  artifacts on tests that fail on purpose, and `settled.test.ts` (2), the regression tests of
   the settled flake (below).
 - **The settled flake** seen on CI is fixed in the bridge: `settled` (and `click`, `reset`)
-  no longer answer before the app has handled typed text. See *The settled flake*.
+  no longer answer before the app has handled typed text, and a key pressed after typed text
+  no longer reaches the app's logic before that text. See *The settled flake*.
 
 ## Using it
 
@@ -248,7 +249,25 @@ bridge's requests reach JS by two paths with no order between them:
   thread at once.
 
 Both end in the same FIFO JS queue, but the beat only enters it once the main run loop is
-about to wait. While the main thread is kept busy (a handled run loop source skips the
+about to wait. In detail: Sol runs React Native in bridge mode (`AppDelegate.swift`,
+`bridgelessEnabled()` returns false), so the runtime scheduler is
+`RuntimeScheduler_Legacy` (`RuntimeScheduler.cpp:26-30` picks it unless
+`enableBridgelessArchitecture`, which defaults to false; `RCTReactNativeFactory.mm:343-346`
+overrides the flags for a stable release only when bridgeless is on). Its `scheduleWork`
+calls the runtime executor directly (`RuntimeScheduler_Legacy.cpp:28-44`): the bridge's
+executor (`RCTSurfacePresenterBridgeAdapter.mm:45-57`) goes through `RCTCxxBridge invokeAsync`
+(`RCTCxxBridge.mm:1566-1574`) and the instance's JS call invoker (`Instance.cpp:330-362`) to
+`NativeToJsBridge::runOnExecutorQueue` (`NativeToJsBridge.cpp:288`). `enqueueJSCall` goes
+through `Instance::callJSFunction` (`Instance.cpp:236-243`) and
+`NativeToJsBridge::callFunction` (`NativeToJsBridge.cpp:171-181`) to the same
+`runOnExecutorQueue`. Both end in `RCTMessageThread::runAsync`
+(`RCTMessageThread.mm:38-46`, `CFRunLoopPerformBlock` on the JS thread's run loop, first in,
+first out). A beat already scheduled but not yet run stays ahead: events queued meanwhile
+don't schedule another (`isBeatCallbackScheduled_`, `EventBeat.cpp:55-59`) and are flushed
+when that earlier beat runs. Under bridgeless (`RuntimeScheduler_Modern`) the beat would be a
+task in the scheduler's own queue, and a task pushed while its event loop is already scheduled
+runs in that earlier loop (`RuntimeScheduler_Modern.cpp:220-251`), so the order would hold
+there too. While the main thread is kept busy (a handled run loop source skips the
 "about to wait" step of that loop turn: CFRunLoop notifies `BeforeWaiting` only when it
 didn't just handle a source), a `settled` sent meanwhile is queued first: JS answers it, and
 `textsOf` reads the old screen. On a fast idle Mac the main run loop goes idle between
@@ -275,17 +294,42 @@ from a one-shot `BeforeWaiting` observer ordered after React Native's (`CFIndex.
 the request enters the JS queue after the beat that carries the UI events received before
 it, and JS handles them first. It is in `askJS` (`E2EBridge.swift`), so it covers `settled`,
 `click` (which settles first) and `reset` (its quiesce `idle` and `resetBegin` /
-`resetLoad`). Cost: at most one main run loop turn per request; the burn-in medians are
+`resetLoad`). If a request times out before the main run loop ever went idle, the late
+observer sends nothing (nobody waits for the answer). Cost: at most one main run loop turn per
+request; the burn-in medians are
 unchanged within noise. Option b (helpers poll after `settled`) was not chosen: it can't
 work for reads that expect no result (`result(…)` returning `undefined`), it would leave every
 other read after `settled` exposed, and it would weaken what `PROTOCOL.md` promises.
 `PROTOCOL.md` § Settled now says that input the UI framework still holds counts as received,
-and why; the contract itself didn't change, so the protocol stays at version 3.
+and why.
+
+**Keys overtook typed text the same way.** Sol's key handling (`HotKeyManager`'s local
+keyDown monitor → `SolEmitter.keyDown`) sends its event to JS with `enqueueJSCall` too, at
+once, while the text typed before it may still sit in Fabric's queue. Under load,
+`type("3*3")` then `press("enter")` copied the previous result: the Enter key reached JS
+before "3*3" did. The bridge now delivers `key` and `type` from the same observer: each key
+(each typed character on its own, as from a user typing) is pressed only once Fabric has
+passed on the UI events queued before it, and the command replies after its last key. A step
+runs after Fabric's observer of that loop turn, so the bridge wakes the main run loop after
+it: the next turn passes on what the step queued. `click` was already covered (it settles
+first), and `type` after `key` keeps its order because the key's event is in the JS queue
+before `key` replies. `PROTOCOL.md` § Settled now states the rule: commands that deliver
+input keep their order with input sent before them.
+
+**Protocol version 4.** The launch knob is a new duty for any implementation (a rewrite at
+version 3 would ignore it, and `settled.test.ts` would fail although the rewrite keeps the
+guarantee), and the input order is a new promise, so `PROTOCOL.md` now says version 4 and
+documents the knob under *Launching*, by its behaviour. Track A's branch, not landed yet,
+also takes 4 (for `coverage`); whichever lands second takes 5. The bump is its own commit.
 
 **Regression proof:** `e2e/settled.test.ts` launches its own app with the knob at 300 ms and,
 for three queries, reads `textsOf` straight after `settled` and checks that `settled` took
 at least 150 ms (so the knob really held the text back). With the fix switched off it fails
-(stale result, `settled` in 1–3 ms); with it, it passes. It costs about 2 s (one launch).
+(stale result, `settled` in 1–3 ms); with it, it passes. Its second test types "2+2",
+settles, selects all, types "3*3" and presses Enter at once, then checks the clipboard
+holds `9 (3*3)`. With keys delivered straight away (an experiment-only switch, not
+committed) it failed 6 of 6 runs with `4 (2+2)`; with the fix it passed 6 of 6. The file
+costs about 3 s (one launch, a reset per test, the busy windows).
 The driver's `Sol.launch` gained an `env` option for this (E2E-only knobs).
 
 **Sweep: reads right after an action, without a driver wait.** Every `textsOf`, `tree`,
@@ -310,6 +354,12 @@ with the driver call before it (found with a small TypeScript-AST script over th
   Not affected.
 
 None needed a change beyond the fix.
+
+**Sweep: a key straight after typed text.** A scan of the test files for `press` right after
+`type` (no wait between them) found `scratchpad.test.ts:22-23` (type, then Enter),
+`quick-links.test.ts:64-65` (type, then Tab) and `protocol.test.ts:133-134` (type, then ⌘A,
+which the field editor handles natively). The first two were exposed to the same race; the
+bridge fix covers them, so none needed a change.
 
 ## Timings
 

@@ -25,6 +25,7 @@ once) with these arguments:
 | `-AppleLanguages (en) -AppleLocale en_US`, env `TZ` | Pinned locale and timezone (the driver uses `en_US` and `Europe/Amsterdam`). |
 | `-SolOSVersion <version>` | The macOS version the app reports to its own logic (emoji support, the `OSVersion` constant); default `26.0`, so results don't change with the machine's macOS. |
 | `-SolAppearance light\|dark` | Pinned appearance; default `light`. The system's appearance changes don't reach the app. |
+| env `SOL_E2E_BUSY_AFTER_INPUT_MS` | Optional, for `e2e/settled.test.ts`; default `0`. After each `key` and `type`, the app holds that input back from its logic for this many milliseconds, as a busy main thread does under load. Everything that waits for input must still wait for it, and input must keep its order (see *Settled*): `settled` then takes at least about that long. |
 
 The driver copies the fixture (by default `default`, below) into the config root before
 launching, so the app starts from the same state `reset` gives, and fails the launch if the
@@ -147,10 +148,16 @@ about to wait; the bridge sends its own requests to JS from that same moment, af
 Under load, a request sent at once overtook the typed text: see
 `docs/fork/e2e-step5.md`, "The settled flake". A native rewrite has the same duty for
 whatever its UI framework queues.) The same holds for `click`, which settles first, and for
-`reset`. It first runs the app's clipboard
-check (normally on a 1 s timer), so a copy is already in the clipboard history. Work that
-waits on something outside the app (a network response, a timer, a file watcher) may finish
-later: wait for its result instead.
+`reset`. `settled` first runs the app's clipboard check (normally on a 1 s timer), so a copy
+is already in the clipboard history. Work that waits on something outside the app (a network
+response, a timer, a file watcher) may finish later: wait for its result instead.
+
+Commands that deliver input (`key`, `type`, `click`) keep their order with input sent before
+them: the app's logic handles a key only after the text typed before it, even where the app
+gets keys by a faster path than text changes. (Sol's key handling reaches JS at once, while
+Fabric still holds the typed text; the bridge delivers each key, typed characters included,
+only once Fabric has passed on what came before.) So `type("2+2")` then `press("enter")`
+acts on "2+2" without a `settled` in between.
 
 Two things `settled` (and `reset`, which uses it) does not wait for:
 
