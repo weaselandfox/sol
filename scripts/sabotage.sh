@@ -4,9 +4,11 @@
 # `bun test e2e` does) and require at least one failing test; then restore the tree.
 # The unpatched build runs first and must be green, or "red" would mean nothing.
 #
-# Usage: ./scripts/sabotage.sh [--no-lock] [patch ...]
+# Usage: ./scripts/sabotage.sh [--no-lock] [--no-baseline] [patch ...]
 #   patch: a name in e2e/sabotage/ (with or without .patch) or a path; default: all.
-#   --no-lock: don't take the shared e2e lock (the caller holds it).
+#   --no-lock: don't take the shared e2e lock (the caller holds it; CI never takes it).
+#   --no-baseline: skip the unpatched run (only while working on a patch: a red run
+#     proves nothing unless the same build path was green without it).
 #
 # Sabotaged apps are built into build/sabotage/ (reused across patches, so only the first
 # build is cold) and run through SOL_E2E_APP; build/Build/Products/E2E/ is never touched.
@@ -24,7 +26,16 @@ APP=$APP_DIR/Contents/MacOS/sol-e2e
 BUNDLE=$APP_DIR/Contents/Resources/main.jsbundle
 
 use_lock=1
-if [ "${1:-}" = "--no-lock" ]; then use_lock=0; shift; fi
+baseline=1
+while [ $# -gt 0 ]; do
+  case $1 in
+    --no-lock) use_lock=0 ;;
+    --no-baseline) baseline=0 ;;
+    -*) echo "usage: $0 [--no-lock] [--no-baseline] [patch ...]" >&2; exit 2 ;;
+    *) break ;;
+  esac
+  shift
+done
 # Off this Mac's setup (CI runs one job per machine) there is nobody to share with.
 [ -n "${CI:-}" ] && use_lock=0
 LOCK=${TMPDIR:-/tmp}
@@ -152,16 +163,20 @@ suite() {
 # --- Baseline: the unpatched build must be green -----------------------------------------
 
 start_all=$(now)
-echo "== baseline (unpatched $(git rev-parse --short HEAD))"
-t0=$(now)
-build baseline || die "the unpatched E2E build failed (log: $LOGS/baseline.build.log)"
-echo "  built in $(($(now) - t0)) s"
-t0=$(now)
-suite baseline
-echo "  suite: $summary ($(($(now) - t0)) s)"
-if [ "$suite_rc" -ne 0 ] || [ "$failed" -ne 0 ]; then
-  sed 's/^/    red: /' "$LOGS/baseline.failed"
-  die "the unpatched suite is not green, so a red run would prove nothing (log: $LOGS/baseline.test.log)"
+if [ $baseline -eq 1 ]; then
+  echo "== baseline (unpatched $(git rev-parse --short HEAD))"
+  t0=$(now)
+  build baseline || die "the unpatched E2E build failed (log: $LOGS/baseline.build.log)"
+  echo "  built in $(($(now) - t0)) s"
+  t0=$(now)
+  suite baseline
+  echo "  suite: $summary ($(($(now) - t0)) s)"
+  if [ "$suite_rc" -ne 0 ] || [ "$failed" -ne 0 ]; then
+    sed 's/^/    red: /' "$LOGS/baseline.failed"
+    die "the unpatched suite is not green, so a red run would prove nothing (log: $LOGS/baseline.test.log)"
+  fi
+else
+  echo "== baseline skipped (--no-baseline): red results below are not proof"
 fi
 
 # --- Each patch ------------------------------------------------------------------------
