@@ -1,6 +1,6 @@
 # 0. End-to-end test suite (before everything else)
 
-**Status:** in progress: steps 1–3 and 5 done (spike result in [`../e2e-spike.md`](../e2e-spike.md), step 2 in [`../e2e-step2.md`](../e2e-step2.md), step 3 in [`../e2e-step3.md`](../e2e-step3.md), step 5 in [`../e2e-step5.md`](../e2e-step5.md), protocol in [`../../../e2e/PROTOCOL.md`](../../../e2e/PROTOCOL.md)). **Blocks specs 1–5**: they start once this is merged.
+**Status:** in progress: steps 1–6 done (step 6 with two known sabotage survivors) (spike result in [`../e2e-spike.md`](../e2e-spike.md), step 2 in [`../e2e-step2.md`](../e2e-step2.md), step 3 in [`../e2e-step3.md`](../e2e-step3.md), step 4 in [`../e2e-step4.md`](../e2e-step4.md), step 5 in [`../e2e-step5.md`](../e2e-step5.md), step 6 in [`../e2e-step6.md`](../e2e-step6.md), protocol in [`../../../e2e/PROTOCOL.md`](../../../e2e/PROTOCOL.md)). **Blocks specs 1–5**: they start once this is merged.
 
 ## Goal
 
