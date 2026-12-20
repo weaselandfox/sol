@@ -41,13 +41,18 @@ step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
 
 - **Changes** are the diff against the merge base with `origin/main` (or `--base <ref>`),
   plus staged, unstaged and untracked files. A rename counts as a delete and an add.
+- **It needs `origin/main`** (or `--base`): CI must fetch it, and in a shallow checkout
+  without the merge base the script exits 2.
 - **The E2E app** is built with `scripts/e2e-build.sh` unless the last build made by this
   script had the same inputs (`build/e2e-coverage/build-stamp.json`: a hash of `src/`,
   `macos/`, the JS build config, `package.json`, `bun.lock`, `patches/`, the build script,
-  and the app's timestamp). With `$SOL_E2E_APP` set, that app is tested and never built.
+  and the app's timestamp). With `$SOL_E2E_APP` set, that app is tested and never built
+  (no app at that path is a failure).
 - **`check.sh --no-build`** skips both builds: e2e runs against the E2E app already in
   `build/` (with a warning if it may be older than the changes) or, if there is none, is
-  skipped with a note. Use it for a quick pass; "done" needs a check without it.
+  skipped with a note. A full run then doesn't rebuild the map unless the app is the one
+  this script last built from the same sources (nor from a `$SOL_E2E_APP` app). Use it for a
+  quick pass; "done" needs a check without it.
 - In `check.sh` the unit tests run in full in check.sh's own first step, so the script leaves
   them out there (`--check`); on its own it runs `bun test --changed=<base> src`.
 - **Reading the output:** each changed file gets a note (`app code`, `docs`, `test file: 2 new
@@ -59,15 +64,18 @@ step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
 
 | A changed file | Means |
 |---|---|
-| `src/**`, `macos/**` (app code) | The tests whose coverage contains it. **Full run** if no test ran it (not in the map). |
+| `src/**`, `macos/**` (app code) | The tests whose coverage contains it, and every test of a file whose app ran it at launch. **Full run** if no test ran it (not in the map). |
 | `package.json`, `bun.lock`, `bunfig.toml`, `mise.toml`, `Gemfile*`, `babel/metro/tailwind.config.js`, `app.json`, `index.js`, `tsconfig*.json`, `patches/`, `macos/Podfile*`, `*.pbxproj`, `*.xcscheme`, `*.xcconfig`, `e2e/driver/`, `e2e/fixtures/`, `e2e/affected/`, other `e2e/*.ts` helpers, `macos/sol-macOS/Testing/`, `src/testing/`, `scripts/test-affected.sh`, `scripts/e2e-build.sh` | **Full run** (build or test infrastructure). |
 | `bunfig.toml` that only removes `e2e/acceptance/spec-0N.test.ts` lines | Not a full run: those files' tests become changed tests (run and burned in). |
 | `e2e/**/*.test.ts` | Its new or changed tests run and are burned in; a change outside the tests (imports, helpers, the fixture) counts for every test in the file. A file `bunfig.toml` ignores isn't run. |
 | `*.md`, `docs/`, `LICENSE`, `Header.jpg` | Nothing (docs). |
 | `src/**/*.test.*`, `src/**/*.d.ts`, anything else (`.github/`, `fastlane/`, `biome.json`, other scripts) | Nothing for e2e (unit tests pick up their own). |
 
-Then: **always the `@smoke` set**; **full run** also when there is no map yet, or a commit
-message in `base..HEAD` says `[full-e2e]`. With app code changed, also every test of a file
+Then: **always the `@smoke` set**; **full run** also when there is no map yet, its commit
+isn't in the repository, or a commit message in `base..HEAD` says `[full-e2e]`. **Changes
+since the map was built** count as well (`git diff <map commit>` and the files uncommitted
+when it was built): app code there is intersected with the map like the branch's own
+changes, infrastructure there is a full run. With app code changed, also every test of a file
 that collects no coverage (`launch.test.ts`, `spike.test.ts`: they launch their own apps) and
 every test the map doesn't know yet. A full run rebuilds the map when it passes. Docs-only
 changes run the smoke set alone.
@@ -75,7 +83,7 @@ changes run the smoke set alone.
 ## Three real cases
 
 From `--plan` on this branch's head (this file not yet committed, so it shows as a docs change),
-map built at `53293a6` (plus this file, uncommitted then), with one uncommitted edit
+map built at `c42cfda` (plus this file, uncommitted then), with one uncommitted edit
 each and `--base HEAD`, so only that edit and this file count (output as printed, lists cut where
 marked).
 
@@ -83,7 +91,7 @@ marked).
 
 ```
 == affected tests (scripts/test-affected.sh; docs/fork/e2e-step4.md)
-base 53293a650; map built at 53293a650 (with uncommitted changes) on 2026-12-20 13:00 UTC
+base c42cfdabd; map built at c42cfdabd (with uncommitted changes) on 2026-12-20 13:41 UTC
 changes (2):
   docs/fork/e2e-step4.md  docs
   src/lib/translator.ts   app code
@@ -125,7 +133,7 @@ even in the bundle today):
 
 ```
 == affected tests (scripts/test-affected.sh; docs/fork/e2e-step4.md)
-base 53293a650; map built at 53293a650 (with uncommitted changes) on 2026-12-20 13:00 UTC
+base c42cfdabd; map built at c42cfdabd (with uncommitted changes) on 2026-12-20 13:41 UTC
 changes (2):
   docs/fork/e2e-step4.md  docs
   src/lib/weather.ts      app code, not in the map
@@ -138,7 +146,7 @@ burn-in: no new or changed tests
 
 ```
 == affected tests (scripts/test-affected.sh; docs/fork/e2e-step4.md)
-base 53293a650; map built at 53293a650 (with uncommitted changes) on 2026-12-20 13:00 UTC
+base c42cfdabd; map built at c42cfdabd (with uncommitted changes) on 2026-12-20 13:41 UTC
 changes (2):
   docs/fork/analysis.md   docs
   docs/fork/e2e-step4.md  docs
@@ -149,6 +157,13 @@ run: 11 of 97 e2e tests in 8 files
   … (the other 10 @smoke tests, as in the first case)
 burn-in: no new or changed tests
 ```
+
+Two more, cut to the lines that differ: a comment in `src/lib/SolNative.ts`, which every
+file's launch runs, selects `97 of 97 e2e tests in 14 files` (`← launch runs
+src/lib/SolNative.ts`) without a full run; and the code case with `src/lib/translator.ts`
+added to the map's uncommitted files by hand (as if it had changed after the map was built)
+and not edited now prints it under `also changed since the map was built (1)` and selects
+the same 19 tests.
 
 ## For `check.sh --prove` (Phase 2)
 
@@ -215,7 +230,9 @@ lists them) aren't new behaviour and can't go red.
   no test name, so the driver appends records in the order tests finish, and the map pairs
   them with the report's tests, file by file (the report lists them in the order they ran;
   seen also with `--randomize`, on a small file). If the counts differ the map isn't written: it must never name the
-  wrong test. Only a passing full run writes it.
+  wrong test. Only a passing full run writes it. The driver finds the test file on the stack;
+  a record it can't place (`relaunch()` called through an async helper, say) fails the map
+  build instead of being dropped.
 - **The app runs in its config root.** The LLVM profile runtime creates an empty
   `default.profraw` in the working directory at launch; the driver now starts the app with
   its config root as working directory (`PROTOCOL.md` → *Launching*), so nothing lands in the
@@ -227,12 +244,27 @@ lists them) aren't new behaviour and can't go red.
   launches one app per file that has a selected test, which dominates small selections.
 - **Launch coverage.** What the app runs while starting (module top levels, store
   constructors, listeners being registered) runs once per file, before any test, so it
-  can't be put on one test. The map keeps it per file. A changed file that only the start
-  runs selects every test; a file tests run selects those tests (and isn't also charged to
-  the launch, or every change to `ui.store.tsx` would run everything). So a change to the
-  start-up part of a file that tests also run selects only those tests: smoke and the full
-  runs on `main` and in CI are the net for that. The `@relaunch` test's second start counts
-  as a launch too.
+  can't be put on one test. The map keeps it per file, and a changed file the start ran
+  selects every test in that test file: each of them runs on what the start set up. The
+  `@relaunch` test's second start counts as a launch of its file too. A first version
+  left a launch file out when some test also ran it after a reset; that silently dropped
+  the tests that depend on its start-up part (39 of the 54 launch files are also run per
+  test). Measured on the map at `643cb55` (90 tests, 84 files), counting what the map
+  selects for a change to one file: 37 files select more, on average 64.0 tests instead of
+  56.8 (median 90 instead of 87), and 54 files instead of 17 select every mapped test. Most
+  start-up files already selected nearly everything; the big differences are
+  `src/lib/SolNative.ts` (11 → 90), `src/stores/systemPreferences.tsx` (16 → 90),
+  `src/stores/items.tsx` (40 → 90) and `macos/sol-macOS/views/Panel.swift` (47 → 90).
+  Line-level coverage would win most of that back (*Still open*).
+- **A map from an older tree.** The map is only as good as the tree it was built from: if
+  `main` is merged in after it was built and its changes make a test run a file the branch
+  then changes, the diff against the new merge base doesn't show `main`'s changes. So the
+  code changed since the map's commit (and its uncommitted files) counts too: a test that
+  ran any file changed since can run differently now, so it is selected. That keeps a
+  selection after merging `main` (rather than a full run every time), and a full run
+  rebuilds the map anyway. Infrastructure changed since the map, or a map commit the
+  repository doesn't have, is a full run. No map is written from an app that may be older
+  than its sources (`--no-build` with a changed tree, or `$SOL_E2E_APP`).
 - **`e2e/fixtures/` changes run everything**: a fixture is input to every test that uses it,
   and the map doesn't record which fixture files a test read.
 - **`bun test --changed=<base>`** (bun 1.4.5) runs the test files that import a changed file,
@@ -241,12 +273,18 @@ lists them) aren't new behaviour and can't go red.
   spec 0 asks, so it is used as is.
 - **New and changed tests** come from the test files' source (TypeScript's parser,
   `e2e/affected/tests.ts`): a test is new or changed when its call's text differs from the
-  base's; a change outside the tests counts for all of them. `test.each` tables aren't read as
-  tests (a change to one counts as a change outside the tests).
-- **The selection's own tests** (`e2e/affected/affected.test.ts`, 28 tests, no app) live in
+  base's; a change outside the tests counts for all of them. `test.each`, `test.if`,
+  `test.skipIf` and `describe.each` are read as tests too; a `.each` name's placeholders
+  (`%s`, `$name`) match anything in the pattern, as a computed part does.
+- **The selection's own tests** (`e2e/affected/affected.test.ts`, 29 tests, no app) live in
   `e2e/` for its tsconfig and bun types, so `bun test e2e` runs them; the selection never
-  picks them (a change to `e2e/affected/` is a full run anyway). A guard-rail that wants
-  every e2e test to assert on the app should skip that folder.
+  picks them (a change to `e2e/affected/` is a full run anyway). They import the selection's
+  modules, not `e2e/driver/`: an exception to "tests import only `e2e/driver/`". Guard-rails
+  that check e2e tests (that rule, asserting on the app) should skip `e2e/affected/`.
+- **Protocol 3 → 4.** Other tracks that add bridge commands bump the version too; whichever
+  lands second takes the next number and adds its line to `PROTOCOL.md`'s version notes
+  (the number lives in `E2EBridge.swift` and `e2e/driver/index.ts`); expect a merge conflict
+  there.
 - Upstream files: none. Fork hot spots: `E2EBridge.swift` (protocol 4, one `case`),
   `src/testing/bridge.ts` (one handler), `e2e/driver/index.ts` (protocol 4, the hooks in
   `setupSol` and `relaunch`, the working directory), `project.pbxproj` (the new file and three
@@ -281,15 +319,21 @@ Other runs:
 | | Result |
 |---|---|
 | Burn-in, `bun test e2e --rerun-each 20` (acceptance excluded) | 2500 of 2500 passed (125 × 20), 807 s; load went from 93 to 4 during it; no new crash report |
-| `./scripts/check.sh` on this branch | passed in 243 s (4), and again in 201 s (4.8) at `643cb55` (full run 42.6 s, burn-in 540 of 540): debug build, E2E build, full run and map (125 pass, 40.2 s), burn-in of `protocol.test.ts` (540 of 540, its imports changed so all 27 tests count as changed) |
+| `./scripts/check.sh` on this branch | passed in 243 s (4), in 201 s (4.8) at `643cb55` and in 254 s (4.7) at `c42cfda` (full run 126 tests, 51.8 s; burn-in 540 of 540): debug build, E2E build, full run and map (125 pass, 40.2 s), burn-in of `protocol.test.ts` (540 of 540, its imports changed so all 27 tests count as changed) |
 | A one-file change (`src/lib/translator.ts`, 19 tests in 10 files) | 22.8 s (10–25): most of it is ten app launches (bun starts one per file with a selected test) and the spike's instances |
 | Docs only (the 11 `@smoke` tests, 8 files) | about 10 s (step 3's smoke timing) |
 
 ## Still open
 
+- `babel-plugin-istanbul` is used as `babel-jest`'s dependency, not declared in
+  `package.json` (declaring it re-hoisted `bun.lock`, above). If `babel-jest` stops bringing
+  it, the E2E build fails with an error that says so; declaring it (and accepting the
+  re-hoist) is the maintainer's call.
 - Line-level selection (istanbul and LLVM both know lines) would tell a change to a file's
   start-up code from one in a function a test runs, and select less for big files like
-  `ui.store.tsx`. Not needed yet.
+  `ui.store.tsx`; now that launch files select their whole test file, it would also take
+  start-up files like `SolNative.ts` back from every test to the few that call the changed
+  function.
 - The map is per worktree and starts empty, so a new worktree's first check is a full run.
   CI (step 7) can rebuild it on `main` and keep it as an artifact.
 - Random-order runs (step 5) pair records through the JUnit report, which follows the order
