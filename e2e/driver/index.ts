@@ -19,6 +19,8 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { inflateSync } from "node:zlib";
+import { CommandLog, collectHookFailure, saveLaunchFailure, track, untrack } from "./artifacts";
+import { rootPrefix } from "./sweep";
 
 const REPO = resolve(import.meta.dir, "../..");
 const DEFAULT_APP = join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
@@ -227,6 +229,9 @@ export class Sol {
 	/** Process id of the app, from `hello`. */
 	pid = 0;
 
+	/** The last bridge commands, for the failure artifacts (artifacts.ts). */
+	readonly commands = new CommandLog();
+
 	private constructor(
 		readonly configRoot: string,
 		private readonly app: string,
@@ -236,7 +241,8 @@ export class Sol {
 	static async launch(options: LaunchOptions = {}): Promise<Sol> {
 		const app = options.app ?? process.env.SOL_E2E_APP ?? DEFAULT_APP;
 		if (!existsSync(app)) throw new Error(`no E2E build at ${app}: run scripts/e2e-build.sh`);
-		const root = mkdtempSync(join(tmpdir(), "sol-e2e-"));
+		// The name holds this process's id, so the sweep knows when the root is abandoned (sweep.ts).
+		const root = mkdtempSync(join(tmpdir(), rootPrefix()));
 		guardConfigRoot(root);
 		const start = fixtureFiles(options.fixture);
 		cpSync(start.fixture, root, { recursive: true });
@@ -281,6 +287,7 @@ export class Sol {
 			stderr: Bun.file(join(root, "app.err.log")),
 		});
 		this.process = child;
+		track(this);
 		try {
 			const info = await waitFor(
 				() => {
@@ -306,6 +313,9 @@ export class Sol {
 			await this.expectNoErrors(); // e.g. a request made while starting up
 		} catch (error) {
 			child.kill();
+			untrack(this);
+			const saved = saveLaunchFailure(this, error);
+			if (saved && error instanceof Error) error.message += `\n(e2e artifacts: ${saved})`;
 			throw error;
 		}
 	}
@@ -342,26 +352,31 @@ export class Sol {
 
 	/** Sends one protocol command; rejects at once if the app is gone, or after `timeout` ms. */
 	send(cmd: string, args: Record<string, unknown> = {}, timeout = 5000): Promise<unknown> {
+		const record = this.commands.start(cmd, args);
 		if (this.socket.readyState !== WebSocket.OPEN) {
-			return Promise.reject(
-				new BridgeError(`bridge not open for ${cmd} (app exit code ${this.process.exitCode}; logs in ${this.configRoot})`),
-			);
+			const error = new BridgeError(`bridge not open for ${cmd} (app exit code ${this.process.exitCode}; logs in ${this.configRoot})`);
+			this.commands.finish(record, false, error, 0);
+			return Promise.reject(error);
 		}
 		const id = this.nextId++;
 		return new Promise((resolve, reject) => {
+			const sent = performance.now();
 			const timer = setTimeout(() => {
 				this.pending.delete(id);
-				reject(new BridgeError(`no reply to ${cmd} within ${timeout} ms`));
+				const error = new BridgeError(`no reply to ${cmd} within ${timeout} ms`);
+				this.commands.finish(record, false, error, performance.now() - sent);
+				reject(error);
 			}, timeout);
-			const sent = performance.now();
 			this.pending.set(id, {
 				resolve: (value) => {
 					clearTimeout(timer);
+					this.commands.finish(record, true, value, performance.now() - sent);
 					if (TIMINGS) appendFileSync(TIMINGS, `${JSON.stringify({ cmd, ms: performance.now() - sent })}\n`);
 					resolve(value);
 				},
 				reject: (error) => {
 					clearTimeout(timer);
+					this.commands.finish(record, false, error, performance.now() - sent);
 					reject(error);
 				},
 			});
@@ -561,6 +576,7 @@ export class Sol {
 
 	/** Quits the app and removes its config root. */
 	async quit() {
+		untrack(this);
 		await this.stop();
 		rmSync(this.configRoot, { recursive: true, force: true });
 	}
@@ -648,11 +664,23 @@ export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
 	beforeAll(async () => {
 		sol = await Sol.launch();
 	}, 30_000);
+	// A failing hook leaves failure artifacts too (artifacts.ts); a failing test body gets them
+	// from preload.ts.
 	beforeEach(async () => {
-		await sol?.reset(typeof fixture === "function" ? fixture() : fixture);
+		try {
+			await sol?.reset(typeof fixture === "function" ? fixture() : fixture);
+		} catch (error) {
+			await collectHookFailure("reset", error);
+			throw error;
+		}
 	}, 40_000); // well above reset's own limit, so reset's error (naming its step) shows
 	afterEach(async () => {
-		await sol?.expectNoErrors();
+		try {
+			await sol?.expectNoErrors();
+		} catch (error) {
+			await collectHookFailure("after-test", error);
+			throw error;
+		}
 	});
 	afterAll(async () => {
 		await sol?.quit();
