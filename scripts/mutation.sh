@@ -25,16 +25,23 @@ base=${1:-origin/main}
 merge_base=$(git merge-base "$base" HEAD) || { echo "mutation: no merge base with $base" >&2; exit 1; }
 
 # Changed lines as Stryker's `file:start-end` ranges: added or modified lines in the
-# working tree against the merge base. Tests, test-mode code and generated files are
-# left out (src/testing/ is the e2e bridge: no unit test can kill its mutants).
-ranges=$(git diff -U0 --no-color --diff-filter=AM "$merge_base" -- "$@" |
-  awk '
-    /^\+\+\+ / { file = substr($0, 7); next }
-    /^@@/ {
-      split($3, add, ",")
-      start = substr(add[1], 2); count = (add[2] == "" ? 1 : add[2])
-      if (count > 0) print file ":" start "-" (start + count - 1)
-    }' |
+# working tree against the merge base (renamed files count as new: --no-renames), plus
+# untracked files as a whole. Tests, test-mode code and generated files are left out
+# (src/testing/ is the e2e bridge: no unit test can kill its mutants).
+ranges=$({
+  git diff -U0 --no-color --no-renames --diff-filter=AM "$merge_base" -- "$@" |
+    awk '
+      /^\+\+\+ / { file = substr($0, 7); next }
+      /^@@/ {
+        split($3, add, ",")
+        start = substr(add[1], 2); count = (add[2] == "" ? 1 : add[2])
+        if (count > 0) print file ":" start "-" (start + count - 1)
+      }'
+  git ls-files -o --exclude-standard -- "$@" | while IFS= read -r file; do
+    lines=$(wc -l <"$file" | tr -d ' ')
+    [ "$lines" -gt 0 ] && echo "$file:1-$lines"
+  done
+} |
   grep -E '^src/.*\.(js|jsx|ts|tsx):' |
   grep -vE '\.test\.(js|jsx|ts|tsx):|^src/testing/|^src/env(\.example)?\.ts:|\.d\.ts:' |
   paste -sd, -)
@@ -46,10 +53,13 @@ fi
 
 echo "== mutating changed lines since $(git rev-parse --short "$merge_base") ($base): $(echo "$ranges" | tr ',' '\n' | cut -d: -f1 | sort -u | tr '\n' ' ')"
 mkdir -p "$OUT"
-# Stryker removes its sandbox when it finishes; also when it is stopped, because the root
+# Stryker removes its sandbox when it finishes. If the run is stopped, this removes it once
+# Stryker has exited (sh runs a trap only after the command in progress), because the root
 # tsconfig would type-check the instrumented copies under build/.
 trap 'rm -rf "$OUT/stryker-tmp"' EXIT
-trap 'exit 130' INT TERM HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 start=$(date +%s)
 bunx "@stryker-mutator/core@$STRYKER_VERSION" run scripts/stryker.config.json --mutate "$ranges" >"$OUT/stryker.log" 2>&1
 rc=$?
