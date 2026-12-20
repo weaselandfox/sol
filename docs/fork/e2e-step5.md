@@ -33,6 +33,10 @@ launch knob and the input order; see "Protocol version 4" below).
 - **The settled flake** seen on CI is fixed in the bridge: `settled` (and `click`, `reset`)
   no longer answer before the app has handled typed text, and a key pressed after typed text
   no longer reaches the app's logic before that text. See *The settled flake*.
+- **The search flake** seen on CI after step 4 is fixed in the bridge too: `key`, `type`,
+  `show` and `hide` act only once the app has caught up with what came before, its own hide
+  included, and `show` and `hide` settle (protocol version 6). `settled.test.ts` has 4 more
+  tests for it (6 in all; the suite on `main` had 105, now 109). See *The search flake*.
 
 ## Using it
 
@@ -412,7 +416,8 @@ fixes the test seam, where the suite drives input faster than any user.
 
 **Reproduced.** Under CPU load (12 `yes` processes, load average up to 72, holding the lock),
 `bun test e2e/characterization/search.test.ts -t "prefix matches" --rerun-each 40` failed 3
-of 40 on `main`'s code with exactly the CI symptom; without load, 40 of 40 passed. A new knob
+of 40 on `main`'s code with exactly the CI symptom; without load, 40 of 40 passed. With the
+fix, the same two runs passed 40 of 40 each (the loaded one at load average up to 161). A new knob
 makes it deterministic: `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS` keeps the JS thread busy for that
 long after each `key` and `type` (the bridge queues a `busy` request to JS), as a slow JS
 thread is under load.
@@ -507,6 +512,13 @@ per run), 38 to 42 s a run, median per test 151 to 164 ms, slowest test 2.1 to 2
 3565061466, 1470008872, 1638798815, 2654276730, 2487213042, 481590740, 3351423951, 3700162377,
 2789965156, 3992438576, 2560114291, 927515160, 1835606626, 574078036, 2759540463, 342699755,
 2939953304, 231809837, 1339013867.
+
+With the search-flake fix (109 tests, coverage on as on `main`), `scripts/e2e-burnin.sh 3`
+holding the lock: all 3 runs passed (seeds 444117564, 3376112277, 1230362082), 78 to 81 s a
+run, median per test 335 to 363 ms, slowest test 3.3 s. The Mac was slow that evening: two
+other sessions' 20-run burn-ins of `main`-based code (105 tests) took 59 to 93 s a run, median
+243 to 407 ms, in the hour before. Per command, measured the same evening (20 rounds, median):
+`key` 1.7 ms, `type` 7 ms, `hide` 3.8 ms, `show` 23 ms (its settle), `settled` 15 ms.
 
 The gate (`e2e-gates.sh`) takes about 5 s, most of it the tooling's tests (57); `e2e-run.sh` adds
 about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
