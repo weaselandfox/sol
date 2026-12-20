@@ -87,15 +87,24 @@ done
 locked=0
 applied=""   # the patch currently applied, if any
 child=""     # the build or test run in progress (its own process group)
+spawning=""  # set while run() starts and waits for $child (see cleanup)
+before=""    # $! before that start
 results=""
 
 # Puts back the files the applied patch names. The tree was clean before, so that restores
 # it exactly, however far `git apply` got. Fails (and keeps $applied) if the tree isn't clean
 # afterwards.
+# A checkout that fails (another git process holding index.lock, say: an editor's poll) is
+# tried again a few times; the clean-tree check below has the final word.
 restore() {
   [ -n "$applied" ] || return 0
   git apply --numstat "$applied" | cut -f3 | while IFS= read -r file; do
-    git checkout -q HEAD -- "$file"
+    tries=1
+    until git checkout -q HEAD -- "$file" 2>/dev/null; do
+      [ $tries -ge 5 ] && { git checkout -q HEAD -- "$file"; break; }
+      tries=$((tries + 1))
+      sleep 0.5
+    done
   done
   [ -z "$(git status --porcelain)" ] || return 1
   applied=""
@@ -103,9 +112,13 @@ restore() {
 
 # The shared lock, with step 5's protocol (scripts/e2e-burnin.sh): `mkdir`, our pid inside;
 # a lock whose pid is gone is taken over under a second lock; a lock without a pid (a plain
-# `mkdir` by hand) never is.
+# `mkdir` by hand) never is. $locked is set right after the mkdir, so a signal before the pid
+# is written still releases the lock; in that instant another session sees a lock without a
+# pid and leaves it alone.
 take_lock() {
-  mkdir "$LOCK" 2>/dev/null && echo $$ >"$LOCK/pid"
+  mkdir "$LOCK" 2>/dev/null || return 1
+  locked=1
+  echo $$ >"$LOCK/pid"
 }
 take_over() {
   mkdir "$LOCK.takeover" 2>/dev/null || return 1
@@ -125,8 +138,15 @@ cleanup() {
   trap '' INT TERM HUP
   status=$1
   trap - EXIT
-  set -m # see run(): no `wait` below may get bash's own SIGINT handler
   restore
+  # A signal between run()'s `&` and `child=$!` leaves $child empty while the command
+  # already runs: then it is $!, if $! changed since run() started. (`$!` is unset before
+  # the first `&`, and bash 3.2 reads `${!:-}` as an indirection: hence the set +u.)
+  set +u
+  if [ -z "$child" ] && [ -n "$spawning" ] && [ "$!" != "$before" ]; then
+    child=$!
+  fi
+  set -u
   if [ -n "$child" ]; then
     kill -TERM -- "-$child" 2>/dev/null # xcodebuild or bun, with everything they started
     wait "$child" 2>/dev/null
@@ -155,15 +175,13 @@ if [ $use_lock -eq 1 ]; then
       die "the shared e2e lock is taken ($LOCK${holder:+, pid $holder}): another session is measuring; try later (if nobody holds it and it has no pid, remove it: rmdir \"$LOCK\")"
     fi
   fi
-  locked=1
 fi
 results=$(mktemp "${TMPDIR:-/tmp}/sol-sabotage.XXXXXX") || die "could not create a temporary file"
 
 # Runs a command with its output in log $1, in the background, and waits: a signal stops
 # the wait at once (sh runs traps only between commands) and cleanup stops the command.
 # The redirection stays on the command, so the trap's own messages reach our output.
-# Job control is on from the start of the command to the end of the wait, and nowhere else
-# outside cleanup:
+# Job control is on from the start of the command to the end of the wait, and nowhere else:
 # - the command gets its own process group, so cleanup stops it with everything it started
 #   (the apps, the bundle phase's node), while foreground commands (git, find, bun -e) stay
 #   in ours, where a Ctrl-C reaches this shell's trap instead of killing only that command;
@@ -174,12 +192,17 @@ results=$(mktemp "${TMPDIR:-/tmp}/sol-sabotage.XXXXXX") || die "could not create
 run() {
   log=$1
   shift
+  set +u
+  before=$!
+  set -u
+  spawning=1
   set -m
   "$@" >"$log" 2>&1 &
   child=$!
   wait "$child"
   rc=$?
   child=""
+  spawning=""
   set +m
   return $rc
 }
