@@ -54,8 +54,9 @@ Kept small, so upstream merges stay easy:
     `getWifiInfo`): recorded instead of performed, or read from the fixture;
   - `index.js` (imports `src/testing/install`), `src/config.ts`
     (no Sentry in E2E), the config root in `src/stores/` (`config.ts`, `scripts.store.tsx`,
-    `clipboard.store.tsx`), the `testID`s in `search.widget.tsx` and `MainInput.tsx`, and
-    `hydrate` exposed on the UI and emoji stores.
+    `clipboard.store.tsx`), the `testID`s in `search.widget.tsx`, `MainInput.tsx` and
+    `createItem.widget.tsx` (`Input.tsx` passes `testID` on), and `hydrate` exposed on the UI
+    and emoji stores.
 - **Small fixes the tests needed**, useful in every build: time comes from `src/lib/clock.ts`;
   the home directory comes from native instead of `/Users/<name>` (bookmarks, default search
   folders, preference panes); the scripts settings page shows the real scripts folder.

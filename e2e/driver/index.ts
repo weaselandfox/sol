@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
 import { type Subprocess, spawn } from "bun";
 import {
+	appendFileSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -23,6 +24,8 @@ const REPO = resolve(import.meta.dir, "../..");
 const DEFAULT_APP = join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
 const FIXTURES = resolve(import.meta.dir, "../fixtures");
 const PROTOCOL = 3;
+/** A file to append each command's round trip to (`{"cmd", "ms"}` per line), for timing tables. */
+const TIMINGS = process.env.SOL_E2E_TIMINGS;
 /** Default time a wait polls before it fails. */
 export const WAIT_MS = 2000;
 
@@ -350,9 +353,11 @@ export class Sol {
 				this.pending.delete(id);
 				reject(new BridgeError(`no reply to ${cmd} within ${timeout} ms`));
 			}, timeout);
+			const sent = performance.now();
 			this.pending.set(id, {
 				resolve: (value) => {
 					clearTimeout(timer);
+					if (TIMINGS) appendFileSync(TIMINGS, `${JSON.stringify({ cmd, ms: performance.now() - sent })}\n`);
 					resolve(value);
 				},
 				reject: (error) => {
