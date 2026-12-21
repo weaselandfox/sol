@@ -332,6 +332,7 @@ describe("acceptance lock", () => {
 	test("the selection and every script of the suite's tooling are locked", () => {
 		const { root, commit } = repo();
 		const locked = [
+			".github/actions/setup-sol/action.yml",
 			".github/workflows/e2e-jobs.yml",
 			"e2e/affected/select.ts",
 			"scripts/e2e-build.sh",
