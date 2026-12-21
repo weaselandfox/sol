@@ -59,8 +59,8 @@ them; don't run two at once.
   `build/e2e-artifacts/`.
 - **Locked:** acceptance tests, the driver and the suite's tooling change only in a commit marked
   `[acceptance-change]`, except dropping a spec's line from `bunfig.toml` in its own PR.
-- **CI** (`.github/workflows/e2e.yml`): affected tests and the OS smoke on `fork/**` and pull
-  requests, everything on `main`, a 20-run burn-in and the sabotage set nightly.
+- **CI** (`.github/workflows/e2e.yml`): affected tests and the OS smoke on pull requests (not
+  on a branch without one), everything on `main`, a 20-run burn-in and the sabotage set nightly.
 
 ## Parallel sessions
 

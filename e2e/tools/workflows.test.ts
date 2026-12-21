@@ -13,7 +13,7 @@ const WORKFLOWS = ".github/workflows";
 type Step = { id?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown> };
 type Job = { if?: string; uses?: string; with?: Record<string, unknown>; "runs-on"?: string; "timeout-minutes"?: number; steps?: Step[] };
 type Workflow = {
-	on: Record<string, { inputs?: Record<string, unknown> } | null>;
+	on: Record<string, { inputs?: Record<string, unknown>; branches?: string[] } | null>;
 	permissions?: Record<string, string>;
 	jobs: Record<string, Job>;
 };
@@ -63,6 +63,12 @@ describe("e2e workflows", () => {
 			if ("workflow_call" in flow.on) continue; // its caller checks
 			expect([name, job.if]).toEqual([name, expect.stringContaining("github.repository == 'weaselandfox/sol'")]);
 		}
+	});
+
+	test("a pull request's branch runs once: pushes count on main only", () => {
+		const on = workflows.find(({ file }) => file.endsWith("/e2e.yml"))?.flow.on ?? {};
+		expect(on.push).toEqual({ branches: ["main"] });
+		expect(Object.keys(on)).toContain("pull_request");
 	});
 
 	test("called workflows, inputs, step ids and scripts exist", () => {

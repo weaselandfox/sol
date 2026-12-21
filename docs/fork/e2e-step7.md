@@ -336,7 +336,7 @@ day to day: [`CLAUDE.md`](../../CLAUDE.md) → *Tests*, and [`specs/README.md`](
 
 - **`./scripts/check.sh --prove`** proves a change's tests: they fail on an E2E build of the
   base and pass on HEAD's (below).
-- **CI** runs the affected tests on branches and pull requests, everything on `main`, and a
+- **CI** runs the affected tests on pull requests, everything on `main`, and a
   nightly burn-in and sabotage run (*What CI runs when*).
 - **The acceptance lock** now covers all of the suite's tooling, next to what it held before:
   `e2e/affected/`, `scripts/e2e-*.sh`, `sabotage.sh`, `mutation.sh`, `test-affected.sh`,
@@ -443,7 +443,7 @@ same change, on a base with these docs): the same verdict and reason. The other 
 
 | Trigger | Runs |
 |---|---|
-| push to `fork/**`, pull request | the e2e gates; `test-affected.sh` (the unit and e2e tests the change affects, and 20 passes of new or changed ones); the OS smoke |
+| pull request | the e2e gates; `test-affected.sh` (the unit and e2e tests the change affects, and 20 passes of new or changed ones); the OS smoke |
 | push to `main` | the gates; `test-affected.sh --full` (everything, and a new coverage map); the OS smoke |
 | nightly on `main`, 02:17 UTC | `e2e-burnin.sh 20` and `sabotage.sh`, two jobs side by side |
 | by hand (*Run workflow*), any ref | everything and the OS smoke (`os_rerun_each`, `os_random` as before); with `nightly: true`, the nightly jobs instead |
@@ -464,8 +464,8 @@ same change, on a base with these docs): the same verdict and reason. The other 
   DerivedData instead of a cold `build/sabotage`.
 - **Concurrency:** a newer push cancels its branch's older run. A run on `main` is never cancelled
   once it runs (of several waiting ones, GitHub keeps the newest). The nightly has its own group.
-- **A `fork/**` branch with an open pull request runs twice** per push: as pushed, and merged with
-  `main`.
+- **A pull request runs once** per push, merged with `main` (since 2026-12-21; pushes to `fork/**`
+  ran too, so its branch ran twice). A branch without a pull request runs only by hand.
 
 **The nightly's runner time: about 80 minutes a night**, free on a public repository. Measured on
 [50790599837](https://github.com/weaselandfox/sol/actions/runs/50790599837), with `main`'s
@@ -562,7 +562,9 @@ Red→green proof (§ F): the demo above, repeated on the final code after the r
 
 - Requiring the jobs as status checks is a repository setting for the maintainer.
 - A flake found at night needs a person or an agent to open the issue and the quarantine entry.
-- **No pull request has run the workflow yet;** the first one is its test.
+- **The first pull request to run the workflow** was spec 1's
+  ([50839265481](https://github.com/weaselandfox/sol/actions/runs/50839265481)): green on its first
+  attempt, on the merge with `main`, with the burn-in and the OS smoke.
 - **`click` has no deadline from arrival**, unlike `key`, `type`, `show` and `hide`: it settles
   first, so with the main thread blocked past the driver's 5 s it could still click late, into a
   later step. Not seen; the fix is the same as protocol 7's.
