@@ -53,6 +53,10 @@ describe("calculator: any mix of commas and dots", () => {
 		["1,5 + 2.5 + 0.25", "4,25"],
 		["max(1,5, 2,5)", "2,5"],
 		["max(1.000, 2.5)", "1000"],
+		// Four digits before the separator are no group of thousands.
+		["1234.567 + 1", "1235.567"],
+		["1234,567 + 1", "1235,567"],
+		["123.456 + 1", "123457"],
 		// Before an exponent, one separator is always the decimal one.
 		["2.998e8 / 2", "149900000"],
 		["1,234e3", "1234"],
@@ -72,6 +76,8 @@ describe("calculator: any mix of commas and dots", () => {
 		"19.12.2026",
 		"1,23.4",
 		"1,234.567,8",
+		"1234.567,8",
+		"1234,567,890",
 		".123.456",
 	]) {
 		test(`${query} is no number, so it gives no result`, () => {
@@ -89,9 +95,12 @@ describe("unit conversions read and show numbers the same way", () => {
 		["-1,5 c to f", "-1,5", "29,3"],
 		[".5 m to cm", "0.5", "50"],
 		["1.234,567 m to m", "1234,567", "1234,57"],
-		// Two decimals would show 0.
+		["1234.567 m to km", "1234.567", "1.23"],
+		// Below 1: four significant digits.
+		["1 ft to m", "1", "0.3048"],
 		["1 mm to m", "1", "0.001"],
-		["12,5 mm to m", "12,5", "0,013"],
+		["12,5 mm to m", "12,5", "0,0125"],
+		["1 km to mi", "1", "0.6214"],
 		["1000 mm to km", "1000", "0.001"],
 		// Six decimals at most, so float noise shows 0.
 		["0.01 mm to km", "0.01", "0"],

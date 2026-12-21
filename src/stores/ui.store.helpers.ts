@@ -160,7 +160,7 @@ function formatTypedValue(value: number) {
 	return rounded.toString();
 }
 
-// Fork: two decimals, or two significant digits below 1, so 1 mm in m doesn't show 0.
+// Fork: two decimals, or four significant digits below 1: 1 ft is 0.3048 m, 1 mm is 0.001 m.
 function formatConvertedValue(value: number) {
 	if (!Number.isFinite(value)) {
 		return value.toString();
@@ -168,7 +168,7 @@ function formatConvertedValue(value: number) {
 
 	const rounded = Number(formatTypedValue(value));
 	return Number(
-		Math.abs(rounded) < 1 ? rounded.toPrecision(2) : rounded.toFixed(2),
+		Math.abs(rounded) < 1 ? rounded.toPrecision(4) : rounded.toFixed(2),
 	).toString();
 }
 
@@ -561,8 +561,8 @@ type TypedNumber = {
 // A separator counts only between digits, so the comma in `max(1, 2)` is not part of a number.
 // A number that starts with a dot is left as typed: `max(.5,200)` has two arguments.
 const TYPED_NUMBERS = /(?<![.\d])\d+(?:[.,]\d+)+(?:e[+-]?\d+)?/gi;
-// Digits, with the same separator before every group of three.
-const WHOLE_NUMBER = /^\d*(?:([.,])\d{3}(?:\1\d{3})*)?$/;
+// Digits, or groups of three with the same separator before each.
+const WHOLE_NUMBER = /^(?:\d*|\d{1,3}([.,])\d{3}(?:\1\d{3})*)$/;
 
 /** The separator before the decimals; null when there are none, only thousands. */
 function findDecimalSeparator(
@@ -579,9 +579,8 @@ function findDecimalSeparator(
 		const [whole, digits] = mantissa.split(last);
 		const isThousands =
 			digits.length === 3 &&
-			whole !== "" &&
-			!whole.startsWith("0") &&
-			!hasExponent; // 1.234e3
+			/^[1-9]\d{0,2}$/.test(whole) && // not 0.125 or 1234.567
+			!hasExponent; // nor 1.234e3
 		return isThousands ? null : last;
 	}
 

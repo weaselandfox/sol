@@ -44,6 +44,10 @@ describe("calculator", () => {
 		expect(await result("1,234.5 + 1")).toEqual(["1235.5", "1,234.5 + 1"]);
 		expect(await result("1.000.000 / 4")).toEqual(["250000", "1.000.000 / 4"]);
 	});
+
+	test("a separator after more than three digits is the decimal one", async () => {
+		expect(await result("1234,567 + 1,000")).toEqual(["2234,567", "1234,567 + 1,000"]);
+	});
 });
 
 describe("unit and timezone conversion", () => {
@@ -66,6 +70,7 @@ describe("unit and timezone conversion", () => {
 		expect(await result("32 f to c")).toEqual(["F", "32", "→", "C", "0"]);
 		expect(await result("1.5 m to ft")).toEqual(["M", "1.5", "→", "FT", "4.92"]);
 		expect(await result("1 mm to m")).toEqual(["MM", "1", "→", "M", "0.001"]);
+		expect(await result("1 ft to m")).toEqual(["FT", "1", "→", "M", "0.3048"]);
 	});
 
 	test("a decimal comma in a unit conversion is read, and used in the result", async () => {
