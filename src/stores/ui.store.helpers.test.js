@@ -53,6 +53,13 @@ describe("calculator: any mix of commas and dots", () => {
 		["1,5 + 2.5 + 0.25", "4,25"],
 		["max(1,5, 2,5)", "2,5"],
 		["max(1.000, 2.5)", "1000"],
+		// Before an exponent, one separator is always the decimal one.
+		["2.998e8 / 2", "149900000"],
+		["1,234e3", "1234"],
+		["1.234e-3 * 1000", "1.234"],
+		["1,5e3", "1500"],
+		["1,234.5e3", "1234500"],
+		["max(.5,200)", "200"],
 	]) {
 		test(`${query} shows ${shown}`, () => {
 			expect(calculate(query)).toBe(shown);
@@ -65,6 +72,7 @@ describe("calculator: any mix of commas and dots", () => {
 		"19.12.2026",
 		"1,23.4",
 		"1,234.567,8",
+		".123.456",
 	]) {
 		test(`${query} is no number, so it gives no result`, () => {
 			expect(calculate(query)).toBeNull();

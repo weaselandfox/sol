@@ -559,22 +559,28 @@ type TypedNumber = {
 };
 
 // A separator counts only between digits, so the comma in `max(1, 2)` is not part of a number.
-const TYPED_NUMBERS = /\d+(?:[.,]\d+)+/g;
+const TYPED_NUMBERS = /(?<![.\d])\d+(?:[.,]\d+)+(?:e[+-]?\d+)?/gi;
 // Digits, with the same separator before every group of three.
 const WHOLE_NUMBER = /^\d*(?:([.,])\d{3}(?:\1\d{3})*)?$/;
 
 /** The separator before the decimals; null when there are none, only thousands. */
-function findDecimalSeparator(typed: string): DecimalSeparator | null {
-	const separators = typed.match(/[.,]/g) ?? [];
+function findDecimalSeparator(
+	mantissa: string,
+	hasExponent: boolean,
+): DecimalSeparator | null {
+	const separators = mantissa.match(/[.,]/g) ?? [];
 	const last = separators.at(-1) as DecimalSeparator | undefined;
 	if (last == null) {
 		return null;
 	}
 
 	if (separators.length === 1) {
-		const [whole, digits] = typed.split(last);
+		const [whole, digits] = mantissa.split(last);
 		const isThousands =
-			digits.length === 3 && whole !== "" && !whole.startsWith("0");
+			digits.length === 3 &&
+			whole !== "" &&
+			!whole.startsWith("0") &&
+			!hasExponent; // 1.234e3
 		return isThousands ? null : last;
 	}
 
@@ -583,16 +589,17 @@ function findDecimalSeparator(typed: string): DecimalSeparator | null {
 
 /** Reads one typed number; null when its thousands aren't groups of three (`1.2.3`). */
 function parseTypedNumber(typed: string): TypedNumber | null {
-	const decimal = findDecimalSeparator(typed);
-	const end = decimal == null ? typed.length : typed.lastIndexOf(decimal);
-	const whole = typed.slice(0, end);
+	const [mantissa, exponent = ""] = typed.split(/(?=e)/i);
+	const decimal = findDecimalSeparator(mantissa, exponent !== "");
+	const end = decimal == null ? mantissa.length : mantissa.lastIndexOf(decimal);
+	const whole = mantissa.slice(0, end);
 	if (!WHOLE_NUMBER.test(whole)) {
 		return null;
 	}
 
 	const digits = whole.replace(/[.,]/g, "");
-	const fraction = typed.slice(end + 1);
-	return { text: decimal == null ? digits : `${digits}.${fraction}`, decimal };
+	const fraction = decimal == null ? "" : `.${mantissa.slice(end + 1)}`;
+	return { text: `${digits}${fraction}${exponent}`, decimal };
 }
 
 /** Shows a number the way it was typed: with a decimal comma when `decimal` is one. */
