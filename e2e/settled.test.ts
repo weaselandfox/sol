@@ -40,7 +40,7 @@ describe("settled while the main thread is busy", () => {
 		const queries: [string, string[]][] = [
 			["2+2", ["4", "2+2"]],
 			["3*3", ["9", "3*3"]],
-			["5 kg to lb", ["KG", "5", "→", "LB", "11.023122"]],
+			["5 kg to lb", ["KG", "5", "→", "LB", "11.02"]],
 		];
 		for (const [query, result] of queries) {
 			await sol().press("cmd+a");

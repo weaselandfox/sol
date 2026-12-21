@@ -559,6 +559,7 @@ type TypedNumber = {
 };
 
 // A separator counts only between digits, so the comma in `max(1, 2)` is not part of a number.
+// A number that starts with a dot is left as typed: `max(.5,200)` has two arguments.
 const TYPED_NUMBERS = /(?<![.\d])\d+(?:[.,]\d+)+(?:e[+-]?\d+)?/gi;
 // Digits, with the same separator before every group of three.
 const WHOLE_NUMBER = /^\d*(?:([.,])\d{3}(?:\1\d{3})*)?$/;
