@@ -10,7 +10,7 @@ How to work on a spec in parallel with other sessions: [`CLAUDE.md`](../../../CL
 | # | Spec | Status | Main files | Overlaps with |
 |---|------|--------|------------|---------------|
 | 0 | [End-to-end test suite](00-e2e-test-suite.md) | done | new `e2e/`, `src/testing/`, `macos/sol-macOS/Testing/`, small hooks in many files | all |
-| 1 | [Calculator separators](01-calculator-separators.md) | todo | `ui.store.helpers.ts` (calculator functions) | 2 (same file, other functions) |
+| 1 | [Calculator separators](01-calculator-separators.md) | done (PR #6) | `ui.store.helpers.ts` (calculator functions) | 2 (same file, other functions) |
 | 2 | [Copy only the result](02-copy-only-the-result.md) | todo | `ui.store.helpers.ts` (clipboard formatting), `keystroke.store.ts` | 1, 3 |
 | 3 | [No-results state](03-no-results-state.md) | todo | `search.widget.tsx`, `ui.store.tsx` (items), `keystroke.store.ts` | 2, 4, 5 |
 | 4 | [Frecency and fuzzy ranking](04-frecency-fuzzy-ranking.md) | todo | `ui.store.tsx` (ranking, MiniSearch), `ui.store.helpers.ts` (match tiers) | 3, 5 |

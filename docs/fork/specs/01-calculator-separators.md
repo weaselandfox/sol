@@ -1,6 +1,6 @@
 # 1. Calculator: any mix of commas and dots
 
-**Status:** todo
+**Status:** done (PR #6)
 
 ## Goal
 
