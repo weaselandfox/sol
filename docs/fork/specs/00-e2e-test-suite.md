@@ -101,7 +101,9 @@ seams with file pointers, anti-flake practice, Ramp's ~3,500 e2e tests in ~5 min
 - Hermetic per worker; reset between tests instead of relaunching (relaunch only for
   persistence tests, tagged).
 - Zero retries in the gate; a pass-after-retry counts as flaky.
-- **Burn-in:** new or changed tests run 20× (`--rerun-each 20`) and must pass every time.
+- **Burn-in:** a new or changed test must pass 20 times in a row, once: a ledger keeps it as stable
+  until it changes or fails. One that passed and failed on the same build needs 100
+  (`docs/fork/e2e-step5.md` → *Proving a test stable*).
 - Nightly full run in random order (seed printed).
 - A flaky test is quarantined with an issue and a date, runs non-blocking, and is fixed or
   removed within 7 days.

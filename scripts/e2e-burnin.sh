@@ -4,7 +4,8 @@
 # seed and result and fails if any run failed; the failing seeds reproduce the order
 # (./scripts/e2e-run.sh --seed N). Holds the shared-Mac lock $TMPDIR/sol-e2e-burnin.lock while it
 # runs and refuses to start while someone else holds it. Logs: build/e2e-burnin/<time>/run-N.log
-# (or $SOL_E2E_BURNIN_LOGS).
+# (or $SOL_E2E_BURNIN_LOGS). Each run counts in the stability ledger, as any e2e-run.sh run does, if
+# the app was built by scripts/test-affected.sh (--build-only) from these sources.
 # Usage: ./scripts/e2e-burnin.sh [runs] [e2e-run args …]   (runs: default 20)
 set -u
 cd "$(dirname "$0")/.."

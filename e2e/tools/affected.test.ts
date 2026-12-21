@@ -5,10 +5,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { appTime } from "../affected/app";
 import { buildMap, type CoverageMap, junitTests } from "../affected/map";
 import {
 	acceptanceTurnedOn,
-	appTime,
 	classify,
 	type Drift,
 	driftEffects,

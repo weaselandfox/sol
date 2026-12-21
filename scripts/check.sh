@@ -92,7 +92,7 @@ if [ $build -eq 1 ]; then
   fi
 fi
 
-./scripts/test-affected.sh --check "$@" || fail=1  # affected e2e tests and burn-in (spec 0 § D)
+./scripts/test-affected.sh --check "$@" || fail=1  # affected e2e tests, burn-in of unproven ones (spec 0 § D)
 if [ $prove -eq 1 ]; then  # red→green proof (spec 0 § F); check.sh's other arguments are its own
   for arg in "$@"; do shift; [ "$arg" = --prove ] || set -- "$@" "$arg"; done
   ./scripts/e2e-prove.sh "$@" || fail=1

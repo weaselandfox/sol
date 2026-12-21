@@ -1,12 +1,12 @@
 // Change-based test selection (spec 0 § D), run by scripts/test-affected.sh: picks the e2e
 // tests a change can affect through the per-test coverage map (map.ts), runs them with the
-// unit tests bun finds for the change, and burns in new or changed tests. How to use it and
-// why it decides as it does: docs/fork/e2e-step4.md.
+// unit tests bun finds for the change, and burns in the tests that aren't proven stable
+// (stability.ts). How to use it and why it decides as it does: docs/fork/e2e-step4.md.
 
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import type { CoverageRecord } from "../driver/coverage";
+import { APP, appFresh, appTime, buildInputs, COVERAGE, git, knownApp, paths, stampApp } from "./app";
 import {
 	buildMap,
 	type CoverageMap,
@@ -17,7 +17,9 @@ import {
 	readMap,
 	writeMap,
 } from "./map";
+import { type Entry as Quarantined, readQuarantine } from "../tools/quarantine";
 import { shellQuote } from "../tools/run";
+import { byPasses, progress, readLedger, type Unproven, unprovenTests } from "./stability";
 import { changedTests, type ParsedFile, type ParsedTest, parseTests } from "./tests";
 
 const USAGE = `Usage: scripts/test-affected.sh [--base <ref>] [--plan] [--full] [--no-build]
@@ -25,9 +27,12 @@ const USAGE = `Usage: scripts/test-affected.sh [--base <ref>] [--plan] [--full] 
        scripts/test-affected.sh --build-only
 
 Runs the tests a change can affect: unit tests (bun test --changed), the e2e tests whose
-recorded coverage meets the changed files, the @smoke set, and new or changed tests, which
-then run 20 times more (burn-in). Changes are the diff against the merge base with
-origin/main plus uncommitted and untracked files.
+recorded coverage meets the changed files, the @smoke set, new or changed tests, and tests that
+failed since they were last stable. Then the burn-in: those last two kinds run until they passed
+20 times in a row (100 if they passed and failed on one build), once; passes are kept in
+build/e2e-coverage/stability.json, so a stable test isn't burned in again until it changes or
+fails. Changes are the diff against the merge base with origin/main plus uncommitted and
+untracked files.
 
   --base <ref>     compare against <ref> instead of the merge base with origin/main
   --plan           print what would run and why, run nothing
@@ -41,30 +46,15 @@ origin/main plus uncommitted and untracked files.
   --check          as called by scripts/check.sh: other arguments are check.sh's own and
                    ignored, and the unit tests are left to check.sh`;
 
-const COVERAGE = join(REPO, "build/e2e-coverage");
 const MAP = join(COVERAGE, "map.json");
 const RUN = join(COVERAGE, "run");
-const STAMP = join(COVERAGE, "build-stamp.json");
-const APP = process.env.SOL_E2E_APP ?? join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
-const BURN_IN = 20;
 /** Every e2e run goes through step 5's wrapper: random order, no retries, quarantine, artifacts. */
 const E2E_RUN = "./scripts/e2e-run.sh";
 
 // MARK: git
 
-function git(args: string[]): string {
-	const result = Bun.spawnSync(["git", ...args], { cwd: REPO, stdout: "pipe", stderr: "pipe" });
-	if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString().trim()}`);
-	return result.stdout.toString();
-}
-
 function lines(text: string): string[] {
 	return text.split("\n").filter(Boolean);
-}
-
-/** Paths from a `git … -z` listing (unquoted, so non-ASCII names come through as they are). */
-function paths(text: string): string[] {
-	return text.split("\0").filter(Boolean);
 }
 
 /** Files at `ref`, or null if it has none at that path. */
@@ -249,8 +239,14 @@ type Plan = {
 	full: string[];
 	/** The selected tests by file, in head order. */
 	tests: Map<string, Picked[]>;
-	/** New or changed tests (and turned-on acceptance files), for the burn-in. */
+	/** New or changed tests (and turned-on acceptance files). */
 	burnIn: Map<string, ParsedTest[]>;
+	/** The tests to burn in as the ledger is now, and how many of `burnIn` it calls stable. */
+	unproven: Unproven[];
+	stable: number;
+	/** The test files that run, and the quarantine, to ask the ledger again after a run. */
+	parsed: Map<string, ParsedFile>;
+	quarantined: Quarantined[];
 	notes: string[];
 	total: number;
 };
@@ -353,6 +349,10 @@ function makePlan(base: string, forceFull: boolean): Plan {
 	for (const [file, head] of parsed) for (const test of head.tests) if (test.name.includes("@smoke")) pick(file, test, "smoke");
 	for (const [file, list] of burnIn) for (const test of list) pick(file, test, "new or changed");
 	for (const [file, list] of driftTests) for (const test of list) pick(file, test, "changed since the map was built");
+	// Failed since it was last stable: once here first, so a test that is simply broken isn't burned in.
+	const quarantined = readQuarantine().entries;
+	const { unproven, stable } = unprovenTests({ parsed, changed: burnIn, ledger: readLedger(), quarantined });
+	for (const { file, test, failed } of unproven) if (failed) pick(file, test, "failed since it was last stable");
 	if (map && changedCode.length > 0) {
 		for (const { file, test, reason } of mapSelection(parsed, map, new Set(changedCode))) pick(file, test, reason);
 	}
@@ -365,7 +365,7 @@ function makePlan(base: string, forceFull: boolean): Plan {
 		if (changed.length === 0) notes.push("no changes: smoke only");
 		else if (changeNotes.every((change) => classify(change.path).kind === "docs")) notes.push("docs only: smoke only");
 	}
-	return { base, map, changes: changeNotes, drift, full, tests, burnIn, notes, total };
+	return { base, map, changes: changeNotes, drift, full, tests, burnIn, unproven, stable, parsed, quarantined, notes, total };
 }
 
 // MARK: Printing
@@ -396,9 +396,11 @@ function printPlan(plan: Plan, writesMap: boolean) {
 			for (const { test, reasons } of picked) console.log(`    ${test.name}  ← ${[...reasons].join("; ")}`);
 		}
 	}
-	const burnIn = [...plan.burnIn.values()].reduce((sum, list) => sum + list.length, 0);
-	console.log(burnIn > 0 ? `burn-in (${BURN_IN}×): ${burnIn} new or changed tests` : "burn-in: no new or changed tests");
-	for (const [file, list] of plan.burnIn) for (const test of list) console.log(`  ${file}  ${test.name}`);
+	const { unproven, stable } = plan;
+	const proven = stable > 0 ? `; ${stable} new or changed tests skipped, proven stable` : "";
+	if (unproven.length > 0) console.log(`burn-in: ${unproven.length} tests not proven stable yet${proven}`);
+	else console.log(plan.burnIn.size > 0 ? `burn-in: nothing to prove${proven}` : "burn-in: no new or changed tests");
+	for (const test of unproven) console.log(`  ${test.file}  ${test.test.name}  ← ${progress(test)}`);
 }
 
 // MARK: Running
@@ -421,42 +423,6 @@ export function testArgs(tests: Map<string, ParsedTest[]>): string[] {
 	if (all) return files;
 	const names = [...new Set([...tests.values()].flat().map((test) => test.pattern.slice(1, -1)))];
 	return [...files, "-t", `^(?:${names.join("|")})$`];
-}
-
-/** What goes into the E2E app. */
-export const BUILD_INPUTS = ["src", "macos", "index.js", "app.json", "package.json", "bun.lock", "babel.config.js", "metro.config.js", "tailwind.config.js", "patches", "scripts/e2e-build.sh"];
-
-/** A hash of what goes into the app at `commit`: `buildInputs()` of a clean checkout of it. */
-export function buildInputsAt(commit: string): string {
-	return createHash("sha256").update(git(["ls-tree", "-r", commit, "--", ...BUILD_INPUTS])).digest("hex");
-}
-
-/** A hash of what goes into the E2E app, so an unchanged tree isn't built twice. */
-export function buildInputs(): string {
-	const inputs = BUILD_INPUTS;
-	const untracked = paths(git(["ls-files", "-z", "--others", "--exclude-standard", "--", ...inputs]));
-	return createHash("sha256")
-		.update(git(["ls-tree", "-r", "HEAD", "--", ...inputs]))
-		.update(git(["diff", "HEAD", "--binary", "--", ...inputs]))
-		.update(untracked.length > 0 ? git(["hash-object", "--", ...untracked]) + untracked.join("\n") : "")
-		.digest("hex");
-}
-
-/**
- * When the app was last built (0: there is none). Every build writes a new JS bundle, but one
- * that changes only JS doesn't link the binary again, so the binary's time alone would let an app
- * with other JS (a build outside this script, a sabotaged one) pass for the one the stamp names.
- */
-export function appTime(app = APP): number {
-	const bundle = join(dirname(app), "../Resources/main.jsbundle");
-	const time = (path: string) => (existsSync(path) ? statSync(path).mtimeMs : 0);
-	return time(app) === 0 ? 0 : Math.max(time(app), time(bundle));
-}
-
-/** Whether the app in build/ is the one this script last built from `inputs`. */
-export function appFresh(inputs = buildInputs()): boolean {
-	const stamp = existsSync(STAMP) ? JSON.parse(readFileSync(STAMP, "utf8")) : {};
-	return appTime() > 0 && stamp.inputs === inputs && stamp.app === appTime();
 }
 
 /**
@@ -493,13 +459,6 @@ export async function ensureApp(build: boolean, runBuild = run): Promise<"ok" | 
 	if ((await runBuild(["./scripts/e2e-build.sh"])) !== 0) return "failed";
 	stampApp(inputs);
 	return "ok";
-}
-
-/** Notes that the app in build/ is built from `inputs`; `null`: from nothing known (rebuild it). */
-export function stampApp(inputs: string | null) {
-	mkdirSync(COVERAGE, { recursive: true });
-	if (inputs === null) rmSync(STAMP, { force: true });
-	else writeFileSync(STAMP, `${JSON.stringify({ inputs, app: appTime() })}\n`);
 }
 
 /**
@@ -540,6 +499,27 @@ async function fullRun(writesMap: boolean): Promise<number> {
 		`map rebuilt: ${tests} tests, ${mappedFiles(map).size} source files, at ${commit.slice(0, 9)}${uncommitted.length > 0 ? " plus uncommitted changes" : ""} (${((performance.now() - started) / 1000).toFixed(1)} s): ${MAP.slice(REPO.length + 1)}`,
 	);
 	return 0;
+}
+
+/**
+ * Runs each unproven test as often as it still needs to be stable, the affected run's passes
+ * counted. When runs can't be recorded (an app of unknown sources) that is every pass, every time.
+ */
+async function burnIn(plan: Plan): Promise<number> {
+	const { parsed, quarantined } = plan;
+	const unproven = () => unprovenTests({ parsed, changed: plan.burnIn, ledger: readLedger(), quarantined }).unproven;
+	const recorded = knownApp() !== null;
+	const tests = unproven();
+	if (tests.length === 0) return 0;
+	console.log(`== burn-in: ${tests.length} tests not proven stable yet (docs/fork/e2e-step5.md)`);
+	if (!recorded) console.log("not recorded: the app isn't known to be built from these sources");
+	for (const test of tests) console.log(`  ${test.file}  ${test.test.name}  ← ${progress(test)}`);
+	let status = 0;
+	for (const [passes, group] of byPasses(tests, recorded)) {
+		if ((await run([E2E_RUN, "--rerun-each", String(passes), ...testArgs(group)])) !== 0) status = 1;
+	}
+	if (recorded) console.log(`burn-in: ${tests.length - unproven().length} of ${tests.length} tests now stable`);
+	return status;
 }
 
 async function main() {
@@ -583,17 +563,18 @@ async function main() {
 	}
 	if (app === "failed") return 1;
 
-	if (plan.full.length > 0) {
-		if ((await fullRun(writesMap)) !== 0) status = 1;
-	} else if (plan.tests.size > 0) {
+	let affected = 0;
+	if (plan.full.length > 0) affected = await fullRun(writesMap);
+	else if (plan.tests.size > 0) {
 		const selected = new Map([...plan.tests].map(([file, picked]) => [file, picked.map((entry) => entry.test)]));
-		if ((await run([E2E_RUN, ...testArgs(selected)])) !== 0) status = 1;
+		affected = await run([E2E_RUN, ...testArgs(selected)]);
 	}
-	if (plan.burnIn.size > 0) {
-		console.log(`== burn-in: new or changed tests, ${BURN_IN} times`);
-		if ((await run([E2E_RUN, "--rerun-each", String(BURN_IN), ...testArgs(plan.burnIn)])) !== 0) status = 1;
+	if (affected !== 0) {
+		// Red either way, and broken tests that each wait for a timeout would take long to repeat.
+		console.log("burn-in skipped: the affected e2e tests failed");
+		return 1;
 	}
-	return status;
+	return (await burnIn(plan)) === 0 ? status : 1;
 }
 
 if (import.meta.main) {

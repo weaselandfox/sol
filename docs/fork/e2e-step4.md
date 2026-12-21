@@ -22,8 +22,8 @@ step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
   84 source files (53 JS, 31 native).
 - **`scripts/test-affected.sh`** (logic in `e2e/affected/`) runs what a change can affect and
   prints why each test runs; a full run when the change needs one.
-- **`scripts/check.sh`** calls it in one line: the affected e2e tests and a 20× burn-in of new
-  or changed tests are now part of "done".
+- **`scripts/check.sh`** calls it in one line: the affected e2e tests and the burn-in of new or
+  changed tests that aren't proven stable yet are part of "done".
 - **`--changed-tests`** lists the new or changed tests since the base, for the red→green proof
   (`check.sh --prove`, Phase 2; below).
 
@@ -61,6 +61,11 @@ step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
   with `← reasons` (`smoke`, `runs src/lib/translator.ts`, `new or changed`, …); a full run
   lists what forced it. Then the command that runs, exactly (`scripts/e2e-run.sh …`, see
   *With step 5* below).
+- **The burn-in** follows the affected run and lists each test with how far it is (`← new or
+  changed, 12 of 20 passes`, `← failed since, 0 of 100 passes`), and how many new or changed tests
+  it skips because they are proven stable. The affected run's passes count, so only the missing
+  ones run. If the affected run failed there is no burn-in: the check is red already. The rules:
+  [`e2e-step5.md`](e2e-step5.md) → *Proving a test stable*.
 
 ### How it decides
 
@@ -68,12 +73,13 @@ step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
 |---|---|
 | `src/**`, `macos/**` (app code) | The tests whose coverage contains it, and every test of a file whose app ran it at launch. **Full run** if no test ran it (not in the map). |
 | `package.json`, `bun.lock`, `bunfig.toml`, `mise.toml`, `Gemfile*`, `babel/metro/tailwind.config.js`, `app.json`, `index.js`, `tsconfig*.json`, `patches/`, `macos/Podfile*`, `*.pbxproj`, `*.xcscheme`, `*.xcconfig`, `e2e/driver/`, `e2e/fixtures/`, `e2e/affected/`, `e2e/tools/` (step 5's guard-rails, run wrapper and their tests), `e2e/quarantine.json`, other `e2e/*.ts` helpers, `macos/sol-macOS/Testing/`, `src/testing/`, `scripts/test-affected.sh`, `scripts/e2e-build.sh`, `scripts/e2e-run.sh`, `scripts/e2e-burnin.sh`, `scripts/e2e-gates.sh` | **Full run** (build or test infrastructure). |
-| `bunfig.toml` that only removes `e2e/acceptance/spec-0N.test.ts` lines | Not a full run: those files' tests become changed tests (run and burned in). |
-| `e2e/**/*.test.ts` | Its new or changed tests run and are burned in; a change outside the tests (imports, helpers, the fixture) counts for every test in the file. A file `bunfig.toml` ignores isn't run. |
+| `bunfig.toml` that only removes `e2e/acceptance/spec-0N.test.ts` lines | Not a full run: those files' tests become changed tests (run, and burned in until stable). |
+| `e2e/**/*.test.ts` | Its new or changed tests run, and are burned in until stable; a change outside the tests (imports, helpers, the fixture) counts for every test in the file. Edits of comments or layout only don't count, anywhere in the file. A file `bunfig.toml` ignores isn't run. |
 | `*.md`, `docs/`, `LICENSE`, `Header.jpg` | Nothing (docs). |
 | `src/**/*.test.*`, `src/**/*.d.ts`, anything else (`.github/`, `fastlane/`, `biome.json`, other scripts) | Nothing for e2e (unit tests pick up their own). |
 
-Then: **always the `@smoke` set**; **full run** also when there is no map yet, its commit
+Then: **always the `@smoke` set**, and the tests that failed since they were last stable (`← failed
+since it was last stable`); **full run** also when there is no map yet, its commit
 isn't in the repository, or a commit message in `base..HEAD` says `[full-e2e]`. **Changes
 since the map was built** count as well (`git diff <map commit>` and the files uncommitted
 when it was built): app code there is intersected with the map like the branch's own
@@ -208,7 +214,7 @@ first; this branch was rebased onto it. How the two fit:
 
 - **Every e2e run of the selection goes through `scripts/e2e-run.sh`:** the selected tests,
   the full run that rebuilds the map (`--artifacts build/e2e-coverage/run`, so its JUnit
-  reports land next to the coverage records) and the 20× burn-in (`--rerun-each 20`). So they
+  reports land next to the coverage records) and the burn-in (`--rerun-each <missing passes>`). So they
   run in random order with a printed seed, without retries, with quarantined tests apart and
   with failure artifacts, like the gate's and the nightly burn-in's runs. The selection's
   `-t '^(?:…)$'` passes through: with a quarantine the wrapper wraps it in a lookahead

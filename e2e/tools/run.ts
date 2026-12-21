@@ -6,7 +6,9 @@
 //      retries, the quarantined tests left out: this run decides the exit code;
 //   4. runs the quarantined tests in scope on their own: failures are reported, never gating;
 //      a quarantine entry that names no test, or tests in several files, fails the run;
-//   5. failure artifacts and a JUnit report go to build/e2e-artifacts/<run>/.
+//   5. failure artifacts and a JUnit report go to build/e2e-artifacts/<run>/;
+//   6. the blocking run's passes and failures per test go into the stability ledger
+//      (e2e/affected/stability.ts), if the app is known to be built from these sources.
 //
 // Usage: scripts/e2e-run.sh [--seed N] [--quarantine FILE] [--artifacts DIR] [bun test args …]
 // The bun test arguments select what runs (default: e2e), as with `bun test`: paths (`e2e/
@@ -15,6 +17,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { knownApp } from "../affected/app";
 import { junitTests } from "../affected/map";
 import { sweepRoots } from "../driver/sweep";
 import { type Entry, localToday, QUARANTINE_FILE, readQuarantine, testNamePattern } from "./quarantine";
@@ -239,6 +242,26 @@ export function nothingLeftToRun(output: string, report: Report, quarantinedRan:
 	);
 }
 
+/** The e2e test files as they are now. */
+function testSources(): Map<string, string> {
+	const files = [...new Bun.Glob("e2e/**/*.test.ts").scanSync(REPO)];
+	return new Map(files.map((file) => [file, readFileSync(join(REPO, file), "utf8")]));
+}
+
+/**
+ * Adds the blocking run to the stability ledger. Only what surely ran: nothing if the app or its
+ * sources changed since the run started, and no test file edited meanwhile.
+ */
+async function record(junit: string, app: string, before: Map<string, string>, quarantined: Entry[]) {
+	const cases = existsSync(junit) ? junitTests(readFileSync(junit, "utf8")) : [];
+	if (!cases.some((testCase) => before.has(testCase.file)) || knownApp() !== app) return;
+	const now = testSources();
+	const sources = new Map([...before].filter(([file, source]) => now.get(file) === source));
+	// Loaded here: it brings TypeScript's parser, which a run of fixtures doesn't need.
+	const { afterReport, readLedger, writeLedger } = await import("../affected/stability");
+	writeLedger(afterReport(readLedger(), { cases, sources, quarantined, app }));
+}
+
 export async function main(argv: string[]): Promise<number> {
 	let options: RunOptions;
 	try {
@@ -277,11 +300,15 @@ export async function main(argv: string[]): Promise<number> {
 	const ownReporter = options.bunArgs.some((arg) => arg.startsWith("--reporter"));
 	// Blocking: everything selected but the quarantined tests.
 	const pattern = blockingPattern(options.namePattern, entries);
+	const app = ownReporter ? null : knownApp();
+	const sources = app ? testSources() : new Map<string, string>();
+	rmSync(join(runDir, "junit.xml"), { force: true }); // an earlier run's, with the same --artifacts
 	const blocking = await bunTest(
 		[...ordered, ...(pattern ? ["-t", pattern] : []), ...(ownReporter ? [] : junit("junit.xml")), ...options.bunArgs],
 		env,
 	);
 	let status = blocking.status;
+	if (app) await record(join(runDir, "junit.xml"), app, sources, entries);
 	const report = readJunit(join(runDir, "junit.xml"));
 	const scoped = entries.filter((entry) => inScope(entry, options.paths));
 	// (Without a report, bun didn't get as far as running tests; its own error says why.)

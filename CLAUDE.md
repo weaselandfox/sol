@@ -49,14 +49,15 @@ them; don't run two at once.
   `state`, and wait with `expect…`/`waitFor`, never a sleep or a retry. Tag a core flow that runs
   in well under a second `@smoke`.
 - **Run:** `bun test e2e/characterization/<file>` while working (`-t @smoke` for the smoke set),
-  then `./scripts/check.sh`, which runs what the change affects and new or changed tests 20 times
-  (`docs/fork/e2e-step4.md`; `./scripts/test-affected.sh --plan` says why). Never run `e2e/os/`
-  locally: it types on the real keyboard.
+  then `./scripts/check.sh`, which runs what the change affects and burns in new or changed tests:
+  20 passes prove a test stable, once, until it changes or fails (`docs/fork/e2e-step4.md`;
+  `./scripts/test-affected.sh --plan` says why). Never run `e2e/os/` locally: it types on the
+  real keyboard.
 - **Prove:** `./scripts/check.sh --prove` (commit first) shows that the new tests fail without the
   change and pass with it (`docs/fork/e2e-step7.md`).
-- **Flaky:** find the cause. `./scripts/e2e-burnin.sh 20` runs the suite 20 times; quarantine is
-  a last resort with an issue (`docs/fork/e2e-step5.md`). Failure artifacts:
-  `build/e2e-artifacts/`.
+- **Flaky:** find the cause. A test that passed and failed on the same build needs 100 passes to
+  count as stable again. `./scripts/e2e-burnin.sh 20` runs the suite 20 times; quarantine is a
+  last resort with an issue (`docs/fork/e2e-step5.md`). Failure artifacts: `build/e2e-artifacts/`.
 - **Locked:** acceptance tests, the driver and the suite's tooling change only in a commit marked
   `[acceptance-change]`, except dropping a spec's line from `bunfig.toml` in its own PR.
 - **CI** (`.github/workflows/e2e.yml`): affected tests and the OS smoke on pull requests (not

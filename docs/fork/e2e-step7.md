@@ -444,7 +444,7 @@ same change, on a base with these docs): the same verdict and reason. The other 
 
 | Trigger | Runs |
 |---|---|
-| pull request | the e2e gates; `test-affected.sh` (the unit and e2e tests the change affects, and 20 passes of new or changed ones); the OS smoke |
+| pull request | the e2e gates; `test-affected.sh` (the unit and e2e tests the change affects, and the burn-in of new or changed ones not proven stable yet); the OS smoke |
 | push to `main` | the gates; `test-affected.sh --full` (everything, and a new coverage map); the OS smoke |
 | nightly on `main`, 02:17 UTC | `e2e-burnin.sh 20` and `sabotage.sh`, two jobs side by side |
 | by hand (*Run workflow*), any ref | everything and the OS smoke (`os_rerun_each`, `os_random` as before); with `nightly: true`, the nightly jobs instead |
@@ -458,8 +458,14 @@ same change, on a base with these docs): the same verdict and reason. The other 
   passing run on `main`; branches restore the newest. Without one they run everything.
   DerivedData is cached as all of `build/`, so `build/e2e-coverage` is deleted after restoring
   it: an old map or stamp never wins.
+- **The stability ledger** ([`e2e-step5.md`](e2e-step5.md) → *Proving a test stable*) has one too
+  (`e2e-stability-v1-<run>-<attempt>`), restored and saved by the suite and the nightly burn-in,
+  also when tests fail. GitHub gives a pull request its own newest cache first, then `main`'s: its
+  later pushes keep the proofs of the earlier ones, and a test that failed on `main` or in the
+  nightly is burned in by the next run that restores `main`'s ledger. A cancelled run saves nothing.
 - **Building is a step of its own** (`test-affected.sh --build-only`, which leaves the stamp), so
-  DerivedData is saved before a test can fail. The next step tests that app.
+  DerivedData is saved before a test can fail. The next step tests that app. The nightly burn-in
+  builds the same way: without the stamp its results wouldn't be recorded.
 - **`SOL_E2E_BUILD_SETTINGS`** hands compilation caching to every E2E build, `sabotage.sh`'s too.
   On a runner `SOL_SABOTAGE_DERIVED=build` lets the sabotage job start from the cached
   DerivedData instead of a cold `build/sabotage`.

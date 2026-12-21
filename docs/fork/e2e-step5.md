@@ -69,7 +69,7 @@ Paths of files outside `*.test.ts` need `./`, as in bun.
 
 **Under Track A's `scripts/test-affected.sh`:** call it with the selected files and filters,
 e.g. `./scripts/e2e-run.sh e2e/characterization/search.test.ts e2e/protocol.test.ts -t @smoke`,
-or `--rerun-each 20 <new test files>` for the burn-in of new tests. Its exit code is the
+or `--rerun-each 19 <new test files>` for the passes new tests still miss. Its exit code is the
 blocking run's. A quarantined test whose file is in the selection runs in the non-blocking
 part; `-t` applies to both parts (the wrapper combines it with the quarantine's names).
 
@@ -88,6 +88,39 @@ run (`run 3/20 seed 123: pass (31 s; tests: 100, …)`, with the failed tests an
 folder under a failing run), and ends with `all 20 runs passed` or the failing seeds. Exit 1 if
 any run failed. Each run's full output is in `build/e2e-burnin/<time>/run-N.log` (or
 `$SOL_E2E_BURNIN_LOGS`), with `summary.txt`.
+
+### Proving a test stable
+
+`test-affected.sh` (so `check.sh` and CI too) burns a new or changed test in once, not on every
+check. The ledger, `build/e2e-coverage/stability.json` (gitignored, one per worktree; delete it to
+prove everything again), holds each test's passes in a row. `e2e/affected/stability.ts` has the
+rules, `e2e-run.sh` does the recording.
+
+- **20 passes in a row prove a test stable**, spread over any runs and app builds. It then isn't
+  burned in again until it changes or fails.
+- **An edit starts the count again:** of the test, or of its file outside the tests (imports,
+  helpers, the fixture). Comments and layout don't count, nor does a change of the app or the driver.
+- **A failure in any recorded run starts it again too,** and the next check burns the test in even
+  if the change doesn't touch it.
+- **Passed and failed on the same build: flaky, and 100 passes are needed**, also after an edit,
+  since that edit is the supposed fix. A test that only failed may have been right about broken
+  code, and needs 20.
+- **A test unchanged since the base** with no failure on record is presumed stable.
+- **A quarantined test isn't burned in or recorded.** A failure from before counts once it is out.
+- **Recorded are only runs of `e2e/**/*.test.ts` on an app `test-affected.sh` built from the
+  sources as they are** (`--build-only` is enough). Not with `$SOL_E2E_APP` set: the red→green
+  proof and the sabotage set fail on purpose. On an app of unknown sources nothing is recorded, so
+  the burn-in runs every pass, each time.
+
+**What the passes show.** With 95% certainty, 20 passes catch a test that fails 1 time in 7 or
+more, 100 passes one that fails 1 in 33. Rarer flakes are for the nightly, 20 full
+runs every night. The ledger also doesn't see an app change that makes an unchanged test flaky:
+that is for the affected runs and the nightly.
+
+**It never turns red into green.** The run with the failure stays red, and passing 100 times
+afterwards doesn't say what went wrong: find the cause first (below).
+
+On CI the ledger is a small cache of its own: [`e2e-step7.md`](e2e-step7.md) → *What CI runs when*.
 
 ### `scripts/e2e-gates.sh`: the guard-rails
 
@@ -108,7 +141,7 @@ any run failed. Each run's full output is in `build/e2e-burnin/<time>/run-N.log`
 
 A test is **flaky** when it fails and then passes on the same code: in a burn-in run, or when
 a run fails and the same seed passes. Nothing reruns a failed test, so a flake always shows as
-a red run. To handle one:
+a red run; the ledger (above) then asks for 100 passes. Find the cause; to quarantine it until then:
 
 1. Open an issue with the seed, the failing run's artifacts folder and what they show.
 2. Add an entry to `e2e/quarantine.json`, in a PR of its own:

@@ -17,8 +17,9 @@ import {
 } from "node:fs";
 import { join, relative } from "node:path";
 import { waitFor } from "../driver";
+import { appFresh, BUILD_INPUTS, buildInputs, buildInputsAt, stampApp } from "./app";
 import { junitTests, REPO } from "./map";
-import { appFresh, BUILD_INPUTS, buildInputs, buildInputsAt, ensureApp, stampApp, testArgs } from "./select";
+import { ensureApp, testArgs } from "./select";
 import { dirt, Swap } from "./swap";
 import { changedTests, type ParsedTest, parseTests } from "./tests";
 import { type Changed, isProof, judge, readChanged, readProofExemptions } from "./verdict";

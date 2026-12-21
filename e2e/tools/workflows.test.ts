@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 const REPO = resolve(import.meta.dir, "../..");
 const WORKFLOWS = ".github/workflows";
 
-type Step = { id?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown> };
+type Step = { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown> };
 type Job = { if?: string; uses?: string; with?: Record<string, unknown>; "runs-on"?: string; "timeout-minutes"?: number; steps?: Step[] };
 type Workflow = {
 	on: Record<string, { inputs?: Record<string, unknown>; branches?: string[] } | null>;
@@ -69,6 +69,30 @@ describe("e2e workflows", () => {
 		const on = workflows.find(({ file }) => file.endsWith("/e2e.yml"))?.flow.on ?? {};
 		expect(on.push).toEqual({ branches: ["main"] });
 		expect(Object.keys(on)).toContain("pull_request");
+	});
+
+	test("the stability ledger is restored after the stale build/e2e-coverage goes, and saved after a failure too", () => {
+		const keeping = jobs.filter(({ job }) => JSON.stringify(job).includes("stability.json"));
+		expect(keeping.map(({ name }) => name).sort()).toEqual(["burn-in", "suite"]);
+		for (const { job } of keeping) {
+			const all = job.steps ?? [];
+			const at = (what: (step: Step) => boolean | undefined) => all.findIndex(what);
+			const ledger = (action: string) => (step: Step) =>
+				step.uses?.startsWith(`actions/cache/${action}@`) && step.with?.path === "build/e2e-coverage/stability.json";
+			const [restore, save] = [at(ledger("restore")), at(ledger("save"))];
+			const order = [
+				at((step) => step.run === "rm -rf build/e2e-coverage"),
+				restore,
+				at((step) => step.run === "./scripts/test-affected.sh --build-only"), // leaves the stamp recording needs
+				at((step) => /test-affected\.sh \$FULL|e2e-burnin\.sh/.test(step.run ?? "")),
+				save,
+			];
+			expect(order).not.toContain(-1);
+			expect(order).toEqual([...order].sort((a, b) => a - b));
+			expect(all[save].if).toContain("!cancelled()");
+			expect(all[save].with?.key).toBe(all[restore].with?.key);
+			expect(String(all[save].with?.key).startsWith(String(all[restore].with?.["restore-keys"]))).toBe(true);
+		}
 	});
 
 	test("called workflows, inputs, step ids and scripts exist", () => {

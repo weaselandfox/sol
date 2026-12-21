@@ -1,8 +1,9 @@
 # The nightly e2e jobs (spec 0 § E, § F; docs/fork/e2e-step7.md, "Part 2"), reusable: e2e.yml calls
 # them every night on main, and by hand on any ref (its `nightly` input).
-#   burn-in   20 full runs in random order, each with its own seed; all must pass
+#   burn-in   20 full runs in random order, each with its own seed; all must pass. A test that
+#             fails goes into main's stability ledger, so the next check has to prove it again
 #   sabotage  each patch in e2e/sabotage/ must turn the suite red
-# Both start from main's DerivedData (e2e-jobs.yml saves it) and save nothing. Standard
+# Both start from main's DerivedData (e2e-jobs.yml saves it); only the ledger is saved. Standard
 # GitHub-hosted runners only (never self-hosted: the repo is public), no secrets.
 name: E2E nightly jobs
 
@@ -39,13 +40,35 @@ jobs:
           key: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
           restore-keys: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-
 
+      # As in e2e-jobs.yml: an old stamp or ledger never wins.
+      - name: Drop the coverage map that came with DerivedData
+        run: rm -rf build/e2e-coverage
+
+      # Which tests are proven stable (docs/fork/e2e-step5.md); as in e2e-jobs.yml.
+      - name: Restore the stability ledger
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/e2e-coverage/stability.json
+          key: e2e-stability-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: e2e-stability-v1-
+
+      # Not scripts/e2e-build.sh: this leaves the stamp that says which sources the app is built from,
+      # without which no result is recorded.
       - name: Build the E2E app
-        run: ./scripts/e2e-build.sh
+        run: ./scripts/test-affected.sh --build-only
 
       - name: Burn-in (scripts/e2e-burnin.sh 20)
         env:
           SOL_E2E_BURNIN_LOGS: build/ci-artifacts/burn-in
         run: ./scripts/e2e-burnin.sh 20
+
+      # Also after a failure, which is what it is for here.
+      - name: Save the stability ledger
+        if: ${{ !cancelled() && hashFiles('build/e2e-coverage/stability.json') != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/e2e-coverage/stability.json
+          key: e2e-stability-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Collect crash reports
         if: failure()
