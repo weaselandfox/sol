@@ -93,7 +93,7 @@ describe("unit and timezone conversion", () => {
 });
 
 describe("copying a result", () => {
-	test("Today: Enter copies the value with the expression, toasts and hides (spec 2) @smoke", async () => {
+	test("Enter copies only the value, toasts and hides @smoke", async () => {
 		await sol().type("2+2");
 		await sol().expectElement("search-temporary-result", { text: "4" });
 		await sol().press("enter");
@@ -101,30 +101,30 @@ describe("copying a result", () => {
 			{ kind: "hide" },
 			{ kind: "toast", variant: "success", text: "Copied to clipboard" },
 		]);
-		expect(await sol().clipboard()).toBe("4 (2+2)");
+		expect(await sol().clipboard()).toBe("4");
 	});
 
-	test("Today: a unit conversion copies the whole equation, as displayed (spec 2)", async () => {
+	test("a unit conversion copies the converted value with its unit", async () => {
 		await sol().type("1 m to ft");
 		await sol().expectElement("search-temporary-result", { text: "3.28" });
 		await sol().press("enter");
 		await sol().expectEffects([{ kind: "toast", text: "Copied to clipboard" }]);
-		expect(await sol().clipboard()).toBe("1 m = 3.28 ft");
+		expect(await sol().clipboard()).toBe("3.28 ft");
 	});
 
-	test("Today: a timezone conversion copies both sides (spec 2)", async () => {
+	test("a timezone conversion copies the target time with its label", async () => {
 		await sol().type("15:00 CET to JST");
 		await sol().expectElement("search-temporary-result", { text: "Sat 19 Dec 23:00" });
 		await sol().press("enter");
 		await sol().expectEffects([{ kind: "toast", text: "Copied to clipboard" }]);
-		expect(await sol().clipboard()).toBe("Sat 19 Dec 15:00 CET = Sat 19 Dec 23:00 JST");
+		expect(await sol().clipboard()).toBe("Sat 19 Dec 23:00 JST");
 	});
 
-	test("Today: `ip` shows the address and copies it with its label (spec 2)", async () => {
+	test("`ip` shows the address and copies only the address", async () => {
 		await sol().type("ip");
 		await sol().expectElement("search-temporary-result", { text: "192.0.2.1" });
 		await sol().press("enter");
 		await sol().expectEffects([{ kind: "toast", text: "Copied to clipboard" }]);
-		expect(await sol().clipboard()).toBe("192.0.2.1 (IP)");
+		expect(await sol().clipboard()).toBe("192.0.2.1");
 	});
 });

@@ -60,7 +60,7 @@ describe("settled while the main thread is busy", () => {
 		// No settled: Enter copies whatever result the app's logic has seen by then.
 		await sol().press("enter");
 		await sol().expectEffects([{ kind: "toast", text: "Copied to clipboard" }]);
-		expect(await sol().clipboard()).toBe("9 (3*3)");
+		expect(await sol().clipboard()).toBe("9");
 	}, 15_000);
 
 	test("hide and show keep their order with the text typed around them", async () => {

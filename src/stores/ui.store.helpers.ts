@@ -515,16 +515,14 @@ export async function fetchFlightInfoFromWeb(
 	return null;
 }
 
+// Fork: only the result itself, ready to paste (docs/fork/specs/02-copy-only-the-result.md).
 export function formatTemporaryResultForClipboard(result: TemporaryResult) {
 	if (result.kind === "text") {
-		return result.secondary
-			? `${result.value} (${result.secondary})`
-			: result.value;
+		return result.value;
 	}
 
 	if (result.kind === "comparison") {
-		const footer = result.footer ? ` | ${result.footer}` : "";
-		return `${result.left.value} ${result.left.label} = ${result.right.value} ${result.right.label}${footer}`;
+		return `${result.right.value} ${result.right.label}`;
 	}
 
 	const parts: string[] = [];

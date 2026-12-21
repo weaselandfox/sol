@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Parser } from "expr-eval";
 import {
+	createTextTemporaryResult,
 	formatExpressionResult,
+	formatTemporaryResultForClipboard,
 	normalizeCalculatorQuery,
 	parseTimezoneConversion,
 	parseUnitConversion,
@@ -120,5 +122,51 @@ test("a time is still a timezone conversion", () => {
 	expect(result?.kind === "comparison" && result.right).toMatchObject({
 		label: "JST",
 		value: expect.stringMatching(/ 23:00$/),
+	});
+});
+
+describe("copying a result copies only the result", () => {
+	test("a calculation: the value as shown, without the query", () => {
+		const result = createTextTemporaryResult(calculate("1,5 + 1"), "1,5 + 1");
+		expect(formatTemporaryResultForClipboard(result)).toBe("2,5");
+	});
+
+	test("another text result: the value, without its label", () => {
+		const result = createTextTemporaryResult("192.0.2.1", "IP");
+		expect(formatTemporaryResultForClipboard(result)).toBe("192.0.2.1");
+	});
+
+	test("a unit conversion: the converted value and its unit", () => {
+		const result = parseUnitConversion("1 m to ft");
+		expect(formatTemporaryResultForClipboard(result)).toBe("3.28 ft");
+	});
+
+	test("a timezone conversion: the target time and its label", () => {
+		const result = {
+			kind: "comparison",
+			left: { label: "CET", value: "Fri 19 Dec 15:00" },
+			right: { label: "JST", value: "Fri 19 Dec 23:00" },
+		};
+		expect(formatTemporaryResultForClipboard(result)).toBe(
+			"Fri 19 Dec 23:00 JST",
+		);
+	});
+
+	test("a flight: the summary, as before", () => {
+		const result = {
+			kind: "flight",
+			flight: "KL1234",
+			status: "On time",
+			departureTime: "10:00",
+			arrivalTime: "12:00",
+			terminal: "2",
+			gate: "D4",
+		};
+		expect(formatTemporaryResultForClipboard(result)).toBe(
+			"KL1234 | Status: On time | Departure: 10:00 | Arrival: 12:00 | Terminal: 2 | Gate: D4",
+		);
+		expect(
+			formatTemporaryResultForClipboard({ kind: "flight", flight: "KL1234" }),
+		).toBe("KL1234");
 	});
 });
