@@ -1,6 +1,6 @@
 # Sol test protocol
 
-**Version 7.** The contract between the e2e tests and any implementation of
+**Version 8.** The contract between the e2e tests and any implementation of
 Sol. The tests in `e2e/` drive Sol only through this protocol (via `e2e/driver/`), so a
 rewrite (for example a native Swift app) passes the same suite by implementing it. Spec:
 [`docs/fork/specs/00-e2e-test-suite.md`](../docs/fork/specs/00-e2e-test-suite.md).
@@ -25,6 +25,9 @@ them, what the app did on its own included; `show` and `hide` reply once settled
 Version 7 (spec 0, step 7) adds a deadline to that wait (see *Settled*) and the launch knobs
 `SOL_E2E_INPUT_DEADLINE_MS`, `SOL_E2E_BLOCK_AFTER_INPUT_MS` and `SOL_E2E_BLOCK_BEFORE_INPUT_MS`.
 
+Version 8 adds the launch knob `SOL_E2E_INPUT_AT_ONCE`, for tests of what the app itself does with
+input that arrives before it has caught up.
+
 ## Launching
 
 The implementation is an app binary started directly (not through `open`, so several run at
@@ -43,6 +46,7 @@ once) with these arguments:
 | env `SOL_E2E_INPUT_DEADLINE_MS` | Optional, for `e2e/settled.test.ts`; default `4000`. How long `key`, `type`, `show` and `hide` wait for the app to catch up before they fail, counted from their arrival (see *Settled*). |
 | env `SOL_E2E_BLOCK_AFTER_INPUT_MS` | Optional, for `e2e/settled.test.ts`; default `0`. After each `key` and `type` has been delivered, the main thread is blocked for this many milliseconds: it runs nothing, the bridge's own work on it included. The deadline must hold all the same (see *Settled*). |
 | env `SOL_E2E_BLOCK_BEFORE_INPUT_MS` | Optional, likewise. The main thread is blocked that long while each `key` and `type` waits for the app to catch up, once the app's logic has been asked. |
+| env `SOL_E2E_INPUT_AT_ONCE` | Optional; default off. With `1`, `key`, `type`, `show` and `hide` act when they arrive and reply at once, as a user's input does not wait for the app either: the order rules and the settling of *Settled* don't apply to them, so the app itself must cope with what overtakes what. `settled`, `click` and `reset` still wait. `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS` works with it, counted from the input's arrival at the app's logic. |
 
 The driver copies the fixture (by default `default`, below) into the config root before
 launching, so the app starts from the same state `reset` gives, and fails the launch if the
@@ -86,7 +90,7 @@ depend on:
 - JS `WebSocket` connections, which bypass the network replay (Sol opens none).
 
 Once listening, the app writes `<configRoot>/e2e-bridge.json`:
-`{"port": 51234, "pid": 4242, "protocol": 7}`.
+`{"port": 51234, "pid": 4242, "protocol": 8}`.
 
 ## Transport
 
@@ -110,7 +114,7 @@ app doesn't speak fails with an error.
 
 | Command | Arguments | Result |
 |---|---|---|
-| `hello` | `token`, `protocol` | `{"protocol": 7, "app": "sol", "pid": n}` |
+| `hello` | `token`, `protocol` | `{"protocol": 8, "app": "sol", "pid": n}` |
 | `reset` | optional `fixture` (absolute path of a fixture directory), optional `files` (`{relativePath: content}`) | `{"ms": n, "lateErrors": [...]}`, once the app is back in the ready state. See *Reset*. |
 | `settled` | | `{"ms": n}`, once the app has handled everything sent before and shows the result. See *Settled*. |
 | `show` | | `{}`. Shows the panel as the global hotkey would, once the app has caught up with what came before (see *Settled*), and replies once settled: the app has handled the show and shows the result. |
@@ -196,6 +200,9 @@ is dropped: its input, or the panel's change, must never happen later, when it w
 another step or test. Both hold while the main thread is blocked too, so the clock and the answer
 can't depend on it. The driver waits longer than the deadline, so a test shows this error and not
 a missing reply. `click` has no such deadline yet.
+
+With `SOL_E2E_INPUT_AT_ONCE=1` these commands don't wait at all (see *Launching*). A test that uses
+it checks the app, not the bridge: it says what the user must see once `settled` replies.
 
 Two things `settled` (and `reset`, which uses it) does not wait for:
 
