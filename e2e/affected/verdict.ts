@@ -111,7 +111,7 @@ export function judge(options: {
 			else if (touched.has(`${file}\t${pattern}`)) {
 				give(
 					"green-on-base",
-					"passes without the change; it counts as changed because its file changed outside the tests (imports, helpers, the fixture): put new tests in a file of their own, or leave the shared part as it was",
+					"passes without the change; it counts as changed because its file changed outside the tests (imports, helpers, the fixture): put new tests in a new describe or a file of their own, or leave the shared part as it was",
 				);
 			} else give("green-on-base", "passes without the change, so it proves nothing about it");
 		}

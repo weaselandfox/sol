@@ -17,6 +17,8 @@ export type ParsedFile = {
 	tests: ParsedTest[];
 	/** The file without its tests, whitespace collapsed: a change here may touch every test. */
 	outside: string;
+	/** The full names of the describes. */
+	describes: Set<string>;
 };
 
 const MODIFIERS = "(\\.(only|skip|todo|failing|serial|concurrent))*";
@@ -69,10 +71,19 @@ function nameOf(node: ts.Expression | undefined, source: ts.SourceFile): { name:
 	return { name: `\${${node?.getText(source) ?? ""}}`, pattern: ".*" };
 }
 
-export function parseTests(code: string, fileName = "test.ts"): ParsedFile {
+/** Where a call's statement starts and ends, with its `;`. */
+function statementRange(node: ts.Node, source: ts.SourceFile): [number, number] {
+	const statement = ts.isExpressionStatement(node.parent) ? node.parent : node;
+	return [statement.getStart(source), statement.getEnd()];
+}
+
+/** `known`: the describes of the file it is compared with; one that isn't among them is left out of `outside` whole. */
+export function parseTests(code: string, fileName = "test.ts", known?: Set<string>): ParsedFile {
 	const source = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 	const tests: ParsedTest[] = [];
+	const describes = new Set<string>();
 	const ranges: [number, number][] = [];
+	let skipped = 0; // inside a describe that is a range already
 	const scope: { name: string; pattern: string }[] = [];
 	const visit = (node: ts.Node) => {
 		if (ts.isCallExpression(node)) {
@@ -86,13 +97,18 @@ export function parseTests(code: string, fileName = "test.ts"): ParsedFile {
 					pattern: `^${parts.map((part) => part.pattern).join(" ")}$`,
 					text: node.getText(source),
 				});
-				const statement = ts.isExpressionStatement(node.parent) ? node.parent : node; // with its `;`
-				ranges.push([statement.getStart(source), statement.getEnd()]);
+				if (skipped === 0) ranges.push(statementRange(node, source));
 				return;
 			}
 			if (kind === "describe") {
 				scope.push(named());
+				const name = scope.map((part) => part.name).join(" ");
+				describes.add(name);
+				const isNew = known !== undefined && !known.has(name);
+				if (isNew && skipped === 0) ranges.push(statementRange(node, source));
+				if (isNew) skipped++;
 				ts.forEachChild(node, visit);
+				if (isNew) skipped--;
 				scope.pop();
 				return;
 			}
@@ -107,18 +123,19 @@ export function parseTests(code: string, fileName = "test.ts"): ParsedFile {
 		at = end;
 	}
 	outside += code.slice(at);
-	return { tests, outside: outside.replace(/\s+/g, " ").trim() };
+	return { tests, describes, outside: outside.replace(/\s+/g, " ").trim() };
 }
 
 /**
  * The tests of `head` that are new or changed since `base` (null: the file is new). A change
- * outside the tests (imports, helpers, the fixture) counts as a change of every test.
+ * outside the tests (imports, helpers, the fixture) counts as a change of every test. A describe
+ * only one side has is no such change: what it holds concerns its own tests alone.
  */
 export function changedTests(base: string | null, head: string): { tests: ParsedTest[]; whole: boolean } {
 	const now = parseTests(head);
 	if (base === null) return { tests: now.tests, whole: true };
-	const before = parseTests(base);
-	if (before.outside !== now.outside) return { tests: now.tests, whole: true };
+	const before = parseTests(base, undefined, now.describes);
+	if (before.outside !== parseTests(head, undefined, before.describes).outside) return { tests: now.tests, whole: true };
 	const old = new Map(before.tests.map((test) => [test.name, test.text]));
 	return { tests: now.tests.filter((test) => old.get(test.name) !== test.text), whole: false };
 }

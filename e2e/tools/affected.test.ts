@@ -98,6 +98,21 @@ describe("changedTests", () => {
 		expect(tests).toHaveLength(3);
 	});
 
+	test("a new describe: its tests, whatever else it holds; a removed one: nothing", () => {
+		const added = `${FILE}\ndescribe("new", () => {\n\tbeforeEach(prepare);\n\tdescribe("inner", () => {\n\t\ttest("a", () => {});\n\t});\n\ttest("b", () => {});\n});\n`;
+		const { tests, whole } = changedTests(FILE, added);
+		expect(whole).toBe(false);
+		expect(tests.map((t) => t.name)).toEqual(["new inner a", "new b"]);
+		expect(changedTests(added, FILE)).toEqual({ tests: [], whole: false });
+	});
+
+	test("a describe that is there already, now with a hook or skipped: every test", () => {
+		const opening = 'describe("calc (x)", () => {';
+		for (const now of [`${opening}\nbeforeEach(prepare);`, opening.replace("describe", "describe.skip")]) {
+			expect(changedTests(FILE, FILE.replace(opening, now))).toMatchObject({ whole: true, tests: { length: 3 } });
+		}
+	});
+
 	test("an unchanged file: nothing", () => {
 		expect(changedTests(FILE, FILE).tests).toEqual([]);
 	});
