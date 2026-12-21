@@ -46,8 +46,8 @@ export function buildInputs(repo = REPO): string {
 }
 
 /**
- * What a test result is recorded against (stability.ts): the app's inputs with the driver and the
- * fixtures, which every test runs on too. A fix there isn't the same build passing after all.
+ * What a test runs on: the app's inputs with the driver and the fixtures. A run during which any of
+ * it changed isn't recorded (stability.ts).
  */
 export function testedInputs(repo = REPO): string {
 	return hashOf([...BUILD_INPUTS, "e2e/driver", "e2e/fixtures"], repo);

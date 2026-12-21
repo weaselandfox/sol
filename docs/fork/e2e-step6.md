@@ -2,7 +2,7 @@
 
 Done on 2026-12-20, without the red→green proof. Step 6 of
 [spec 0](specs/00-e2e-test-suite.md) (§ F); step 3 is in [`e2e-step3.md`](e2e-step3.md). The
-red→green proof (`check.sh --prove`) and the nightly wiring follow in Phase 2, by another
+red→green proof (`check.sh --prove`) follows in Phase 2, by another
 session.
 
 ## Result
@@ -297,7 +297,7 @@ would need:
 Cost: the full suite per mutant is 32–65 s; with four Stryker workers (four suites at once,
 each launching its own apps) about 10–15 s per mutant. The fork's 43 mutants would take 7–11
 min; a typical spec PR (20–60 mutants) 4–15 min, or about 1–3 min with the coverage map
-selecting one or two test files per mutant. Fine for the nightly run or a PR report, too
+selecting one or two test files per mutant. Fine by hand or for a PR report, too
 slow for `check.sh`. Building it is a step of its own (the seam touches native, `install.ts`
 and the protocol).
 
@@ -320,7 +320,8 @@ The sabotage runs never touch `build/Build/Products/E2E`.
 
 ## Decisions and deviations
 
-- **No CI files and nothing in `check.sh`:** the runner is nightly (Phase 2 wires it in).
+- **No CI files and nothing in `check.sh`:** the runner is run by hand (a nightly job ran it until
+  2026-12-21).
   Since step 4, `check.sh` runs `scripts/test-affected.sh --check`: for this branch (scripts,
   docs and patches only, "not part of the app") it selected a full run only because there
   was no coverage map yet: 186 s in all, E2E build and 105 tests included, run under the
@@ -338,8 +339,8 @@ The sabotage runs never touch `build/Build/Products/E2E`.
 
 ## Still open
 
-Step 7 built the red→green proof, runs the sabotage set nightly under a job time limit, and locked
-`scripts/sabotage.sh` ([`e2e-step7.md`](e2e-step7.md), Part 2). Left:
+Step 7 built the red→green proof and locked `scripts/sabotage.sh`
+([`e2e-step7.md`](e2e-step7.md), Part 2). Left:
 
 - Failure artifacts cost time in sabotage runs: step 5's preload gathers them for every
   failing test, and two patches fail most of the suite. There is no switch to skip them

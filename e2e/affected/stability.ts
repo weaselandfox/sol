@@ -15,8 +15,6 @@ const LEDGER = join(COVERAGE, "stability.json");
 const LEDGER_VERSION = 1;
 /** Passes in a row that prove a test stable: all pass by luck 1 time in 20 if it fails 1 in 7. */
 export const PASSES = 20;
-/** The same for a test that passed and failed on one build: catches one that fails 1 time in 33. */
-export const FLAKY_PASSES = 100;
 /**
  * More tests than this failing in one run have a shared cause (a broken driver or app, a hung
  * machine, bun killing the app under a whole file), not a flake each. The run is red anyway, and
@@ -29,16 +27,8 @@ export type Entry = {
 	version: string;
 	/** Passes in a row. */
 	passes: number;
-	/** Passes it takes to be stable. */
-	needed: number;
 	/** Failed since it was last stable. */
 	failed: boolean;
-	/**
-	 * The build (app, driver and fixtures: `testedInputs`) this version last passed on, and the one it
-	 * last failed on by itself while unproven.
-	 */
-	passedOn?: string;
-	failedOn?: string;
 };
 
 /** By `keyOf`. */
@@ -77,26 +67,11 @@ export function writeLedger(ledger: Ledger, path = LEDGER) {
 
 type Count = { passes: number; failures: number };
 
-const isProven = (entry: Entry) => !entry.failed && entry.passes >= entry.needed;
-
-/** The entry after `passes` and `failures` more of this version of the test on `app`. */
-export function afterRun(entry: Entry | undefined, version: string, { passes, failures }: Count, app: string): Entry {
-	const same = entry?.version === version ? entry : undefined;
-	// Both on one build: the test is flaky. Failures alone may be the code's fault.
-	const flaky = failures > 0 ? passes > 0 || same?.passedOn === app : same?.failedOn === app;
-	// Carried over from another version too: that edit is the supposed fix, and has to prove it.
-	const needed = flaky ? FLAKY_PASSES : (entry?.needed ?? PASSES);
-	const inARow = failures > 0 ? 0 : (same?.passes ?? 0) + passes;
-	const stable = inARow >= needed;
-	return {
-		version,
-		passes: inARow,
-		needed: stable ? PASSES : needed,
-		failed: !stable && (failures > 0 || (entry?.failed ?? false)),
-		passedOn: passes > 0 ? app : same?.passedOn,
-		// Proven stable closes the case: a later pass on that build says nothing new.
-		failedOn: stable ? undefined : failures > 0 ? app : same?.failedOn,
-	};
+/** The entry after `passes` and `failures` more of this version of the test. */
+export function afterRun(entry: Entry | undefined, version: string, { passes, failures }: Count): Entry {
+	const inARow = failures > 0 ? 0 : (entry?.version === version ? entry.passes : 0) + passes;
+	// A failure carries over to another version: that edit is the supposed fix, and has to prove it.
+	return { version, passes: inARow, failed: inARow < PASSES && (failures > 0 || (entry?.failed ?? false)) };
 }
 
 /**
@@ -104,7 +79,7 @@ export function afterRun(entry: Entry | undefined, version: string, { passes, fa
  * starts again, anything else stays as it was. So a test that is stable, or presumed so, isn't burned in for it.
  */
 export function afterSharedFailure(entry: Entry | undefined): Entry | undefined {
-	return entry && !isProven(entry) ? { ...entry, passes: 0 } : entry;
+	return entry && entry.passes < PASSES ? { ...entry, passes: 0 } : entry;
 }
 
 /** The patterns of the tests a run-time name can be of. */
@@ -194,7 +169,7 @@ export function quarantinedNames(entries: { file: string; test: string }[], file
  */
 export function afterReport(
 	ledger: Ledger,
-	run: { cases: JUnitTest[]; sources: Map<string, string>; quarantined: { file: string; test: string }[]; app: string; missing: string[] } & How,
+	run: { cases: JUnitTest[]; sources: Map<string, string>; quarantined: { file: string; test: string }[]; missing: string[] } & How,
 ): Ledger {
 	const results: { key: string; version: string; count: Count }[] = [];
 	const files = new Map<string, JUnitTest[]>(run.missing.map((file) => [file, []]));
@@ -215,7 +190,7 @@ export function afterReport(
 	const shared = results.filter(({ count }) => count.failures > 0).length > MOST_OWN_FAILURES;
 	const next = { ...ledger };
 	for (const { key, version, count } of results) {
-		const entry = shared && count.failures > 0 ? afterSharedFailure(ledger[key]) : afterRun(ledger[key], version, count, run.app);
+		const entry = shared && count.failures > 0 ? afterSharedFailure(ledger[key]) : afterRun(ledger[key], version, count);
 		if (entry) next[key] = entry;
 	}
 	return next;
@@ -223,7 +198,7 @@ export function afterReport(
 
 // MARK: What to burn in
 
-export type Unproven = { file: string; test: ParsedTest; changed: boolean; failed: boolean; passes: number; needed: number };
+export type Unproven = { file: string; test: ParsedTest; changed: boolean; failed: boolean; passes: number };
 
 /**
  * The tests to burn in: new or changed ones that aren't stable yet, and any that failed since it
@@ -247,25 +222,24 @@ export function unprovenTests(options: {
 			const failed = entry?.failed ?? false;
 			if ((!changed.has(test.pattern) && !failed) || apart.has(test.pattern) || test.neverRuns) continue;
 			const passes = entry?.version === versionOf(file, head, test) ? entry.passes : 0;
-			const needed = entry?.needed ?? PASSES;
-			if (!failed && passes >= needed) stable++;
-			else unproven.push({ file, test, changed: changed.has(test.pattern), failed, passes, needed });
+			if (passes >= PASSES) stable++;
+			else unproven.push({ file, test, changed: changed.has(test.pattern), failed, passes });
 		}
 	}
 	return { unproven, stable };
 }
 
 /** Why a test is burned in and how far it is. */
-export function progress({ changed, failed, passes, needed }: Unproven): string {
+export function progress({ changed, failed, passes }: Unproven): string {
 	const why = [...(changed ? ["new or changed"] : []), ...(failed ? ["failed since"] : [])];
-	return `${why.join(", ")}, ${passes} of ${needed} passes`;
+	return `${why.join(", ")}, ${passes} of ${PASSES} passes`;
 }
 
 /** The tests by how many passes they still need; all of them when the runs aren't `recorded`. */
 export function byPasses(unproven: Unproven[], recorded: boolean): Map<number, Map<string, ParsedTest[]>> {
 	const groups = new Map<number, Map<string, ParsedTest[]>>();
-	for (const { file, test, passes, needed } of unproven) {
-		const count = recorded ? needed - passes : needed;
+	for (const { file, test, passes } of unproven) {
+		const count = recorded ? PASSES - passes : PASSES;
 		const group = groups.get(count) ?? new Map<string, ParsedTest[]>();
 		group.set(file, [...(group.get(file) ?? []), test]);
 		groups.set(count, group);

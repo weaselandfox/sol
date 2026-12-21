@@ -18,7 +18,7 @@
 # scripts/e2e-burnin.sh does. Exits non-zero if a patch fails to apply or build, turns
 # nothing red, or the unpatched build isn't green. A patch whose comment has a line
 # `Known survivor: <reason>` is expected to stay green (no black-box test can catch it): it
-# is reported every time but doesn't fail the run. Nightly, not part of check.sh.
+# is reported every time but doesn't fail the run. Run by hand, not part of check.sh or CI.
 # Docs: docs/fork/e2e-step6.md.
 set -u
 cd "$(dirname "$0")/.." || exit 2

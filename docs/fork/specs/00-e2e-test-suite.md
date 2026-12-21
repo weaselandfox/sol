@@ -102,9 +102,8 @@ seams with file pointers, anti-flake practice, Ramp's ~3,500 e2e tests in ~5 min
   persistence tests, tagged).
 - Zero retries in the gate; a pass-after-retry counts as flaky.
 - **Burn-in:** a new or changed test must pass 20 times in a row, once: a ledger keeps it as stable
-  until it changes or fails. One that passed and failed on the same build needs 100
-  (`docs/fork/e2e-step5.md` → *Proving a test stable*).
-- Nightly full run in random order (seed printed).
+  until it changes or fails (`docs/fork/e2e-step5.md` → *Proving a test stable*).
+- Every run is in random order (seed printed). No nightly run (dropped 2026-12-21).
 - A flaky test is quarantined with an issue and a date, runs non-blocking, and is fixed or
   removed within 7 days.
 - Every failure leaves artifacts: tree, effects, clipboard, app logs, the last bridge commands and
@@ -116,7 +115,7 @@ seams with file pointers, anti-flake practice, Ramp's ~3,500 e2e tests in ~5 min
   pass on the head (`scripts/check.sh --prove`; E2E builds cached per commit).
 - **Sabotage set:** `e2e/sabotage/*.patch`, one per critical behaviour (e.g. Enter copies
   `value (query)` again, Enter no longer swallowed, `onHide` not emitted, config root ignored).
-  Nightly, each patch must turn at least one test red. Every spec PR adds a patch for its own
+  Run by hand, each patch must turn at least one test red. Every spec PR adds a patch for its own
   behaviour.
 - **Mutation testing** (StrykerJS) on changed JS lines, reported in the PR; advisory at 70% for
   now.
@@ -129,9 +128,8 @@ seams with file pointers, anti-flake practice, Ramp's ~3,500 e2e tests in ~5 min
 - `scripts/check.sh` runs the affected tests (and the burn-in of new ones); **"done" for every
   spec now includes green affected e2e and, for features, the red→green proof.**
 - GitHub Actions on PRs and `main`: build the E2E app (cached), run the affected tests on PRs and
-  everything on `main` (refreshing the coverage map), and the OS smoke; nightly: full random-order
-  run plus the sabotage set. Never a self-hosted runner on the maintainer's Mac (public repo: PRs from forks
-  could run code on it).
+  everything on `main` (refreshing the coverage map), and the OS smoke; nothing nightly. Never
+  a self-hosted runner on the maintainer's Mac (public repo: PRs from forks could run code on it).
 - `CLAUDE.md` and `docs/fork/specs/README.md` explain how to write and run tests.
 
 ## Order of work
@@ -165,7 +163,7 @@ Each step can land as its own PR; specs 1–5 can start after step 4.
 - Characterization tests cover every area listed in C, with `@smoke` under 15 s.
 - No test imports `src/` or asserts on the `state` dump; `PROTOCOL.md` describes everything a
   native implementation needs to run the suite.
-- CI runs on PRs and `main`, and nightly, and is green; the bridge isn't present in a Release build.
+- CI runs on PRs and `main` and is green; the bridge isn't present in a Release build.
 
 ## Out of scope
 

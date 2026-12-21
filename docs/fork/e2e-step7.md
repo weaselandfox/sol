@@ -2,7 +2,7 @@
 
 Done on 2026-12-20 (branch `fork/00-e2e-ci`). Part 1 of step 7 of
 [spec 0](specs/00-e2e-test-suite.md): the first e2e workflow, on pushes to `fork/**` branches,
-and the OS smoke tests in `e2e/os/`. Pull requests, `main` and the nightly run are in *Part 2*,
+and the OS smoke tests in `e2e/os/`. Pull requests and `main` are in *Part 2*,
 below. How tests are written and run locally: [`e2e-step3.md`](e2e-step3.md).
 
 ## Result
@@ -263,7 +263,7 @@ with `os_rerun_each=20`, `os_random=true`): **80 of 80 passed** (4 tests × 20 p
 2.5 s, 95th percentile 4.4 s, max 6.3 s. Each pass relaunched TextEdit and Sol with a freshly
 seeded config. bun draws the random order once per process, so all 20 passes ran in the same
 order, not the file's: typed keys, Paste as JSON, another app, ⌥Space. Other orders need
-other seeds (a later dispatch, or the nightly).
+other seeds (a later dispatch).
 
 ## What CI caught that the local burn-in didn't (2026-12-20)
 
@@ -307,15 +307,15 @@ On the final head, rebased onto main `da7da65` (steps 4–6):
 
 ## Still open
 
-Part 2 (below) did the triggers, affected tests, nightly, run wrapper and gates, and `main`'s own
+Part 2 (below) did the triggers, affected tests, run wrapper and gates, and `main`'s own
 runs now keep the caches filled. What is left:
 
 - **Cache budget:** `main` holds two 1.5 GB DerivedData caches per dependency set and month;
   old ones age out after 7 days unused (this branch's own `derived-data-v1-*` and `v2-*`
   will). If the 10 GB budget gets tight, drop `ModuleCache.noindex` and `Index.noindex` from
   the cached path.
-- **OS smoke burn-in:** one CI run of 20 passes (*OS smoke burn-in on CI* above). The nightly
-  doesn't repeat it; the dispatch inputs do.
+- **OS smoke burn-in:** one CI run of 20 passes (*OS smoke burn-in on CI* above). Only the
+  dispatch inputs repeat it.
 - **Step 5's preload wraps `e2e/os` too** (`bunfig.toml` → `preload`). Its artifact code
   uses only `node:fs`, so `check-guard`'s stubs still cover every tool that could drive the
   machine. If it ever calls a tool (`screencapture`, say), add that tool to the stubs.
@@ -327,7 +327,7 @@ runs now keep the caches filled. What is left:
   works, but whether it speeds up rebuilds across worktrees is unmeasured. Turning it on in a
   worktree built without it rebuilds everything (185 s, and 1.7 GB of cache).
 
-# Part 2: red→green proof, CI for everything, the nightly
+# Part 2: red→green proof, CI for everything
 
 Done on 2026-12-21 (branch `fork/00-e2e-phase2`): the rest of step 7. Writing and running tests
 day to day: [`CLAUDE.md`](../../CLAUDE.md) → *Tests*, and [`specs/README.md`](specs/README.md) →
@@ -337,8 +337,8 @@ day to day: [`CLAUDE.md`](../../CLAUDE.md) → *Tests*, and [`specs/README.md`](
 
 - **`./scripts/check.sh --prove`** proves a change's tests: they fail on an E2E build of the
   base and pass on HEAD's (below).
-- **CI** runs the affected tests on pull requests, everything on `main`, and a
-  nightly burn-in and sabotage run (*What CI runs when*).
+- **CI** runs the affected tests on pull requests, and everything on `main`
+  (*What CI runs when*).
 - **The acceptance lock** now covers all of the suite's tooling, next to what it held before:
   `e2e/affected/`, `scripts/e2e-*.sh`, `sabotage.sh`, `mutation.sh`, `test-affected.sh`,
   `stryker.config.json`, the e2e workflows and `.github/actions/setup-sol/`.
@@ -446,45 +446,32 @@ same change, on a base with these docs): the same verdict and reason. The other 
 |---|---|
 | pull request | the e2e gates; `test-affected.sh` (the unit and e2e tests the change affects, and the burn-in of new or changed ones not proven stable yet); the OS smoke |
 | push to `main` | the gates; `test-affected.sh --full` (everything, and a new coverage map); the OS smoke |
-| nightly on `main`, 02:17 UTC | `e2e-burnin.sh 20` and `sabotage.sh`, two jobs side by side |
-| by hand (*Run workflow*), any ref | everything and the OS smoke (`os_rerun_each`, `os_random` as before); with `nightly: true`, the nightly jobs instead |
+| by hand (*Run workflow*), any ref | everything and the OS smoke (`os_rerun_each`, `os_random` as before) |
 
-`gh workflow run e2e.yml --ref <branch> -f nightly=true` runs the nightly on a branch.
+**No nightly** (dropped on 2026-12-21): one developer, and every change already runs its tests and
+the whole suite on `main`. What it ran is by hand now: `./scripts/e2e-burnin.sh 20` when the suite
+flakes, `./scripts/sabotage.sh` after a change to the driver or the suite's tooling. The price: a
+sabotage patch that no longer applies or no longer turns anything red shows only then.
 
-- **Files:** `e2e.yml` (triggers), `e2e-jobs.yml` (suite, OS smoke), `e2e-nightly.yml` (burn-in,
-  sabotage). `e2e/tools/workflows.test.ts` checks their rules: read-only, no secrets, actions
-  pinned, hosted runners, no expression inside a `run:`, only on `weaselandfox/sol`.
+- **Files:** `e2e.yml` (triggers), `e2e-jobs.yml` (suite, OS smoke). `e2e/tools/workflows.test.ts`
+  checks their rules: read-only, no secrets, actions pinned, hosted runners, no expression inside a
+  `run:`, only on `weaselandfox/sol`.
 - **The coverage map** has a cache of its own (`e2e-coverage-map-v1-<commit>`), saved only by a
   passing run on `main`; branches restore the newest. Without one they run everything.
   DerivedData is cached as all of `build/`, so `build/e2e-coverage` is deleted after restoring
   it: an old map or stamp never wins.
 - **The stability ledger** ([`e2e-step5.md`](e2e-step5.md) → *Proving a test stable*) has one too
-  (`e2e-stability-v1-<run>-<attempt>`), restored and saved by the suite and the nightly burn-in,
-  also when tests fail or the run is cancelled. GitHub gives a pull request its own newest cache
-  first, then `main`'s: its later pushes keep the proofs of the earlier ones, and a test that failed
-  on `main` or in the nightly is burned in by the next run that restores `main`'s ledger.
+  (`e2e-stability-v1-<run>-<attempt>`), restored and saved by the suite, also when tests
+  fail or the run is cancelled. GitHub gives a pull request its own newest cache first, then `main`'s: its later pushes keep the proofs of the earlier ones, and a test that failed
+  on `main` is burned in by the next run that restores `main`'s ledger.
 - **Building is a step of its own** (`test-affected.sh --build-only`, which leaves the stamp), so
-  DerivedData is saved before a test can fail. The next step tests that app. The nightly burn-in
-  builds the same way: without the stamp its results wouldn't be recorded.
+  DerivedData is saved before a test can fail. The next step tests that app.
 - **`SOL_E2E_BUILD_SETTINGS`** hands compilation caching to every E2E build, `sabotage.sh`'s too.
-  On a runner `SOL_SABOTAGE_DERIVED=build` lets the sabotage job start from the cached
-  DerivedData instead of a cold `build/sabotage`.
 - **Concurrency:** a newer push cancels its branch's older run. A run on `main` is never cancelled
-  once it runs (of several waiting ones, GitHub keeps the newest). The nightly has its own group.
+  once it runs (of several waiting ones, GitHub keeps the newest).
 - **A pull request runs once** per push, merged with `main` (since 2026-12-21; pushes to `fork/**`
   ran too, so its branch ran twice). A branch without a pull request runs only by hand, and
   so does one whose pull request conflicts with `main`: GitHub starts no run until that is solved.
-
-**The nightly's runner time: about 80 minutes a night**, free on a public repository. Measured on
-[50790599837](https://github.com/weaselandfox/sol/actions/runs/50790599837), with `main`'s
-DerivedData:
-
-| Job | Time | Of which | Stops at |
-|---|---|---|---|
-| Burn-in | 37.5 min | build 3.6 min; 20 runs of 84–126 s, 32 min | 90 min |
-| Sabotage | 42.5 min | the unpatched build and suite 5 min; 11 patches of 2.6–5.7 min | 150 min |
-
-Without `main`'s DerivedData (the first night of a month) each should take about 10 min more.
 
 ## Decisions in part 2
 
@@ -531,8 +518,8 @@ Most likely the limit was too short for a slow machine; an app stall isn't ruled
   took 1.2 to 3.9 s, so 5 s left little room. On the maintainer's Mac a `--timeout 500` gives the
   same chain of failures.
 - What the test was doing at the limit isn't known: the job didn't keep the unpatched run's
-  artifacts. It does now: if a test reaches the limit again, start there and treat it as a flake;
-  don't raise the limit further.
+  artifacts. If a test reaches the limit again, treat it as a flake and don't raise the limit
+  further.
 
 `e2e-run.sh` now sets a limit of 15 s. It only guards against a hang: the driver's own limits
 still fail a test whose app doesn't do what it expects (2 s for an expectation, 5 s for a command,
@@ -569,7 +556,7 @@ Red→green proof (§ F): the demo above, repeated on the final code after the r
 ## Still open after part 2
 
 - Requiring the jobs as status checks is a repository setting for the maintainer.
-- A flake found at night needs a person or an agent to open the issue and the quarantine entry.
+- A flake found in CI needs a person or an agent to open the issue and the quarantine entry.
 - **The first pull request to run the workflow** was spec 1's
   ([50839265481](https://github.com/weaselandfox/sol/actions/runs/50839265481)): green on its first
   attempt, on the merge with `main`, with the burn-in and the OS smoke.

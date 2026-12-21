@@ -29,10 +29,9 @@ const USAGE = `Usage: scripts/test-affected.sh [--base <ref>] [--plan] [--full] 
 Runs the tests a change can affect: unit tests (bun test --changed), the e2e tests whose
 recorded coverage meets the changed files, the @smoke set, new or changed tests, and tests that
 failed since they were last stable. Then the burn-in: those last two kinds run until they passed
-20 times in a row (100 if they passed and failed on one build), once; passes are kept in
-build/e2e-coverage/stability.json, so a stable test isn't burned in again until it changes or
-fails. Changes are the diff against the merge base with origin/main plus uncommitted and
-untracked files.
+20 times in a row, once; passes are kept in build/e2e-coverage/stability.json, so a stable test
+isn't burned in again until it changes or fails. Changes are the diff against the merge base with
+origin/main plus uncommitted and untracked files.
 
   --base <ref>     compare against <ref> instead of the merge base with origin/main
   --plan           print what would run and why, run nothing

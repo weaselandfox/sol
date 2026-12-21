@@ -321,7 +321,6 @@ export async function record(
 			cases,
 			sources,
 			quarantined,
-			app,
 			missing,
 			passes: rerunEach(options.bunArgs),
 			selected: (test) => isComputed(test) || pattern.test(test.name), // only bun knows a computed name

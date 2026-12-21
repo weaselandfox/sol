@@ -62,7 +62,7 @@ step 3 is in [`e2e-step3.md`](e2e-step3.md). The contract is
   lists what forced it. Then the command that runs, exactly (`scripts/e2e-run.sh …`, see
   *With step 5* below).
 - **The burn-in** follows the affected run and lists each test with how far it is (`← new or
-  changed, 12 of 20 passes`, `← failed since, 0 of 100 passes`), and how many new or changed tests
+  changed, 12 of 20 passes`, `← failed since, 0 of 20 passes`), and how many new or changed tests
   it skips because they are proven stable. The affected run's passes count, so only the missing
   ones run. If the affected run failed there is no burn-in: the check is red already. The rules:
   [`e2e-step5.md`](e2e-step5.md) → *Proving a test stable*.
@@ -216,7 +216,7 @@ first; this branch was rebased onto it. How the two fit:
   the full run that rebuilds the map (`--artifacts build/e2e-coverage/run`, so its JUnit
   reports land next to the coverage records) and the burn-in (`--rerun-each <missing passes>`). So they
   run in random order with a printed seed, without retries, with quarantined tests apart and
-  with failure artifacts, like the gate's and the nightly burn-in's runs. The selection's
+  with failure artifacts, like the gate's and `e2e-burnin.sh`'s runs. The selection's
   `-t '^(?:…)$'` passes through: with a quarantine the wrapper wraps it in a lookahead
   (`^(?!…)(?=.*(?:<ours>))`), which still anchors at the start.
 - **`check.sh`** runs step 5's gates (`== e2e gates`) before the builds, and this step's line

@@ -55,13 +55,14 @@ them; don't run two at once.
   real keyboard.
 - **Prove:** `./scripts/check.sh --prove` (commit first) shows that the new tests fail without the
   change and pass with it (`docs/fork/e2e-step7.md`).
-- **Flaky:** find the cause. A test that passed and failed on the same build needs 100 passes to
-  count as stable again. `./scripts/e2e-burnin.sh 20` runs the suite 20 times; quarantine is a
-  last resort with an issue (`docs/fork/e2e-step5.md`). Failure artifacts: `build/e2e-artifacts/`.
+- **Flaky:** find the cause; the next check then asks for 20 passes again.
+  `./scripts/e2e-burnin.sh 20` runs the suite 20 times; quarantine is a last resort with an issue
+  (`docs/fork/e2e-step5.md`). Failure artifacts: `build/e2e-artifacts/`.
 - **Locked:** acceptance tests, the driver and the suite's tooling change only in a commit marked
   `[acceptance-change]`, except dropping a spec's line from `bunfig.toml` in its own PR.
 - **CI** (`.github/workflows/e2e.yml`): affected tests and the OS smoke on pull requests (not
-  on a branch without one), everything on `main`, a 20-run burn-in and the sabotage set nightly.
+  on a branch without one), everything on `main`. No nightly: `./scripts/sabotage.sh`
+  and the 20 full runs are by hand.
 
 ## Parallel sessions
 

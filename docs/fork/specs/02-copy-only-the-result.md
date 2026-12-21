@@ -1,6 +1,6 @@
 # 2. Copy only the result
 
-**Status:** todo
+**Status:** done (2026-12-21, pushed to `main` without a PR)
 
 ## Goal
 

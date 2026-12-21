@@ -83,7 +83,7 @@ killed with `-9`) is taken over, a lock without a pid (someone's plain `mkdir`) 
 burn-ins that find the same stale lock don't both take it: the takeover happens under a second
 lock (`$TMPDIR/sol-e2e-burnin.lock.takeover`), which checks the pid again first; the other one
 reports the lock taken. It
-runs all runs even after a failure (a nightly job wants the whole picture), prints one line per
+runs all runs even after a failure (to give the whole picture), prints one line per
 run (`run 3/20 seed 123: pass (31 s; tests: 100, …)`, with the failed tests and artifacts
 folder under a failing run), and ends with `all 20 runs passed` or the failing seeds. Exit 1 if
 any run failed. Each run's full output is in `build/e2e-burnin/<time>/run-N.log` (or
@@ -102,17 +102,13 @@ rules, `e2e-run.sh` does the recording.
   helpers, the fixture, its own describes). Other tests and describes don't count, nor do comments
   and layout, nor a change of the app or the driver.
 - **A failure in any recorded run starts it again too,** and the next check burns the test in even
-  if the change doesn't touch it.
-- **Passed and failed on the same build: flaky, and 100 passes are needed**, also after an edit,
-  since that edit is the supposed fix. A test that only failed may have been right about broken
-  code, and needs 20. "Build" here is the app with `e2e/driver/` and `e2e/fixtures/`: a test that
-  passes after a fix in the driver isn't flaky.
+  if the change doesn't touch it. An edit doesn't clear the failure: it is the supposed fix.
 - **More than 10 tests failing in one run have a shared cause** (a broken driver or app, a hung
   machine, bun killing the app under a whole file). Tests still being proven start again at 0;
-  what was stable, or presumed so, stays that way, and nothing becomes flaky. So a check repeats at
-  most its own new or changed tests and 10 failed ones per run, not the whole suite. The price: a
-  flake that takes down a file of more than 10 tests shows only as the red run, and in the nightly;
-  so does a stable test that flakes in the same run as such a file.
+  what was stable, or presumed so, stays that way. So a check repeats at most its
+  own new or changed tests and 10 failed ones per run, not the whole suite. The price: a flake that
+  takes down a file of more than 10 tests shows only as the red run; so does a stable test that
+  flakes in the same run as such a file.
 - **A failure that is no test's own counts for every test it may concern,** and each of those counts
   towards the 10. A hook that fails (`setupSol` launches the app in one): the selected tests of its
   file. A file that doesn't load, in any pass: all its tests. A red run that shows neither: every
@@ -125,20 +121,18 @@ rules, `e2e-run.sh` does the recording.
   sources as they are** (`--build-only` is enough). Not with `$SOL_E2E_APP` set: the red→green
   proof and the sabotage set fail on purpose. On an app of unknown sources nothing is recorded, so
   the burn-in runs every pass, each time. A red run that can't be recorded says so.
-- **Only the last build a test passed on and the last it failed on are kept,** so failing on A,
-  failing on B and then passing on A isn't seen as flaky.
 
 **What the passes show.** With 95% certainty, 20 passes catch a test that fails 1 time in 7 or
-more, 100 passes one that fails 1 in 33. Rarer flakes are for the nightly, 20 full runs
-every night. The ledger also doesn't see an app change that makes an unchanged test flaky: that is
-for the affected runs and the nightly.
+more. A flakier suite than that is a risk taken on purpose (2026-12-21: 100 passes for a test that
+passed and failed on one build, and a nightly of 20 full runs, were dropped as too much for a
+project with one developer). If flakes get through, raise `PASSES` in `stability.ts`. Rarer ones,
+and an app change that makes an unchanged test flaky, show up as a red run on a pull request or
+`main`, or in `e2e-burnin.sh` by hand.
 
-**It never turns red into green.** The run with the failure stays red, and passing 100 times
+**It never turns red into green.** The run with the failure stays red, and passing 20 times
 afterwards doesn't say what went wrong: find the cause first (below).
 
 On CI the ledger is a small cache of its own: [`e2e-step7.md`](e2e-step7.md) → *What CI runs when*.
-A push to `main` that runs alongside the nightly can overwrite the newest one, without the
-nightly's failures: the nightly's own red result stays the signal.
 
 ### `scripts/e2e-gates.sh`: the guard-rails
 
@@ -159,7 +153,7 @@ nightly's failures: the nightly's own red result stays the signal.
 
 A test is **flaky** when it fails and then passes on the same code: in a burn-in run, or when
 a run fails and the same seed passes. Nothing reruns a failed test, so a flake always shows as
-a red run; the ledger (above) then asks for 100 passes. Find the cause; to quarantine it until then:
+a red run; the ledger (above) then asks for 20 passes. Find the cause; to quarantine it until then:
 
 1. Open an issue with the seed, the failing run's artifacts folder and what they show.
 2. Add an entry to `e2e/quarantine.json`, in a PR of its own:
@@ -274,7 +268,7 @@ arguments (the app is started with `-SolConfigRoot <root>`).
 - **The acceptance lock also counts uncommitted and untracked files,** so `check.sh` catches a
   change before it is committed. This branch's driver and `bunfig.toml` changes carry
   `[acceptance-change]`.
-- **The burn-in continues after a failing run** and reports all of them, since a nightly job
+- **The burn-in continues after a failing run** and reports all of them, since the caller
   wants every failing seed, not just the first.
 - `check.sh` got one line: `echo "== e2e gates"; ./scripts/e2e-gates.sh || fail=1`.
 - **The seams check strips comments with a small scanner** that knows `'…'`, `"…"` and `` `…` ``
@@ -679,8 +673,8 @@ about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
 
 ## Still open
 
-Step 7 runs the gates, the wrapper and a nightly 20-run burn-in in CI
-([`e2e-step7.md`](e2e-step7.md), Part 2). Flakes found nightly still need a person (or an agent)
+Step 7 runs the gates and the wrapper in CI ([`e2e-step7.md`](e2e-step7.md), Part 2). A flake
+found there still needs a person (or an agent)
 to open the issue and the quarantine entry; nothing files them automatically.
 
 Known limits of the checks:

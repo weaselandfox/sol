@@ -65,15 +65,15 @@ describe("e2e workflows", () => {
 		}
 	});
 
-	test("a pull request's branch runs once: pushes count on main only", () => {
+	test("a pull request's branch runs once: pushes count on main only; nothing runs on a schedule", () => {
 		const on = workflows.find(({ file }) => file.endsWith("/e2e.yml"))?.flow.on ?? {};
 		expect(on.push).toEqual({ branches: ["main"] });
-		expect(Object.keys(on)).toContain("pull_request");
+		expect(Object.keys(on).sort()).toEqual(["pull_request", "push", "workflow_dispatch"]);
 	});
 
 	test("the stability ledger is restored after the stale build/e2e-coverage goes, and saved whatever happened", () => {
 		const keeping = jobs.filter(({ job }) => JSON.stringify(job).includes("stability.json"));
-		expect(keeping.map(({ name }) => name).sort()).toEqual(["burn-in", "suite"]);
+		expect(keeping.map(({ name }) => name).sort()).toEqual(["suite"]);
 		for (const { job } of keeping) {
 			const all = job.steps ?? [];
 			const at = (what: (step: Step) => boolean | undefined) => all.findIndex(what);
@@ -84,7 +84,7 @@ describe("e2e workflows", () => {
 				at((step) => step.run === "rm -rf build/e2e-coverage"),
 				restore,
 				at((step) => step.run === "./scripts/test-affected.sh --build-only"), // leaves the stamp recording needs
-				at((step) => /test-affected\.sh \$FULL|e2e-burnin\.sh/.test(step.run ?? "")),
+				at((step) => /test-affected\.sh \$FULL/.test(step.run ?? "")),
 				save,
 			];
 			expect(order).not.toContain(-1);
