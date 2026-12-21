@@ -2,12 +2,13 @@
 // means, bunfig.toml's acceptance exception and bun's JUnit report.
 
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { buildMap, type CoverageMap, junitTests } from "../affected/map";
 import {
 	acceptanceTurnedOn,
+	appTime,
 	classify,
 	type Drift,
 	driftEffects,
@@ -386,4 +387,25 @@ describe("selection through the map", () => {
 		);
 		expect(effects).toMatchObject({ code: [], full: [], notes: [] });
 	});
+});
+
+test("a build that only made a new JS bundle counts as a new app", () => {
+	const dir = mkdtempSync(join(tmpdir(), "sol-app-time-"));
+	try {
+		const binary = join(dir, "Contents/MacOS/sol-e2e");
+		const bundle = join(dir, "Contents/Resources/main.jsbundle");
+		expect(appTime(binary)).toBe(0);
+		for (const path of [binary, bundle]) {
+			mkdirSync(dirname(path), { recursive: true });
+			writeFileSync(path, "x");
+			utimesSync(path, 1000, 1000);
+		}
+		expect(appTime(binary)).toBe(1_000_000);
+		utimesSync(bundle, 2000, 2000);
+		expect(appTime(binary)).toBe(2_000_000);
+		rmSync(binary);
+		expect(appTime(binary)).toBe(0);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

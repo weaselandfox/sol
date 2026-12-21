@@ -5,7 +5,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { CoverageRecord } from "../driver/coverage";
 import {
 	buildMap,
@@ -442,8 +442,15 @@ export function buildInputs(): string {
 		.digest("hex");
 }
 
-function appTime(): number {
-	return existsSync(APP) ? statSync(APP).mtimeMs : 0;
+/**
+ * When the app was last built (0: there is none). Every build writes a new JS bundle, but one
+ * that changes only JS doesn't link the binary again, so the binary's time alone would let an app
+ * with other JS (a build outside this script, a sabotaged one) pass for the one the stamp names.
+ */
+export function appTime(app = APP): number {
+	const bundle = join(dirname(app), "../Resources/main.jsbundle");
+	const time = (path: string) => (existsSync(path) ? statSync(path).mtimeMs : 0);
+	return time(app) === 0 ? 0 : Math.max(time(app), time(bundle));
 }
 
 /** Whether the app in build/ is the one this script last built from `inputs`. */
