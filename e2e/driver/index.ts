@@ -671,14 +671,15 @@ function textsWithin(tree: TreeNode[], root: number): string[] {
 }
 
 /**
- * One app instance for the test file: launched once, reset to `fixture` before every test,
- * checked for test errors after every test, quit at the end.
+ * One app instance for the test file (or the `describe` it is called in): launched once, reset to
+ * `fixture` before every test, checked for test errors after every test, quit at the end.
+ * `launch.env` starts it with more environment (the E2E build's experiment knobs).
  */
-export function setupSol(fixture: Fixture | (() => Fixture) = {}): () => Sol {
+export function setupSol(fixture: Fixture | (() => Fixture) = {}, launch: Pick<LaunchOptions, "env"> = {}): () => Sol {
 	let sol: Sol | undefined;
 	const file = callerTestFile(); // for per-test coverage (coverage.ts), when a run collects it
 	beforeAll(async () => {
-		sol = await Sol.launch();
+		sol = await Sol.launch(launch);
 		await collectCoverage(sol, file, "launch");
 	}, 30_000);
 	// A failing hook leaves failure artifacts too (artifacts.ts), and so does a failing test body

@@ -8,8 +8,8 @@
 // that long, so what reaches JS meanwhile waits in its queue (the search flake). In both,
 // hiding and showing the panel must keep their order with the text typed before and after.
 
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { Sol } from "./driver";
+import { describe, expect, test } from "bun:test";
+import { type Sol, setupSol } from "./driver";
 
 const BUSY_MS = 300;
 
@@ -29,23 +29,10 @@ async function typeHideShowType(sol: Sol, hideWith: "hide" | "escape") {
 	await sol.settled();
 	expect((await sol.textsOf("search-input"))?.[0]).toBe("x");
 	expect((await sol.window()).visible).toBe(true);
-	await sol.expectNoErrors();
 }
 
 describe("settled while the main thread is busy", () => {
-	let sol: Sol;
-
-	beforeAll(async () => {
-		sol = await Sol.launch({ env: { SOL_E2E_BUSY_AFTER_INPUT_MS: String(BUSY_MS) } });
-	}, 30_000);
-
-	afterAll(async () => {
-		await sol?.quit();
-	});
-
-	beforeEach(async () => {
-		await sol.reset();
-	});
+	const sol = setupSol({}, { env: { SOL_E2E_BUSY_AFTER_INPUT_MS: String(BUSY_MS) } });
 
 	test("typed text is handled and on screen before settled replies", async () => {
 		const queries: [string, string[]][] = [
@@ -54,57 +41,43 @@ describe("settled while the main thread is busy", () => {
 			["5 kg to lb", ["KG", "5", "→", "LB", "11.023122"]],
 		];
 		for (const [query, result] of queries) {
-			await sol.press("cmd+a");
-			await sol.type(query);
-			const ms = await sol.settled();
-			expect(await sol.textsOf("search-temporary-result")).toEqual(result);
+			await sol().press("cmd+a");
+			await sol().type(query);
+			const ms = await sol().settled();
+			expect(await sol().textsOf("search-temporary-result")).toEqual(result);
 			// Not vacuous: the knob held the typed text back for most of BUSY_MS.
 			expect(ms).toBeGreaterThanOrEqual(BUSY_MS / 2);
 		}
-		await sol.expectNoErrors();
 	}, 15_000);
 
 	test("a key pressed after typed text acts on that text", async () => {
-		await sol.type("2+2");
-		await sol.settled();
-		await sol.press("cmd+a");
-		await sol.type("3*3");
+		await sol().type("2+2");
+		await sol().settled();
+		await sol().press("cmd+a");
+		await sol().type("3*3");
 		// No settled: Enter copies whatever result the app's logic has seen by then.
-		await sol.press("enter");
-		await sol.expectEffects([{ kind: "toast", text: "Copied to clipboard" }]);
-		expect(await sol.clipboard()).toBe("9 (3*3)");
-		await sol.expectNoErrors();
+		await sol().press("enter");
+		await sol().expectEffects([{ kind: "toast", text: "Copied to clipboard" }]);
+		expect(await sol().clipboard()).toBe("9 (3*3)");
 	}, 15_000);
 
 	test("hide and show keep their order with the text typed around them", async () => {
-		await typeHideShowType(sol, "hide");
+		await typeHideShowType(sol(), "hide");
 	}, 15_000);
 
 	test("the app's own hide (Escape) keeps its order with the text typed around it", async () => {
-		await typeHideShowType(sol, "escape");
+		await typeHideShowType(sol(), "escape");
 	}, 15_000);
 });
 
 describe("input while the app's logic is busy", () => {
-	let sol: Sol;
-
-	beforeAll(async () => {
-		sol = await Sol.launch({ env: { SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: String(BUSY_MS) } });
-	}, 30_000);
-
-	afterAll(async () => {
-		await sol?.quit();
-	});
-
-	beforeEach(async () => {
-		await sol.reset();
-	});
+	const sol = setupSol({}, { env: { SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: String(BUSY_MS) } });
 
 	test("hide and show keep their order with the text typed around them", async () => {
-		await typeHideShowType(sol, "hide");
+		await typeHideShowType(sol(), "hide");
 	}, 15_000);
 
 	test("the app's own hide (Escape) keeps its order with the text typed around it", async () => {
-		await typeHideShowType(sol, "escape");
+		await typeHideShowType(sol(), "escape");
 	}, 15_000);
 });
