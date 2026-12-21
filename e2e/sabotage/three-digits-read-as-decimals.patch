@@ -2,11 +2,11 @@ Sabotage: one separator before three digits is read as a decimal one again, so 1
 2,500 is 2.5 (spec 1).
 
 diff --git a/src/stores/ui.store.helpers.ts b/src/stores/ui.store.helpers.ts
-index 291a758..2bcd089 100644
+index 1def0a8..0756e4a 100644
 --- a/src/stores/ui.store.helpers.ts
 +++ b/src/stores/ui.store.helpers.ts
-@@ -577,3 +577,3 @@ function findDecimalSeparator(typed: string): DecimalSeparator | null {
- 			digits.length === 3 && whole !== "" && !whole.startsWith("0");
+@@ -583,3 +583,3 @@ function findDecimalSeparator(
+ 			!hasExponent; // 1.234e3
 -		return isThousands ? null : last;
 +		return last;
  	}
