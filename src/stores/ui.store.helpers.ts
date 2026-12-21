@@ -151,13 +151,25 @@ function normalizeUnit(rawUnit: string) {
 	return normalized;
 }
 
-function formatConvertedValue(value: number) {
+function formatTypedValue(value: number) {
 	if (!Number.isFinite(value)) {
 		return value.toString();
 	}
 
 	const rounded = Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
 	return rounded.toString();
+}
+
+// Fork: two decimals, or two significant digits below 1, so 1 mm in m doesn't show 0.
+function formatConvertedValue(value: number) {
+	if (!Number.isFinite(value)) {
+		return value.toString();
+	}
+
+	const rounded = Number(formatTypedValue(value));
+	return Number(
+		Math.abs(rounded) < 1 ? rounded.toPrecision(2) : rounded.toFixed(2),
+	).toString();
 }
 
 export function createTextTemporaryResult(
@@ -337,19 +349,21 @@ export function parseTimezoneConversion(query: string): TemporaryResult | null {
 }
 
 export function parseUnitConversion(query: string): TemporaryResult | null {
-	const normalized = query.trim().replace(/,/g, "").replace(/\s+/g, " ");
+	const normalized = query.trim().replace(/\s+/g, " ");
 	const match = normalized.match(
-		/^(?<value>-?\d*\.?\d+)\s*(?<from>[a-zA-Z]+)\s*(?:to|in)\s*(?<to>[a-zA-Z]+)$/i,
+		/^(?<sign>-?)(?<value>[.,]?\d+(?:[.,]\d+)*)\s*(?<from>[a-zA-Z]+)\s*(?:to|in)\s*(?<to>[a-zA-Z]+)$/i,
 	);
 
 	if (!match?.groups) {
 		return null;
 	}
 
-	const value = Number.parseFloat(match.groups.value);
-	if (Number.isNaN(value)) {
+	const typed = parseTypedNumber(match.groups.value);
+	if (typed == null) {
 		return null;
 	}
+
+	const value = Number.parseFloat(`${match.groups.sign}${typed.text}`);
 
 	const fromUnit = normalizeUnit(match.groups.from);
 	const toUnit = normalizeUnit(match.groups.to);
@@ -362,11 +376,14 @@ export function parseUnitConversion(query: string): TemporaryResult | null {
 			kind: "comparison",
 			left: {
 				label: fromUnit,
-				value: formatConvertedValue(value),
+				value: withDecimalSeparator(formatTypedValue(value), typed.decimal),
 			},
 			right: {
 				label: toUnit,
-				value: formatConvertedValue(converted),
+				value: withDecimalSeparator(
+					formatConvertedValue(converted),
+					typed.decimal,
+				),
 			},
 		};
 	} catch {
@@ -531,14 +548,70 @@ export function formatTemporaryResultForClipboard(result: TemporaryResult) {
 	return details ? `${result.flight} | ${details}` : result.flight;
 }
 
+// Fork: numbers with any mix of commas and dots, for the calculator and unit conversions
+// (docs/fork/specs/01-calculator-separators.md).
+type DecimalSeparator = "." | ",";
+type TypedNumber = {
+	/** The number the way JavaScript and expr-eval write it: `1234.5`. */
+	text: string;
+	/** The separator typed before the decimals; null when there are none. */
+	decimal: DecimalSeparator | null;
+};
+
+// A separator counts only between digits, so the comma in `max(1, 2)` is not part of a number.
+const TYPED_NUMBERS = /\d+(?:[.,]\d+)+/g;
+// Digits, with the same separator before every group of three.
+const WHOLE_NUMBER = /^\d*(?:([.,])\d{3}(?:\1\d{3})*)?$/;
+
+/** The separator before the decimals; null when there are none, only thousands. */
+function findDecimalSeparator(typed: string): DecimalSeparator | null {
+	const separators = typed.match(/[.,]/g) ?? [];
+	const last = separators.at(-1) as DecimalSeparator | undefined;
+	if (last == null) {
+		return null;
+	}
+
+	if (separators.length === 1) {
+		const [whole, digits] = typed.split(last);
+		const isThousands =
+			digits.length === 3 && whole !== "" && !whole.startsWith("0");
+		return isThousands ? null : last;
+	}
+
+	return separators.every((separator) => separator === last) ? null : last;
+}
+
+/** Reads one typed number; null when its thousands aren't groups of three (`1.2.3`). */
+function parseTypedNumber(typed: string): TypedNumber | null {
+	const decimal = findDecimalSeparator(typed);
+	const end = decimal == null ? typed.length : typed.lastIndexOf(decimal);
+	const whole = typed.slice(0, end);
+	if (!WHOLE_NUMBER.test(whole)) {
+		return null;
+	}
+
+	const digits = whole.replace(/[.,]/g, "");
+	const fraction = typed.slice(end + 1);
+	return { text: decimal == null ? digits : `${digits}.${fraction}`, decimal };
+}
+
+/** Shows a number the way it was typed: with a decimal comma when `decimal` is one. */
+function withDecimalSeparator(text: string, decimal: DecimalSeparator | null) {
+	return decimal === "," ? text.replace(".", ",") : text;
+}
+
+function getQueryDecimalSeparator(query: string): DecimalSeparator {
+	const numbers = query.match(TYPED_NUMBERS) ?? [];
+	return numbers.some((typed) => parseTypedNumber(typed)?.decimal === ",")
+		? ","
+		: ".";
+}
+
 export function normalizeCalculatorQuery(query: string): string {
-	return query
-		.replace(
-			/(\d{1,3}(?:\.\d{3})+),(\d+)/g,
-			(_, whole: string, fraction: string) =>
-				`${whole.replace(/\./g, "")}.${fraction}`,
-		)
-		.replace(/(\d),(\d)/g, "$1.$2");
+	return query.replace(
+		TYPED_NUMBERS,
+		(typed) => parseTypedNumber(typed)?.text ?? typed,
+	);
 }
 
 export function formatExpressionResult(value: number, query = "") {
@@ -548,11 +621,8 @@ export function formatExpressionResult(value: number, query = "") {
 
 	const scale = 10 ** EXPRESSION_RESULT_DECIMALS;
 	const rounded = Math.round((value + Number.EPSILON) * scale) / scale;
-	const text = rounded.toString();
-
-	if (/\d,\d/.test(query)) {
-		return text.replace(".", ",");
-	}
-
-	return text;
+	return withDecimalSeparator(
+		rounded.toString(),
+		getQueryDecimalSeparator(query),
+	);
 }
