@@ -7,6 +7,7 @@
 // SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: after each key or typed text its JS thread stays busy
 // that long, so what reaches JS meanwhile waits in its queue (the search flake). In both,
 // hiding and showing the panel must keep their order with the text typed before and after.
+// A third app stays busy past its input deadline (SOL_E2E_INPUT_DEADLINE_MS).
 
 import { describe, expect, test } from "bun:test";
 import { type Sol, setupSol } from "./driver";
@@ -79,5 +80,23 @@ describe("input while the app's logic is busy", () => {
 
 	test("the app's own hide (Escape) keeps its order with the text typed around it", async () => {
 		await typeHideShowType(sol(), "escape");
+	}, 15_000);
+});
+
+describe("input the app can't take before the deadline", () => {
+	const DEADLINE_MS = 1000;
+	const sol = setupSol(
+		{},
+		{ env: { SOL_E2E_BUSY_AFTER_INPUT_MS: String(3 * DEADLINE_MS), SOL_E2E_INPUT_DEADLINE_MS: String(DEADLINE_MS) } },
+	);
+
+	test("fails, says why, and is never delivered late", async () => {
+		await sol().type("ab");
+		// The main thread is now busy for three deadlines.
+		await expect(sol().type("cd")).rejects.toThrow(/^type not delivered: .*main run loop did not go idle.* within 1/);
+		await expect(sol().press("escape")).rejects.toThrow(/^key not delivered: /);
+		await sol().settled();
+		expect((await sol().textsOf("search-input"))?.[0]).toBe("ab");
+		expect((await sol().window()).visible).toBe(true);
 	}, 15_000);
 });

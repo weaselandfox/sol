@@ -26,7 +26,7 @@ import { rootPrefix } from "./sweep";
 const REPO = resolve(import.meta.dir, "../..");
 const DEFAULT_APP = join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
 const FIXTURES = resolve(import.meta.dir, "../fixtures");
-const PROTOCOL = 6;
+const PROTOCOL = 7;
 /** A file to append each command's round trip to (`{"cmd", "ms"}` per line), for timing tables. */
 const TIMINGS = process.env.SOL_E2E_TIMINGS;
 /** Default time a wait polls before it fails. */
@@ -418,7 +418,7 @@ export class Sol {
 
 	/** Shows the panel as the global hotkey would; replies once settled (PROTOCOL.md § Settled). */
 	show() {
-		// Above the app's worst case (two 5 s steps: caught up, then settled), so its error,
+		// Above the app's worst case (4 s to catch up, then 5 s to settle), so its error,
 		// which names the step that failed, arrives first.
 		return this.send("show", {}, 12_000);
 	}

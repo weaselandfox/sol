@@ -8,7 +8,7 @@
   // user could observe: the view tree, the clipboard and recorded side effects.
   final class E2EBridge {
     static let shared = E2EBridge()
-    static let protocolVersion = 6
+    static let protocolVersion = 7
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.weaselandfox.sol.e2e.bridge")
@@ -183,6 +183,9 @@
     private var jsReady = false
     private var jsBacklog: [() -> Void] = []
     private var jsWaiters: [Int: (Result<Any, Error>) -> Void] = [:]
+    /// Requests still waiting for the main run loop to go idle (afterQueuedUIEvents), so a
+    /// timeout can tell a busy main thread from JS not answering.
+    private var jsUnsent: Set<Int> = []
     private var nextJSId = 1
 
     func askJS(
@@ -192,20 +195,28 @@
       let id = nextJSId
       nextJSId += 1
       jsWaiters[id] = done
+      jsUnsent.insert(id)
       let send = {
         // After the UI events the app has received so far: see afterQueuedUIEvents.
         self.afterQueuedUIEvents {
           // Timed out already (the main run loop stayed busy all along): JS would only run
           // a request nobody waits for.
           guard self.jsWaiters[id] != nil else { return }
+          self.jsUnsent.remove(id)
           SolEmitter.sharedInstance.dispatch(
             name: "e2eRequest", body: ["id": id, "cmd": cmd, "args": args])
         }
       }
       if jsReady { send() } else { jsBacklog.append(send) }
       DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+        let unsent = self.jsUnsent.remove(id) != nil
         if let waiter = self.jsWaiters.removeValue(forKey: id) {
-          waiter(.failure(BridgeError(description: "JS did not answer \(cmd) within \(timeout) s")))
+          let what =
+            !unsent
+            ? "JS did not answer \(cmd)"
+            : self.jsReady
+              ? "the main run loop did not go idle to send JS \(cmd)" : "JS was not ready for \(cmd)"
+          waiter(.failure(BridgeError(description: "\(what) within \(timeout) s")))
         }
       }
     }
@@ -238,6 +249,12 @@
     /// so what reaches JS meanwhile waits in its queue (and Fabric's event beats with it).
     private let busyLogicAfterInput =
       Int(ProcessInfo.processInfo.environment["SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS"] ?? "") ?? 0
+
+    /// How long `key`, `type`, `show` and `hide` wait for the app to catch up before they fail
+    /// (deliver). Below the driver's 5 s for a command, so this error, which names the step, is
+    /// the one a test shows. The knob is for e2e/settled.test.ts, read at launch.
+    private let inputDeadline =
+      (Double(ProcessInfo.processInfo.environment["SOL_E2E_INPUT_DEADLINE_MS"] ?? "") ?? 4000) / 1000
 
     /// Queues a busy wait on the JS thread (`busy`, src/testing/bridge.ts); nobody waits for
     /// its answer (id -1).
@@ -367,7 +384,7 @@
         // then settles, as the global hotkey's user only types once the panel has appeared:
         // the app has handled onShow / onHide and rendered what they changed (a hide clears
         // the query), so the field holds what the app shows, not a stale text.
-        deliver({
+        deliver(cmd, {
           if cmd == "show" { PanelManager.shared.showWindow() } else { PanelManager.shared.hideWindow() }
         }) { result in
           if case .failure = result { return done(result) }
@@ -376,7 +393,7 @@
       case "key", "type":
         // Input keeps its order with what came before it: see deliver.
         do {
-          deliver(try input(cmd, request)) { result in
+          deliver(cmd, try input(cmd, request)) { result in
             if case .success = result {
               self.keepMainLoopBusy(self.busyAfterInput)
               self.keepJSBusy(self.busyLogicAfterInput)
@@ -481,9 +498,16 @@
     ///   what came before (a render from onHide, say) are already queued ahead of the input.
     /// The input runs from the main queue, so Fabric passes on its events when the main run
     /// loop next goes idle.
-    private func deliver(_ input: @escaping () throws -> Void, _ done: @escaping (Result<Any, Error>) -> Void) {
-      askJS("caughtUp") { caughtUp in
-        if case .failure(let error) = caughtUp { return done(.failure(error)) }
+    /// If the app doesn't catch up within `inputDeadline`, the command fails and `input` never
+    /// runs: askJS drops the request, so a late answer can't deliver it into a later step.
+    private func deliver(
+      _ cmd: String, _ input: @escaping () throws -> Void, _ done: @escaping (Result<Any, Error>) -> Void
+    ) {
+      askJS("caughtUp", timeout: inputDeadline) { caughtUp in
+        if case .failure(let error) = caughtUp {
+          return done(.failure(BridgeError(
+            description: "\(cmd) not delivered: the app did not catch up with what came before it: \(error)")))
+        }
         done(Result { try input() }.map { [:] as Any })
       }
     }

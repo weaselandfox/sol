@@ -1,6 +1,6 @@
 # Sol test protocol
 
-**Version 6.** The contract between the e2e tests and any implementation of
+**Version 7.** The contract between the e2e tests and any implementation of
 Sol. The tests in `e2e/` drive Sol only through this protocol (via `e2e/driver/`), so a
 rewrite (for example a native Swift app) passes the same suite by implementing it. Spec:
 [`docs/fork/specs/00-e2e-test-suite.md`](../docs/fork/specs/00-e2e-test-suite.md).
@@ -22,6 +22,9 @@ Version 6 (spec 0, step 5) adds the launch knob `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_
 `key`, `type`, `show` and `hide` act only once the app has caught up with everything before
 them, what the app did on its own included; `show` and `hide` reply once settled.
 
+Version 7 (spec 0, step 7) adds a deadline to that wait (see *Settled*) and the launch knob
+`SOL_E2E_INPUT_DEADLINE_MS`.
+
 ## Launching
 
 The implementation is an app binary started directly (not through `open`, so several run at
@@ -37,6 +40,7 @@ once) with these arguments:
 | `-SolAppearance light\|dark` | Pinned appearance; default `light`. The system's appearance changes don't reach the app. |
 | env `SOL_E2E_BUSY_AFTER_INPUT_MS` | Optional, for `e2e/settled.test.ts`; default `0`. After each `key` and `type`, the app holds that input back from its logic for this many milliseconds, as a busy main thread does under load. Everything that waits for input must still wait for it, and input must keep its order (see *Settled*): `settled` then takes at least about that long. |
 | env `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS` | Optional, for `e2e/settled.test.ts`; default `0`. After each `key` and `type`, the app's logic is kept busy for this many milliseconds, as under load: what reaches it meanwhile waits. Input, `show` and `hide` must still keep their order (see *Settled*). |
+| env `SOL_E2E_INPUT_DEADLINE_MS` | Optional, for `e2e/settled.test.ts`; default `4000`. How long `key`, `type`, `show` and `hide` wait for the app to catch up before they fail (see *Settled*). |
 
 The driver copies the fixture (by default `default`, below) into the config root before
 launching, so the app starts from the same state `reset` gives, and fails the launch if the
@@ -80,7 +84,7 @@ depend on:
 - JS `WebSocket` connections, which bypass the network replay (Sol opens none).
 
 Once listening, the app writes `<configRoot>/e2e-bridge.json`:
-`{"port": 51234, "pid": 4242, "protocol": 6}`.
+`{"port": 51234, "pid": 4242, "protocol": 7}`.
 
 ## Transport
 
@@ -104,7 +108,7 @@ app doesn't speak fails with an error.
 
 | Command | Arguments | Result |
 |---|---|---|
-| `hello` | `token`, `protocol` | `{"protocol": 6, "app": "sol", "pid": n}` |
+| `hello` | `token`, `protocol` | `{"protocol": 7, "app": "sol", "pid": n}` |
 | `reset` | optional `fixture` (absolute path of a fixture directory), optional `files` (`{relativePath: content}`) | `{"ms": n, "lateErrors": [...]}`, once the app is back in the ready state. See *Reset*. |
 | `settled` | | `{"ms": n}`, once the app has handled everything sent before and shows the result. See *Settled*. |
 | `show` | | `{}`. Shows the panel as the global hotkey would, once the app has caught up with what came before (see *Settled*), and replies once settled: the app has handled the show and shows the result. |
@@ -182,6 +186,12 @@ outside work above: wait for its result. A client that sends a command before th
 one has replied gets no order between them. Within one `type`, the keys arrive together, as
 from a fast typist, and the order of its keys and its text changes isn't guaranteed; a test
 that needs the app to react between keys sends them as separate commands.
+
+That wait has a deadline: if the app hasn't caught up within 4 s (`SOL_E2E_INPUT_DEADLINE_MS`),
+`key`, `type`, `show` and `hide` answer with an error that says the command was not delivered
+and what the app was still waiting for. From then on the command is dropped: its input, or
+the panel's change, must never happen later, when it would land in another step or test. The
+driver waits longer than the deadline, so a test shows this error and not a missing reply.
 
 Two things `settled` (and `reset`, which uses it) does not wait for:
 
