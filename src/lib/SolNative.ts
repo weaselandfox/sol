@@ -4,8 +4,9 @@ class SolNative extends NativeEventEmitter {
 	openFile: (path: string) => void;
 	openWithFinder: (path: string) => void;
 	hideWindow: () => void;
-	// Fork: whether a hide empties the search field at once; set while one is on screen (MainInput).
-	emptiesFieldOnHide: (() => boolean) | null = null;
+	// Fork: what a hide does with the field on screen: empty it at once, and keep what is typed next
+	// although onHide comes later. Set by MainInput while there is one.
+	fieldOnHide: (() => { empty: boolean; keepTyped: boolean }) | null = null;
 	typedSinceHide: typeof global.__SolProxy.typedSinceHide;
 	getEvents: typeof global.__SolProxy.getEvents;
 	getCalendars: typeof global.__SolProxy.getCalendars;
@@ -189,8 +190,10 @@ class SolNative extends NativeEventEmitter {
 
 		this.setWindowHeight = global.__SolProxy.setHeight;
 		this.resetWindowSize = global.__SolProxy.resetWindowSize;
-		this.hideWindow = () =>
-			global.__SolProxy.hideWindow(this.emptiesFieldOnHide?.() ?? false);
+		this.hideWindow = () => {
+			const field = this.fieldOnHide?.();
+			global.__SolProxy.hideWindow(!!field?.empty, !!field?.keepTyped);
+		};
 		this.typedSinceHide = global.__SolProxy.typedSinceHide;
 		this.setShowWindowOn = module.setShowWindowOn;
 		this.useBackgroundOverlay = module.useBackgroundOverlay;

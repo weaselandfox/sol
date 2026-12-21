@@ -924,10 +924,13 @@ export const createUIStore = (root: IRootStore) => {
 			store.translationResults = [];
 			store.historyPointer = 0;
 		},
-		// Fork: the panel was hidden. This can run after text typed once Sol was shown again:
-		// that text stays (docs/fork/e2e-step5.md, "The app's guard").
+		// Fork: the panel was hidden. This can run after text typed in the search once Sol was
+		// shown again: that text stays (docs/fork/e2e-step5.md, "The app's guard").
 		onPanelHide: () => {
-			const typed = solNative.typedSinceHide() ? store.query : "";
+			const typed =
+				store.focusedWidget === Widget.SEARCH && solNative.typedSinceHide()
+					? store.query
+					: "";
 			store.onHide();
 			if (typed) {
 				store.setQuery(typed);

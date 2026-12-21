@@ -2,12 +2,52 @@
 // typed after Sol is shown again must stay, although the app may handle that text before it
 // handles the hide (docs/fork/e2e-step5.md, "The app's guard"). The app takes input as it
 // arrives here (SOL_E2E_INPUT_AT_ONCE), as from a user, and after each key or typed text its
-// logic stays busy for BUSY_MS, so all of a test's steps reach it while it is behind.
+// logic stays busy for BUSY_MS. The race is only there if hiding, showing and typing all land
+// within that time: on a machine too slow for that these tests pass without exercising it.
 
 import { describe, expect, test } from "bun:test";
-import { setupSol, waitFor } from "../driver";
+import { type Sol, setupSol, waitFor } from "../driver";
 
 const BUSY_MS = 300;
+
+/** Waits until the key pressed before it has hidden Sol. */
+const hidden = (sol: Sol) =>
+	waitFor(async () => ((await sol.window()).visible ? undefined : true), "the panel to hide");
+
+/**
+ * In the real app each hide tells the logic twice that Sol is hidden: hiding takes the keyboard
+ * from the panel, which then hides once more. Here the panel never has the keyboard, so the test
+ * hides it a second time.
+ */
+const hideAgain = (sol: Sol) => sol.hide();
+
+async function expectQuery(sol: Sol, query: string) {
+	await sol.settled();
+	expect((await sol.textsOf("search-input"))?.[0]).toBe(query);
+	expect((await sol.window()).visible).toBe(true);
+}
+
+/** Opens the item called `name`, whose own screen then shows `text`. */
+async function open(sol: Sol, name: string, text: string) {
+	await sol.type(name);
+	await sol.expectRow(0, { text: name });
+	await sol.press("enter");
+	await sol.waitForText(text);
+	await sol.settled();
+}
+
+/**
+ * Brings Sol back and types at once. After a hide the app can't fully guard (from another screen
+ * than the search, or by the hotkey) what is typed that early may be lost (docs/fork/e2e-step5.md,
+ * "Still exposed"). The old text must not come back, alone or in front of the new.
+ */
+async function expectNoOldText(sol: Sol) {
+	await hideAgain(sol);
+	await sol.show();
+	await sol.type("saf");
+	await sol.settled();
+	expect(["", "saf"]).toContain((await sol.textsOf("search-input"))?.[0] ?? "no search field");
+}
 
 describe("reopening Sol while the app is busy", () => {
 	const sol = setupSol(
@@ -15,31 +55,14 @@ describe("reopening Sol while the app is busy", () => {
 		{ env: { SOL_E2E_INPUT_AT_ONCE: "1", SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: String(BUSY_MS) } },
 	);
 
-	/** Waits until the key pressed before it has hidden Sol. */
-	const hidden = () =>
-		waitFor(async () => ((await sol().window()).visible ? undefined : true), "the panel to hide");
-
-	/**
-	 * In the real app each hide tells the logic twice that Sol is hidden: hiding takes the keyboard
-	 * from the panel, which then hides once more. Here the panel never has the keyboard, so the
-	 * test hides it a second time.
-	 */
-	const hideAgain = () => sol().hide();
-
-	async function expectQuery(query: string) {
-		await sol().settled();
-		expect((await sol().textsOf("search-input"))?.[0]).toBe(query);
-		expect((await sol().window()).visible).toBe(true);
-	}
-
 	test("after Escape, the field holds only what is typed next", async () => {
 		await sol().type("cal");
 		await sol().press("escape");
-		await hidden();
-		await hideAgain();
+		await hidden(sol());
+		await hideAgain(sol());
 		await sol().show();
 		await sol().type("saf");
-		await expectQuery("saf");
+		await expectQuery(sol(), "saf");
 		await sol().expectRow(0, { text: "Safari" }); // the query, not only the field
 	});
 
@@ -54,56 +77,119 @@ describe("reopening Sol while the app is busy", () => {
 		await sol().press("cmd+1");
 		await sol().press(key);
 		await sol().type("l");
-		await hidden();
+		await hidden(sol());
 	}
 
 	test("after Escape, text typed next isn't wiped when the app sees it before the hide", async () => {
 		await hideWithTextOnItsWay("escape");
-		await hideAgain();
+		await hideAgain(sol());
 		await sol().show();
 		await sol().type("saf");
-		await expectQuery("saf");
+		await expectQuery(sol(), "saf");
 		await sol().expectRow(0, { text: "Safari" }); // the query, not only the field
 	});
 
 	test("the same after Enter launched an app", async () => {
 		await hideWithTextOnItsWay("enter");
 		await sol().expectEffects([{ kind: "openFile", path: /Cal/ }, { kind: "hide" }]);
-		await hideAgain();
+		await hideAgain(sol());
 		await sol().show();
 		await sol().type("saf");
-		await expectQuery("saf");
+		await expectQuery(sol(), "saf");
 		await sol().expectRow(0, { text: "Safari" }); // the query, not only the field
+	});
+
+	test("Escape from the emoji picker leaves none of its text", async () => {
+		await open(sol(), "Emoji Picker", "😀");
+		await sol().type("smi");
+		await sol().settled();
+		await sol().press("cmd+1");
+		await sol().press("escape");
+		await hidden(sol());
+		await expectNoOldText(sol());
+	});
+
+	test("Escape from the scratchpad leaves none of the text that opened it", async () => {
+		await open(sol(), "Scratchpad", "Scratchpad");
+		await sol().press("cmd+1");
+		await sol().press("escape");
+		await hidden(sol());
+		await expectNoOldText(sol());
+	});
+
+	test("after a hide by the hotkey, old text isn't kept in front of what is typed next", async () => {
+		await sol().type("ca");
+		await sol().settled();
+		await sol().press("cmd+1");
+		await sol().type("l");
+		await sol().hide();
+		await expectNoOldText(sol());
 	});
 
 	test("without typing, the field is empty: Escape", async () => {
 		await sol().type("cal");
 		await sol().press("escape");
-		await hidden();
-		await hideAgain();
+		await hidden(sol());
+		await hideAgain(sol());
 		await sol().show();
-		await expectQuery("");
+		await expectQuery(sol(), "");
 		await sol().press("cmd+z"); // undo doesn't bring the old text back either
-		await expectQuery("");
+		await expectQuery(sol(), "");
 	});
 
 	test("without typing, the field is empty: the global hotkey or a click elsewhere", async () => {
 		await sol().type("cal");
 		await sol().settled();
 		await sol().hide();
-		await hideAgain();
+		await hideAgain(sol());
 		await sol().show();
-		await expectQuery("");
+		await expectQuery(sol(), "");
 	});
 
 	test("a calculator result's query is kept", async () => {
 		await sol().type("2+2");
 		await sol().settled();
 		await sol().press("escape");
-		await hidden();
-		await hideAgain();
+		await hidden(sol());
+		await hideAgain(sol());
 		await sol().show();
-		await expectQuery("2+2");
+		await expectQuery(sol(), "2+2");
 		expect(await sol().textsOf("search-temporary-result")).toEqual(["4", "2+2"]);
+	});
+});
+
+// Here the main thread is busy too, for longer than the app's logic: what is typed reaches the logic
+// only after it has handled the hide, when another screen's field is gone, and its text with it.
+describe("reopening Sol while the app and its main thread are busy", () => {
+	const sol = setupSol(
+		{ config: { searchFolders: undefined }, files: { "e2e/home/Documents/report-2026.txt": "" } },
+		{
+			env: {
+				SOL_E2E_INPUT_AT_ONCE: "1",
+				SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: String(BUSY_MS / 2),
+				SOL_E2E_BUSY_AFTER_INPUT_MS: String(BUSY_MS),
+			},
+		},
+	);
+
+	test("after Escape, the field holds only what is typed next", async () => {
+		await sol().type("cal");
+		await sol().settled();
+		await sol().press("escape");
+		await hidden(sol());
+		await hideAgain(sol());
+		await sol().show();
+		await sol().type("saf");
+		await expectQuery(sol(), "saf");
+	});
+
+	test("Enter in the file search leaves none of its text", async () => {
+		await open(sol(), "File Search", "No items");
+		await sol().type("rep");
+		await sol().waitForText("report-2026.txt");
+		await sol().settled();
+		await sol().press("enter");
+		await hidden(sol());
+		await expectNoOldText(sol());
 	});
 });

@@ -77,17 +77,18 @@ void install(jsi::Runtime &rt,
   });
 
   auto hideWindow = HOSTFN("hideWindow", []) {
-    // Fork: whether to empty the search field (PanelManager.hideWindow(emptyField:)).
+    // Fork: what to do with the text field (PanelManager.hideWindow(emptyField:keepTyped:)).
     BOOL emptyField = count > 0 && arguments[0].isBool() && arguments[0].getBool();
+    BOOL keepTyped = count > 1 && arguments[1].isBool() && arguments[1].getBool();
     dispatch_async(dispatch_get_main_queue(), ^{
       PanelManager *panelManager = [PanelManager shared];
-      [panelManager hideWindowWithEmptyField:emptyField];
+      [panelManager hideWindowWithEmptyField:emptyField keepTyped:keepTyped];
     });
 
     return {};
   });
 
-  // Fork: whether the user typed since the last hide, for the onHide handler.
+  // Fork: whether the search field holds only text typed since the last hide, for onHide.
   auto typedSinceHide = HOSTFN("typedSinceHide", []) {
     return jsi::Value([PanelManager shared].typedSinceHide);
   });

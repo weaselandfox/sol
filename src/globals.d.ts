@@ -48,7 +48,7 @@ declare const global: {
 	__SolProxy: {
 		setHeight: (height: number) => void;
 		resetWindowSize: () => void;
-		hideWindow: (emptyField?: boolean) => void;
+		hideWindow: (emptyField: boolean, keepTyped: boolean) => void;
 		typedSinceHide: () => boolean; // Fork
 		searchFilesIndexed: (
 			query: string,

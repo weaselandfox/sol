@@ -23,11 +23,15 @@ export const MainInput = observer<Props>(
 		const store = useStore();
 		const isDarkMode = store.ui.isDarkMode;
 
-		// Fork: hiding Sol empties this field, unless it shows a result (as ui.onHide does).
+		// Fork: hiding Sol empties this field, unless it shows a result (as ui.onHide does). Only the
+		// search's field is still there after the hide, so only its new text can be kept.
 		useEffect(() => {
-			solNative.emptiesFieldOnHide = () => store.ui.temporaryResult == null;
+			solNative.fieldOnHide = () => ({
+				empty: store.ui.temporaryResult == null,
+				keepTyped: store.ui.focusedWidget === Widget.SEARCH,
+			});
 			return () => {
-				solNative.emptiesFieldOnHide = null;
+				solNative.fieldOnHide = null;
 			};
 		}, [store]);
 
