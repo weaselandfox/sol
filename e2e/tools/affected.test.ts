@@ -120,6 +120,47 @@ describe("changedTests", () => {
 		}
 	});
 
+	const COMMENTED = `// Why these tests are here.
+import { test } from "bun:test";
+const url = "https://example.com"; // the fixture's
+/** Types it. */
+const type = (text: string) => text.replace(/\\/\\*/g, "");
+test("opens", () => {
+	/* first */ type(\`\${url}//a\`);
+	expect(url).toBe("https://example.com");
+});
+/** The other. */
+test("other", () => {});
+`;
+	const changedNames = (head: string) => changedTests(COMMENTED, head).tests.map((t) => t.name);
+
+	test("comments don't count: a header, a doc comment, one inside a test, added, reworded or removed", () => {
+		for (const [from, to] of [
+			["// Why these tests are here.", "// Reworded,\n// over two lines."],
+			["// Why these tests are here.\n", ""],
+			[" // the fixture's", ""],
+			["/** Types it. */", "/** Types the text. */"],
+			["/* first */ ", ""],
+			["\texpect(url)", "\t// Then:\n\texpect(url)"],
+			["/** The other. */\n", ""],
+		]) {
+			expect(COMMENTED).toContain(from);
+			expect(changedTests(COMMENTED, COMMENTED.replace(from, to))).toEqual({ tests: [], whole: false });
+		}
+	});
+
+	test("what looks like a comment in a string, a template or a regular expression is code", () => {
+		expect(changedNames(COMMENTED.replace('toBe("https://example.com")', 'toBe("https://example.org")'))).toEqual(["opens"]);
+		expect(changedNames(COMMENTED.replace("//a`", "//b`"))).toEqual(["opens"]);
+		expect(changedNames(COMMENTED.replace('url = "https://example.com"', 'url = "https://example.org"'))).toEqual(["opens", "other"]);
+		expect(changedNames(COMMENTED.replace("\\/\\*/g", "\\/\\/+/g"))).toEqual(["opens", "other"]);
+	});
+
+	test("a code change next to a comment counts", () => {
+		expect(changedNames(COMMENTED.replace("/* first */ type(", "/* second */ type(1, "))).toEqual(["opens"]);
+		expect(changedNames(COMMENTED.replace("\texpect(url)", "\t// expect(url)"))).toEqual(["opens"]);
+	});
+
 	test("an unchanged file: nothing", () => {
 		expect(changedTests(FILE, FILE).tests).toEqual([]);
 	});

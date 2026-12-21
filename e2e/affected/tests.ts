@@ -9,13 +9,13 @@ export type ParsedTest = {
 	name: string;
 	/** A regular expression source matching the full name, anchored (for `bun test -t`). */
 	pattern: string;
-	/** The test call's source, to tell a changed test. */
+	/** The test call's tokens, without comments and layout, to tell a changed test. */
 	text: string;
 };
 
 export type ParsedFile = {
 	tests: ParsedTest[];
-	/** The file without its tests, whitespace collapsed: a change here may touch every test. */
+	/** The tokens of the file outside its tests, without comments: a change here may touch every test. */
 	outside: string;
 	/** The full names of the describes. */
 	describes: Set<string>;
@@ -76,6 +76,27 @@ function nameOf(node: ts.Expression | undefined, source: ts.SourceFile): { name:
 	return { name: `\${${oneLine(node?.getText(source) ?? "")}}`, pattern: ".*" };
 }
 
+type Token = { start: number; end: number; text: string };
+
+/**
+ * The file's tokens, so neither comments nor layout count as a change. They are the parser's: a
+ * `//` or `/*` in a string, a template or a regular expression is part of its token and stays.
+ */
+function tokensOf(source: ts.SourceFile): Token[] {
+	const tokens: Token[] = [];
+	const visit = (node: ts.Node) => {
+		if (ts.isJSDoc(node)) return; // a comment, but the parser makes it a node
+		const children = node.getChildren(source);
+		if (children.length > 0) return children.forEach(visit);
+		const text = node.getText(source);
+		if (text !== "") tokens.push({ start: node.getStart(source), end: node.getEnd(), text });
+	};
+	visit(source);
+	return tokens;
+}
+
+const joined = (tokens: Token[]) => tokens.map((token) => token.text).join(" ");
+
 /** Where a call's statement starts and ends, with its `;`. */
 function statementRange(node: ts.Node, source: ts.SourceFile): [number, number] {
 	const statement = ts.isExpressionStatement(node.parent) ? node.parent : node;
@@ -85,6 +106,8 @@ function statementRange(node: ts.Node, source: ts.SourceFile): [number, number] 
 /** `known`: the describes of the file it is compared with; one that isn't among them is left out of `outside` whole. */
 export function parseTests(code: string, fileName = "test.ts", known?: Set<string>): ParsedFile {
 	const source = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+	const tokens = tokensOf(source);
+	const within = (start: number, end: number) => (token: Token) => token.start >= start && token.end <= end;
 	const tests: ParsedTest[] = [];
 	const describes = new Set<string>();
 	const ranges: [number, number][] = [];
@@ -100,7 +123,7 @@ export function parseTests(code: string, fileName = "test.ts", known?: Set<strin
 				tests.push({
 					name: parts.map((part) => part.name).join(" "),
 					pattern: `^${parts.map((part) => part.pattern).join(" ")}$`,
-					text: node.getText(source),
+					text: joined(tokens.filter(within(node.getStart(source), node.getEnd()))),
 				});
 				if (skipped === 0) ranges.push(statementRange(node, source));
 				return;
@@ -121,20 +144,15 @@ export function parseTests(code: string, fileName = "test.ts", known?: Set<strin
 		ts.forEachChild(node, visit);
 	};
 	visit(source);
-	let outside = "";
-	let at = 0;
-	for (const [start, end] of ranges) {
-		outside += code.slice(at, start);
-		at = end;
-	}
-	outside += code.slice(at);
-	return { tests, describes, outside: outside.replace(/\s+/g, " ").trim() };
+	const outside = tokens.filter((token) => !ranges.some(([start, end]) => within(start, end)(token)));
+	return { tests, describes, outside: joined(outside) };
 }
 
 /**
  * The tests of `head` that are new or changed since `base` (null: the file is new). A change
  * outside the tests (imports, helpers, the fixture) counts as a change of every test. A describe
- * only one side has is no such change: what it holds concerns its own tests alone.
+ * only one side has is no such change: what it holds concerns its own tests alone. Nor is an
+ * edit of comments or layout only.
  */
 export function changedTests(base: string | null, head: string): { tests: ParsedTest[]; whole: boolean } {
 	const now = parseTests(head);
