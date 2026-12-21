@@ -340,13 +340,14 @@ day to day: [`CLAUDE.md`](../../CLAUDE.md) → *Tests*, and [`specs/README.md`](
   nightly burn-in and sabotage run (*What CI runs when*).
 - **The acceptance lock** now covers all of the suite's tooling, next to what it held before:
   `e2e/affected/`, `scripts/e2e-*.sh`, `sabotage.sh`, `mutation.sh`, `test-affected.sh`,
-  `stryker.config.json` and the e2e workflows.
+  `stryker.config.json`, the e2e workflows and `.github/actions/setup-sol/`.
 - **Leftovers of earlier steps:**
   - `setupSol(fixture, { env })` starts the app with more environment. `settled.test.ts` uses it,
     so a failed reset there leaves artifacts too.
-  - Protocol 7: `key`, `type`, `show` and `hide` give up after 4 s when the app can't catch up,
-    say what they waited for, and are never delivered late (`e2e/PROTOCOL.md` → *Settled*). The
-    driver stops waiting after 5 s, so a test shows that error and not a missing reply.
+  - Protocol 7: `key`, `type`, `show` and `hide` give up 4 s after they arrive when the app
+    can't catch up, say what they waited for, and are never delivered late, even when the main
+    thread is blocked (`e2e/PROTOCOL.md` → *Settled*). The driver waits longer, so a test shows
+    that error and not a missing reply.
   - A quote or a ` > ` in a test name: the printed `bun test` command can be pasted back, and a
     run's report names the test right.
   - The build stamp also looks at the JS bundle. It only knew the binary's time, which a build
@@ -387,12 +388,17 @@ commits and refuses a dirty tree. The code is in `e2e/affected/`: `prove.ts` (th
    | holds on both, listed | passes on both, and is in `e2e/tools/proof-exemptions.txt` | goes on, but needs another test that is red → green |
    | green on the base | passes without the change | fails |
    | red on HEAD | fails with the change | fails |
-   | no verdict | no result on one side, the app didn't launch or reset, or bun's time limit ended the test | fails |
+   | no verdict | no result on one side, the app didn't launch or reset, or was too slow: no answer to a command in time, or bun's time limit | fails |
 
 **When interrupted** (`INT`, `TERM`, `HUP`) it puts the tree back first, then stops the build with
-everything it started, and puts HEAD's app and stamp back in `build/`. While the base is built
-there is no stamp, so even after a `kill -9` nothing takes the base's app for HEAD's; the tree is
-then dirty, and `git restore .` brings it back (delete what `git status` lists as untracked).
+everything it started, and puts HEAD's app and stamp back in `build/`; if that fails it removes the
+app and exits 2. A `kill -9` during the base's build leaves the tree dirty and may leave the
+base's app in `build/`:
+
+- `git restore .` brings the tree back (delete what `git status` lists as untracked).
+- There is no stamp then, so `check.sh`, `test-affected.sh` and the proof build again. With
+  `--no-build` the first two only warn, and a plain `bun test e2e` says nothing: run
+  `./scripts/e2e-build.sh` first.
 
 **What it can't prove:**
 
@@ -471,12 +477,29 @@ Exit 0, in 48 s with both builds and 6.5 s with both apps cached. The other case
 - **Strict on "changed".** Every test `--changed-tests` lists must go red, as spec 0 asks. The only
   way out is the locked exemption list, with a reason per test. It holds the nine tests of specs 1
   and 4 that passed when they were written ([`e2e-step3.md`](e2e-step3.md) → *Acceptance tests*).
-- **A test bun stopped at its time limit has no verdict**, because a slow machine does that too. A
-  test whose app crashes on the base counts as red, with the reason shown: the crash can be the bug.
+- **A test that was too slow has no verdict:** bun stopped it at its time limit, or the app didn't
+  answer or take a command in time. A slow machine does that too. An expectation of the driver that
+  timed out is a real red: the app answered, and never showed what the test expects. A test whose
+  app crashes on the base counts as red, with the reason shown: the crash can be the bug.
 - **The proof is a local check, not a CI job:** "done" for a feature includes it (spec 0 § G), and
   in CI it would build a second app for every pull request.
 - **The deadline has a launch knob** (`SOL_E2E_INPUT_DEADLINE_MS`) so its test doesn't have to
   wait the full 4 s.
+
+## The calculator flake (step 4)
+
+`1,5 + 1` got no result, once, before step 5's fix ([`e2e-step4.md`](e2e-step4.md) → *Still open*).
+It is the settled race ([`e2e-step5.md`](e2e-step5.md) → *The settled flake*). The same probe ran
+side by side on builds from before (3683c20) and after (558b898) that fix: ⌘A, type, `settled`,
+read, with extra `tree` and `screenshot` requests keeping the main thread busy.
+
+| | Wrong reads |
+|---|---|
+| before | 34 of 2473, one of them "no result" |
+| after | 0 of 2457 |
+
+CPU load alone doesn't trigger it: 240 of 240 passes on each at load 67–128. Its regression test is
+"typed text is handled and on screen before settled replies" in `e2e/settled.test.ts`.
 
 ## Acceptance evidence
 

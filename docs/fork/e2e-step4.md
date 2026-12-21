@@ -411,8 +411,8 @@ Other runs:
   In CI, `main` rebuilds it and branches restore it ([`e2e-step7.md`](e2e-step7.md), Part 2).
 - One flake seen: `calculator.test.ts` "decimal points and decimal commas that are unambiguous"
   got no result for `1,5 + 1` once, in the plain build at load 12 (step 3's test and driver,
-  unchanged here). It passed in every other run, including the 20× burn-in; worth a look if
-  it comes back.
+  unchanged here). It passed in every other run, including the 20× burn-in. Found since: it is
+  the settled race, fixed in step 5 ([`e2e-step7.md`](e2e-step7.md) → *The calculator flake*).
 - The timings above are few samples on a shared, busy Mac; repeat the plain vs.
   instrumented comparison on a quiet machine (or in CI) before relying on the exact cost.
 - Small selections are dominated by app launches (one per selected file, ~0.8 s) and by
