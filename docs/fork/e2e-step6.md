@@ -157,8 +157,7 @@ Each patch starts with a comment saying what it breaks (text before the first `d
 which `git apply` ignores), was made with `git diff -U1` from the worktree, and applies to
 `origin/main` (8c255cf, steps 4 and 5 included; first made on 3683c20). Red counts from the
 full run on that base (105 tests, random order). Earlier runs had the same counts except:
-`config-root-ignored` 93 (95 tests) and 100 (101 tests), `enter-not-swallowed` 58 and 66,
-`copied-result-garbled` 3 (before step 5's `settled` test):
+`config-root-ignored` 93 (95 tests) and 100 (101 tests), `enter-not-swallowed` 58 and 66:
 
 | Patch | Breaks | Red | Red tests |
 |---|---|---|---|

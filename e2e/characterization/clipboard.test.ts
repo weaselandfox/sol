@@ -1,7 +1,7 @@
 // Characterization (spec 0, step 3): clipboard history, as Sol behaves today, bugs included
 // (marked "Today:"). Copies come from copying a calculator result; `settled` runs the
 // app's clipboard check, so a copy is in the history without waiting for its 1 s poller.
-// What a result copies is read back, not written out: spec 2 changes it ("4 (2+2)" → "4").
+// What a result copies is read back, not written out: calculator.test.ts checks that text.
 
 import { describe, expect, test } from "bun:test";
 import { setupSol } from "../driver";

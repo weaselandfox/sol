@@ -45,8 +45,7 @@ describe("reset", () => {
 			{ kind: "hide" },
 			{ kind: "toast", text: /Copied/ },
 		]);
-		// "9 (3*3)" today, "9" under spec 2.
-		expect(await sol().clipboard()).toMatch(/^9( |$)/);
+		expect(await sol().clipboard()).toBe("9");
 	});
 
 	test("fails when test errors arrive after the previous test ended", async () => {
