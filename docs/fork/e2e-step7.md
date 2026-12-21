@@ -565,8 +565,8 @@ Red→green proof (§ F): the demo above, repeated on the final code after the r
 - **`click` has no deadline from arrival**, unlike `key`, `type`, `show` and `hide`: it settles
   first, so with the main thread blocked past the driver's 5 s it could still click late, into a
   later step. Not seen; the fix is the same as protocol 7's.
-- **Two known sabotage survivors** (above).
-- **The search race real users could in principle hit** ([`e2e-step5.md`](e2e-step5.md) → *The
-  search flake*): the test seam is fixed, the app isn't. The guard (`onHide` doesn't clear the query
-  when the panel is visible again) is a change to the app, for the maintainer to decide.
+- **Two known sabotage survivors** (above). The maintainer accepted both on 2026-12-21: no action.
+- **The search race for real users** is fixed in the app for hides that JS starts (Enter, Escape);
+  hides that native starts can still leave old text in front of new text while JS is busy
+  ([`e2e-step5.md`](e2e-step5.md) → *The app's guard*).
 - The workflows were checked with a YAML parser and the tests above, not with `actionlint`.
