@@ -195,7 +195,7 @@ the command was not delivered and what the app was still waiting for. From then 
 is dropped: its input, or the panel's change, must never happen later, when it would land in
 another step or test. Both hold while the main thread is blocked too, so the clock and the answer
 can't depend on it. The driver waits longer than the deadline, so a test shows this error and not
-a missing reply.
+a missing reply. `click` has no such deadline yet.
 
 Two things `settled` (and `reset`, which uses it) does not wait for:
 

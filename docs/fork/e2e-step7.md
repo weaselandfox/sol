@@ -427,11 +427,13 @@ head: 1 ran, 0 failed (1.4 s; build/e2e-prove/head.log)
 == red→green proof made: 1 of 1 tests went red → green
 ```
 
-Exit 0, in 48 s with both builds and 6.5 s with both apps cached. The other cases:
+Exit 0, in 48 s with both builds and 6.5 s with both apps cached. Repeated on the final code (the
+same change, on a base with these docs): the same verdict and reason. The other cases:
 
 | Case | Result |
 |---|---|
 | A second test, "2+2 shows 4", which passes already | exit 1: "NOT PROVED, green on the base"; the first is still red → green |
+| A test that fails with the change too (final code; the test itself was wrong) | exit 1: "NOT PROVED, red on the head" |
 | No test changed | exit 1: "no new or changed e2e tests since the base" |
 | A base whose bridge speaks protocol 99 | exit 2: "protocol 7 not supported; this app speaks 99" |
 | This branch against `origin/main` | exit 2: the base speaks protocol 6 |
@@ -514,17 +516,18 @@ Runner numbers are from GitHub's `xcode-27` image.
 | Criterion (spec 0) | Met | Evidence |
 |---|---|---|
 | `check.sh` selects through the coverage map; an unmapped code file forces a full run; docs only runs smoke | yes | `check.sh` on de3ac57: all checks passed (112 of 112 e2e tests in 62.9 s, median 202 ms; map rebuilt; 9 changed tests 20×, 180 of 180). `--plan --base HEAD` with one edit each: `translator.ts` 25 of 112 tests; `weather.ts` all 112 ("not in the map"); `analysis.md` 11, the smoke set |
-| Full suite under 2 min, median under 0.5 s | yes | 20 local runs: 61–65 s for 112 tests, median 193–225 ms a run. On a runner 84–126 s, median 351–502 ms (its first run, 126 s and 502 ms, was just over both limits, which are about the Mac) |
+| Full suite under 2 min, median under 0.5 s | yes | 20 local runs: 61–65 s for 112 tests, median 193–225 ms a run. On a runner the burn-in's runs took 84–126 s, median 351–502 ms, and other full runs that day 119–127 s: a few just over the limits, which are about the Mac |
 | The user keeps working: no focus, keys, `~/.config/sol` or clipboard touched | yes | `spike.test.ts` samples the frontmost app and fails if an instance ever was it or had a key window; private pasteboard and recorded effects (`PROTOCOL.md`); the driver refuses the real config root (`guardConfigRoot`) |
 | Zero flakes: 20 consecutive full runs in random order | yes | Local, `e2e-burnin.sh 20` on 2445114: 20 of 20 runs, 2240 of 2240 tests. Runner, on 16a81b6: 20 of 20, 2200 of 2200 ([50790599837](https://github.com/weaselandfox/sol/actions/runs/50790599837)). The flakes seen earlier are explained and fixed (settled, search, calculator) |
-| Every sabotage patch turns the suite red | **9 of 11** | Same nightly run: 9 red (2 to 109 failing tests), 2 known survivors, `loadingbar-js-driver` and `reset-skips-index-wait`: races no black-box test catches reliably ([`e2e-step6.md`](e2e-step6.md) → *The two known survivors*) |
+| Every sabotage patch turns the suite red | **9 of 11** | Same nightly run, on 16a81b6, so before the bridge's deadline fix (4d50760); the first nightly on `main` runs the set on the final bridge. 9 red (2 to 109 failing tests), 2 known survivors, `loadingbar-js-driver` and `reset-skips-index-wait`: races no black-box test catches reliably ([`e2e-step6.md`](e2e-step6.md) → *The two known survivors*) |
 | Acceptance tests for specs 1–5 exist and fail for the right reason | yes | `bun test e2e/acceptance --path-ignore-patterns=`: 26 of 35 fail, 9 pass, as step 3 recorded with the reason per spec ([`e2e-step3.md`](e2e-step3.md)). The 9 already hold today; they are the exemptions of `--prove` |
 | Characterization tests for every area in § C; `@smoke` under 15 s | yes | 11 files in `e2e/characterization/`; `e2e-run.sh e2e -t @smoke`: 11 tests in 10.8 s |
 | No test imports `src/` or asserts on `state`; `PROTOCOL.md` is complete | yes | `check.sh` rejects both. `PROTOCOL.md` describes protocol 7. That a native app can run the suite from it alone is untested until one exists |
 | CI on pull requests, `main` and nightly, green | **partly** | Branch pushes: [50790601359](https://github.com/weaselandfox/sol/actions/runs/50790601359), [50794485112](https://github.com/weaselandfox/sol/actions/runs/50794485112), both green on their first try. Nightly jobs green, dispatched on the branch (above). `main` runs once this lands. No pull request has run it yet (spec 0 lands without one): it calls the same jobs as a push, so the first pull request is its first test |
 | The bridge isn't in a Release build | yes, the native side | A Release build of de3ac57 (unsigned): 0 `E2EBridge` symbols and no `SolBridgePort` string in its binaries, against 749 and 2 in the E2E app, so it opens no port. `check.sh` checks on every run that `SOL_E2E` is set in the E2E configuration only. The JS half (`src/testing/`) is in every bundle, as designed ([`e2e-step2.md`](e2e-step2.md)): `install.ts` starts it only when the native side says it is the E2E build |
 
-Red→green proof (§ F): the demo above. OS smoke: 4 of 4 in both branch runs.
+Red→green proof (§ F): the demo above, repeated on the final code after the review's fixes: exit 0,
+1 of 1 red → green. OS smoke: 4 of 4 in both branch runs.
 
 ## Still open after part 2
 
