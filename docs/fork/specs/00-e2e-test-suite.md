@@ -1,6 +1,6 @@
 # 0. End-to-end test suite (before everything else)
 
-**Status:** done (on `main`, 2026-12-21). Acceptance evidence: [`../e2e-step7.md`](../e2e-step7.md) → *Acceptance evidence*. Not fully met: 9 of 11 sabotage patches turn the suite red (two known survivors no black-box test catches reliably), and no pull request has run the CI yet. Steps: spike result in [`../e2e-spike.md`](../e2e-spike.md), step 2 in [`../e2e-step2.md`](../e2e-step2.md), step 3 in [`../e2e-step3.md`](../e2e-step3.md), step 4 in [`../e2e-step4.md`](../e2e-step4.md), step 5 in [`../e2e-step5.md`](../e2e-step5.md), step 6 in [`../e2e-step6.md`](../e2e-step6.md), step 7 in [`../e2e-step7.md`](../e2e-step7.md), protocol in [`../../../e2e/PROTOCOL.md`](../../../e2e/PROTOCOL.md). Specs 1–5 can start.
+**Status:** done (on `main`, 2026-12-21). Acceptance evidence: [`../e2e-step7.md`](../e2e-step7.md) → *Acceptance evidence*. Not fully met: 9 of 11 sabotage patches turn the suite red (two known survivors no black-box test catches reliably). Steps: spike result in [`../e2e-spike.md`](../e2e-spike.md), step 2 in [`../e2e-step2.md`](../e2e-step2.md), step 3 in [`../e2e-step3.md`](../e2e-step3.md), step 4 in [`../e2e-step4.md`](../e2e-step4.md), step 5 in [`../e2e-step5.md`](../e2e-step5.md), step 6 in [`../e2e-step6.md`](../e2e-step6.md), step 7 in [`../e2e-step7.md`](../e2e-step7.md), protocol in [`../../../e2e/PROTOCOL.md`](../../../e2e/PROTOCOL.md). Specs 1–5 can start.
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # 1. Calculator: any mix of commas and dots
 
-**Status:** todo
+**Status:** done (PR #6)
 
 ## Goal
 
@@ -27,6 +27,10 @@ style (`1,234.5`), and the result comes back in the style typed.
    - followed by any other number of digits → decimal: `1,5` = 1.5, `1.25` = 1.25,
      `3,14159` = 3.14159.
    - Exception: a leading zero means decimal: `0,125` = `0.125` = 0.125.
+   - Exception: so do more than three digits before the separator, which can't be a group of
+     thousands: `1234.567` = 1234.567 (decided on 2026-12-21). With more separators such a
+     number doesn't add up and gives no result (`1234,567.8`), like `1.2.3`.
+   - Exception: so does an exponent after the number: `1.234e3` = 1234 (added while building).
 3. **One kind of separator, used more than once** (`1.000.000`, `1,000,000`): thousands.
 4. Each number in an expression is read on its own: `1.000 + 2,5` = 1002.5.
 5. **Result style: like I typed it.** If the query's decimals use a comma, the result uses a
@@ -34,7 +38,9 @@ style (`1,234.5`), and the result comes back in the style typed.
    thousands or none), use the comma if a comma appeared as decimal anywhere, otherwise a dot.
    **No thousands separators in the result** (`1.000 * 3` → `3000`).
 6. **Unit conversions use the same number rules** (one shared parser), and show their numbers in
-   the same style: `1,5 m to ft` converts 1.5 m and shows `4,92 ft`.
+   the same style: `1,5 m to ft` converts 1.5 m and shows `4,92 ft`. The converted value has two
+   decimals, or four significant digits below 1: `1 ft to m` shows `0.3048`, `1 mm to m` `0.001`
+   (decided on 2026-12-21).
 7. Function-argument commas must keep working where expr-eval uses them (`max(1, 2)`: a comma
    followed by a space is an argument separator, not a decimal).
 

@@ -173,6 +173,7 @@ full run on that base (105 tests, random order). Earlier runs had the same count
 | `clipboard-history-not-recorded` | Copied text no longer enters the clipboard history (`clipboard.store.tsx`) | 4 | the four clipboard-history tests that copy |
 | `quick-link-not-saved` | Create in the quick-link form saves nothing (`createCustomItem`) | 2 | create: the form adds a quick link…; settings… survive a relaunch |
 | `no-web-search-fallback` | Enter with no results no longer searches the web (only ⌘Enter does) | 8 | the four web-search fallback tests that press Enter; Up recalls the last query; settings: the search engine…; reset after a hidden panel… |
+| `three-digits-read-as-decimals` | One separator before three digits is a decimal one again, so `1.000` is 1 (`findDecimalSeparator`; added with spec 1, 2026-12-21, 138 tests) | 5 | calculator: thousands separators are read…, a separator after more than three digits…; spec 1: `1.000 * 3`, `2,500 / 2`, `1.000 + 2,5` |
 
 Choices the task left open:
 

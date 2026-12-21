@@ -1,15 +1,17 @@
 # The e2e suite's triggers (spec 0 § G; docs/fork/e2e-step7.md, "Part 2"):
-#   push to fork/**, pull requests   the affected tests, and the OS smoke
+#   pull requests                    the affected tests, and the OS smoke
 #   push to main                     every test (which refreshes the coverage map), and the OS smoke
 #   nightly, on main                 a 20-run burn-in and the sabotage set, side by side
 #   by hand, on any ref              every test and the OS smoke, or (nightly: true) the nightly jobs
+# A branch without a pull request runs nothing by itself (dispatch it by hand): running on its pushes
+# too would run every pull request's branch twice.
 # The jobs are in e2e-jobs.yml and e2e-nightly.yml. Only on this repository, not on forks of it.
 # Text a pull request controls (branch names, titles) never goes into a `run:`.
 name: E2E
 
 on:
   push:
-    branches: ["fork/**", "main"]
+    branches: ["main"]
   pull_request:
   schedule:
     - cron: "17 2 * * *" # 02:17 UTC, off the busy full hour

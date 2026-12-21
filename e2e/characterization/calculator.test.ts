@@ -38,39 +38,43 @@ describe("calculator", () => {
 		expect(await result("1.234,5 + 1")).toEqual(["1235,5", "1.234,5 + 1"]);
 	});
 
-	test("Today: thousands separators are misread or give no result (spec 1)", async () => {
-		// A comma before three digits is read as a decimal comma, a point as a decimal point.
-		expect(await result("2,500 / 2")).toEqual(["1,25", "2,500 / 2"]);
-		expect(await result("1.000 * 3")).toEqual(["3", "1.000 * 3"]);
-		// Mixed or repeated separators give no result at all.
-		expect(await result("1,234.5 + 1")).toBeUndefined();
-		expect(await result("1.000.000 / 4")).toBeUndefined();
+	test("thousands separators are read, and left out of the result", async () => {
+		expect(await result("2,500 / 2")).toEqual(["1250", "2,500 / 2"]);
+		expect(await result("1.000 * 3")).toEqual(["3000", "1.000 * 3"]);
+		expect(await result("1,234.5 + 1")).toEqual(["1235.5", "1,234.5 + 1"]);
+		expect(await result("1.000.000 / 4")).toEqual(["250000", "1.000.000 / 4"]);
+	});
+
+	test("a separator after more than three digits is the decimal one", async () => {
+		expect(await result("1234,567 + 1,000")).toEqual(["2234,567", "1234,567 + 1,000"]);
 	});
 });
 
 describe("unit and timezone conversion", () => {
-	test("Today: a unit conversion shows both sides, at full precision (spec 1)", async () => {
+	test("a unit conversion shows both sides, the result with two decimals", async () => {
 		await sol().type("1 m to ft");
-		await sol().expectElement("search-temporary-result", { text: "3.28084" });
+		await sol().expectElement("search-temporary-result", { text: "3.28" });
 		expect(await sol().textsOf("search-temporary-result")).toEqual([
 			"M",
 			"1",
 			"→",
 			"FT",
-			"3.28084",
+			"3.28",
 		]);
 	});
 
-	test("Today: units of length, mass and temperature, with `to` and `in`, at full precision (spec 1)", async () => {
-		expect(await result("100 km in miles")).toEqual(["KM", "100", "→", "MI", "62.137121"]);
-		expect(await result("5 kg to lb")).toEqual(["KG", "5", "→", "LB", "11.023122"]);
+	test("units of length, mass and temperature, with `to` and `in`", async () => {
+		expect(await result("100 km in miles")).toEqual(["KM", "100", "→", "MI", "62.14"]);
+		expect(await result("5 kg to lb")).toEqual(["KG", "5", "→", "LB", "11.02"]);
 		expect(await result("100 c to f")).toEqual(["C", "100", "→", "F", "212"]);
 		expect(await result("32 f to c")).toEqual(["F", "32", "→", "C", "0"]);
-		expect(await result("1.5 m to ft")).toEqual(["M", "1.5", "→", "FT", "4.92126"]);
+		expect(await result("1.5 m to ft")).toEqual(["M", "1.5", "→", "FT", "4.92"]);
+		expect(await result("1 mm to m")).toEqual(["MM", "1", "→", "M", "0.001"]);
+		expect(await result("1 ft to m")).toEqual(["FT", "1", "→", "M", "0.3048"]);
 	});
 
-	test("Today: a decimal comma in a unit conversion is dropped (spec 1)", async () => {
-		expect(await result("1,5 m to ft")).toEqual(["M", "15", "→", "FT", "49.2126"]);
+	test("a decimal comma in a unit conversion is read, and used in the result", async () => {
+		expect(await result("1,5 m to ft")).toEqual(["M", "1,5", "→", "FT", "4,92"]);
 	});
 
 	test("a time converts between two named zones, on the fixture's date", async () => {
@@ -100,12 +104,12 @@ describe("copying a result", () => {
 		expect(await sol().clipboard()).toBe("4 (2+2)");
 	});
 
-	test("Today: a unit conversion copies the whole equation, at full precision (specs 1 and 2)", async () => {
+	test("Today: a unit conversion copies the whole equation, as displayed (spec 2)", async () => {
 		await sol().type("1 m to ft");
-		await sol().expectElement("search-temporary-result", { text: "3.28084" });
+		await sol().expectElement("search-temporary-result", { text: "3.28" });
 		await sol().press("enter");
 		await sol().expectEffects([{ kind: "toast", text: "Copied to clipboard" }]);
-		expect(await sol().clipboard()).toBe("1 m = 3.28084 ft");
+		expect(await sol().clipboard()).toBe("1 m = 3.28 ft");
 	});
 
 	test("Today: a timezone conversion copies both sides (spec 2)", async () => {
