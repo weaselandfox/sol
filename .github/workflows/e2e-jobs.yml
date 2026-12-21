@@ -1,18 +1,22 @@
-# The e2e jobs (spec 0, step 7; docs/fork/e2e-step7.md), reusable: e2e.yml calls them on pushes
-# to fork/** branches and by hand, and later triggers (pull requests, main, nightly) call the
-# same file.
-#   suite     builds the E2E app and runs the contract suite (bun test e2e, acceptance excluded)
+# The e2e jobs (spec 0, step 7; docs/fork/e2e-step7.md), reusable: e2e.yml says when they run.
+#   suite     the e2e gates, then the tests the change affects, or all of them (`full`), against
+#             a fresh E2E app (scripts/test-affected.sh: unit tests and burn-in included)
 #   os-smoke  builds the Debug app and drives it with real macOS input (e2e/os/, CI only)
 # Standard GitHub-hosted runners only (never self-hosted: the repo is public), no secrets.
 #
 # DerivedData caches (1.5 GB each) are saved only from main: GitHub scopes caches per branch,
 # and every branch can restore main's. Their key holds Xcode's build number, the month (so
-# they are rebuilt monthly instead of growing) and the dependency files.
+# they are rebuilt monthly instead of growing) and the dependency files. The coverage map has a
+# small cache of its own, one per commit on main; every branch selects by the newest one.
 name: E2E jobs
 
 on:
   workflow_call:
     inputs:
+      full:
+        description: Run every e2e test, not only the affected ones, and rebuild the coverage map.
+        type: boolean
+        default: false
       os-rerun-each:
         description: Passes of the OS smoke file (bun --rerun-each).
         type: number
@@ -31,6 +35,9 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
   LANG: en_US.UTF-8
   LC_ALL: en_US.UTF-8
+  # Compilation caching: Xcode keys compiles by their inputs' content, so the cached DerivedData
+  # still pays off with a fresh checkout's new file times.
+  SOL_E2E_BUILD_SETTINGS: COMPILATION_CACHE_ENABLE_CACHING=YES
 
 jobs:
   suite:
@@ -41,9 +48,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the selection and the acceptance lock compare with the merge base
+
+      - name: Base (origin/main)
+        run: |
+          git rev-parse --verify --quiet origin/main ||
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          echo "merge base with origin/main: $(git merge-base HEAD origin/main)"
 
       - uses: ./.github/actions/setup-sol
         id: setup
+
+      - name: E2E gates
+        run: ./scripts/e2e-gates.sh
 
       - name: Restore DerivedData (E2E)
         id: derived-data
@@ -53,10 +70,22 @@ jobs:
           key: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
           restore-keys: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-
 
+      # DerivedData is all of build/, so it may bring an older map and the stamp of the app it was
+      # saved with: both go, and the newest map comes from its own cache.
+      - name: Drop the coverage map that came with DerivedData
+        run: rm -rf build/e2e-coverage
+
+      - name: Restore the coverage map (main's newest)
+        if: ${{ !inputs.full }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/e2e-coverage/map.json
+          key: e2e-coverage-map-v1-${{ github.sha }}
+          restore-keys: e2e-coverage-map-v1-
+
+      # On its own, so DerivedData is saved before a test can fail; the next step tests this app.
       - name: Build the E2E app
-        # Compilation caching: Xcode keys compiles by their inputs' content, so the cached
-        # DerivedData still pays off with a fresh checkout's new file times.
-        run: ./scripts/e2e-build.sh COMPILATION_CACHE_ENABLE_CACHING=YES
+        run: ./scripts/test-affected.sh --build-only
 
       - name: Save DerivedData (E2E, main only)
         if: steps.derived-data.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
@@ -65,10 +94,18 @@ jobs:
           path: build
           key: ${{ steps.derived-data.outputs.cache-primary-key }}
 
-      - name: E2E suite (bun test e2e)
-        run: |
-          mkdir -p build/ci-artifacts/suite
-          bun test e2e --reporter=junit --reporter-outfile=build/ci-artifacts/suite/junit.xml
+      - name: ${{ inputs.full && 'Every test' || 'Affected tests' }} (scripts/test-affected.sh)
+        env:
+          FULL: ${{ inputs.full && '--full' || '' }}
+        run: ./scripts/test-affected.sh $FULL
+
+      # Only a passing full run writes a map. Only main's: a branch's cache is its own anyway.
+      - name: Save the coverage map (main only)
+        if: github.ref == 'refs/heads/main' && inputs.full
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/e2e-coverage/map.json
+          key: e2e-coverage-map-v1-${{ github.sha }}
 
       - name: Collect failure artifacts
         if: failure()
@@ -86,6 +123,8 @@ jobs:
           path: |
             build/ci-artifacts/suite
             build/e2e-artifacts
+            build/e2e-coverage/run
+            !build/e2e-coverage/run/profiles/**
           if-no-files-found: ignore
           retention-days: 14
 

@@ -24,7 +24,9 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
-DERIVED=build/sabotage
+# A CI runner has no other user of build/: there $SOL_SABOTAGE_DERIVED=build starts from the
+# cached derived data instead of a cold build (and leaves a sabotaged app in build/).
+DERIVED=${SOL_SABOTAGE_DERIVED:-build/sabotage}
 # Our own output, apart from xcodebuild's (its derived data has a Logs/ folder, the same
 # folder as logs/ on a case-insensitive disk). Both are replaced on every run.
 LOGS=$DERIVED/sabotage-logs
@@ -219,8 +221,9 @@ mkdir -p "$LOGS" "$RUNS"
 # Builds the E2E app into build/sabotage. $1: log name.
 build() {
   log=$LOGS/$1.build.log
+  # shellcheck disable=SC2086 # one word per setting (as scripts/e2e-build.sh)
   run "$log" xcodebuild -workspace macos/sol.xcworkspace -scheme e2e -configuration E2E \
-    -derivedDataPath "$DERIVED" build || {
+    -derivedDataPath "$DERIVED" ${SOL_E2E_BUILD_SETTINGS:-} build || {
     grep -E "error:" "$log" | grep -v "CoreSimulator\|CoreDevice" | sort -u | head -10 | sed 's/^/    /'
     return 1
   }

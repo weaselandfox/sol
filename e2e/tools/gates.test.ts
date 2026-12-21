@@ -332,6 +332,7 @@ describe("acceptance lock", () => {
 	test("the selection and every script of the suite's tooling are locked", () => {
 		const { root, commit } = repo();
 		const locked = [
+			".github/workflows/e2e-jobs.yml",
 			"e2e/affected/select.ts",
 			"scripts/e2e-build.sh",
 			"scripts/e2e-os.sh",
@@ -342,7 +343,7 @@ describe("acceptance lock", () => {
 			"scripts/test-affected.sh",
 		];
 		write(root, Object.fromEntries(locked.map((file) => [file, "weakened\n"])));
-		write(root, { "scripts/install-local.sh": "echo open\n" });
+		write(root, { "scripts/install-local.sh": "echo open\n", ".github/workflows/secret-scan.yml": "open\n" });
 		commit("Feature");
 		const problems = checkAcceptance(root).problems;
 		expect(problems.filter((p) => p.includes(": locked")).map((p) => p.split(": locked")[0])).toEqual(locked);

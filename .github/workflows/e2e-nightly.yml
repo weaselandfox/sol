@@ -1,0 +1,101 @@
+# The nightly e2e jobs (spec 0 § E, § F; docs/fork/e2e-step7.md, "Part 2"), reusable: e2e.yml calls
+# them every night on main, and by hand on any ref (its `nightly` input).
+#   burn-in   20 full runs in random order, each with its own seed; all must pass
+#   sabotage  each patch in e2e/sabotage/ must turn the suite red
+# Both start from main's DerivedData (e2e-jobs.yml saves it) and save nothing. Standard
+# GitHub-hosted runners only (never self-hosted: the repo is public), no secrets.
+name: E2E nightly jobs
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # As in e2e-jobs.yml.
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
+  SOL_E2E_BUILD_SETTINGS: COMPILATION_CACHE_ENABLE_CACHING=YES
+
+jobs:
+  burn-in:
+    name: Burn-in (20 full runs)
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-sol
+        id: setup
+
+      - name: Restore DerivedData (E2E)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build
+          key: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
+          restore-keys: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-
+
+      - name: Build the E2E app
+        run: ./scripts/e2e-build.sh
+
+      - name: Burn-in (scripts/e2e-burnin.sh 20)
+        env:
+          SOL_E2E_BURNIN_LOGS: build/ci-artifacts/burn-in
+        run: ./scripts/e2e-burnin.sh 20
+
+      - name: Collect crash reports
+        if: failure()
+        run: cp ~/Library/Logs/DiagnosticReports/sol* build/ci-artifacts/burn-in/ 2>/dev/null || true
+
+      # Also when it passes: the seeds and times of the 20 runs.
+      - name: Upload the runs' logs and failure artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-burn-in-${{ github.run_attempt }}
+          path: |
+            build/ci-artifacts/burn-in
+            build/e2e-artifacts
+          if-no-files-found: ignore
+          retention-days: 14
+
+  sabotage:
+    name: Sabotage set
+    runs-on: xcode-27
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-sol
+        id: setup
+
+      - name: Restore DerivedData (E2E)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build
+          key: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
+          restore-keys: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-
+
+      - name: Sabotage set (scripts/sabotage.sh)
+        env:
+          SOL_SABOTAGE_DERIVED: build # the restored derived data, instead of a cold build/sabotage
+        run: ./scripts/sabotage.sh
+
+      # Also when it passes: which tests each patch turned red. The runs' folders hold a failure's
+      # artifacts for every red test, so only the reports are kept.
+      - name: Upload the logs and reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-sabotage-${{ github.run_attempt }}
+          path: |
+            build/sabotage-logs
+            build/runs/*/junit*.xml
+          if-no-files-found: ignore
+          retention-days: 14

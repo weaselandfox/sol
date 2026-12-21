@@ -1,13 +1,24 @@
-# Runs the e2e jobs (e2e-jobs.yml) on every push to a fork/** branch, and by hand. Dispatch it
-# on main to seed the DerivedData caches every branch restores (docs/fork/e2e-step7.md).
-# Phase 2 adds pull requests, main and a nightly run by calling the same jobs.
+# The e2e suite's triggers (spec 0 § G; docs/fork/e2e-step7.md, "Part 2"):
+#   push to fork/**, pull requests   the affected tests, and the OS smoke
+#   push to main                     every test (which refreshes the coverage map), and the OS smoke
+#   nightly, on main                 a 20-run burn-in and the sabotage set, side by side
+#   by hand, on any ref              every test and the OS smoke, or (nightly: true) the nightly jobs
+# The jobs are in e2e-jobs.yml and e2e-nightly.yml. Only on this repository, not on forks of it.
+# Text a pull request controls (branch names, titles) never goes into a `run:`.
 name: E2E
 
 on:
   push:
-    branches: ["fork/**"]
+    branches: ["fork/**", "main"]
+  pull_request:
+  schedule:
+    - cron: "17 2 * * *" # 02:17 UTC, off the busy full hour
   workflow_dispatch:
     inputs:
+      nightly:
+        description: Run the nightly jobs (burn-in and sabotage set) instead of the suite
+        type: boolean
+        default: false
       os_rerun_each:
         description: Passes of the OS smoke file (bun --rerun-each)
         type: number
@@ -20,15 +31,24 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces the run of an older one, except on main, whose every run may refresh the
+# map and the caches. Nightly jobs have a group of their own, so no push stops them. (The event's
+# inputs are strings, so 'false' can't pass for true.)
 concurrency:
-  group: e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: e2e-${{ (github.event_name == 'schedule' || github.event.inputs.nightly == 'true') && 'nightly-' || '' }}${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'schedule' || github.event.inputs.nightly == 'true') }}
 
 jobs:
   e2e:
+    if: github.repository == 'weaselandfox/sol' && github.event_name != 'schedule' && github.event.inputs.nightly != 'true'
     uses: ./.github/workflows/e2e-jobs.yml
     # A dispatched input arrives as a string ('20', 'true'); fromJSON types it for the
-    # workflow_call inputs. A push has no inputs: the defaults apply.
+    # workflow_call inputs. Other events have no inputs: the defaults apply.
     with:
+      full: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
       os-rerun-each: ${{ fromJSON(inputs.os_rerun_each || '1') }}
       os-random: ${{ fromJSON(inputs.os_random || 'false') }}
+
+  nightly:
+    if: github.repository == 'weaselandfox/sol' && (github.event_name == 'schedule' || github.event.inputs.nightly == 'true')
+    uses: ./.github/workflows/e2e-nightly.yml
