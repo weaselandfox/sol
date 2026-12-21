@@ -1,6 +1,8 @@
 import { Assets } from "assets";
 import clsx from "clsx";
+import { solNative } from "lib/SolNative";
 import { observer } from "mobx-react-lite";
+import { useEffect } from "react";
 import { DevSettings, Image, Text, TouchableOpacity, View } from "react-native";
 import { TextInput } from "react-native-macos";
 import { useStore } from "store";
@@ -20,6 +22,19 @@ export const MainInput = observer<Props>(
 	({ placeholder = "Search your mac...", showBackButton, hideIcon, testID }) => {
 		const store = useStore();
 		const isDarkMode = store.ui.isDarkMode;
+
+		// Fork: hiding Sol empties this field, unless it shows a result (as ui.onHide does). Only the
+		// search's field is still there after the hide, so only its new text can be kept.
+		useEffect(() => {
+			solNative.fieldOnHide = () => ({
+				empty: store.ui.temporaryResult == null,
+				keepTyped: store.ui.focusedWidget === Widget.SEARCH,
+			});
+			return () => {
+				solNative.fieldOnHide = null;
+			};
+		}, [store]);
+
 		const reloadApp = async () => {
 			DevSettings.reload();
 		};

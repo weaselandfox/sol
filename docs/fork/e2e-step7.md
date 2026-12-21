@@ -481,8 +481,9 @@ Without `main`'s DerivedData (the first night of a month) each should take about
 ## Decisions in part 2
 
 - **Strict on "changed".** Every test `--changed-tests` lists must go red, as spec 0 asks. The only
-  way out is the locked exemption list, with a reason per test. It holds the nine tests of specs 1
-  and 4 that passed when they were written ([`e2e-step3.md`](e2e-step3.md) → *Acceptance tests*).
+  way out is the locked exemption list, with a reason per test: tests that passed when they were
+  written and guard what must not break, such as nine of specs 1 and 4
+  ([`e2e-step3.md`](e2e-step3.md) → *Acceptance tests*).
 - **A test that was too slow has no verdict:** bun stopped it at its time limit, or the app didn't
   answer or take a command in time. A slow machine does that too. An expectation of the driver that
   timed out is a real red: the app answered, and never showed what the test expects. A test whose
@@ -565,8 +566,10 @@ Red→green proof (§ F): the demo above, repeated on the final code after the r
 - **`click` has no deadline from arrival**, unlike `key`, `type`, `show` and `hide`: it settles
   first, so with the main thread blocked past the driver's 5 s it could still click late, into a
   later step. Not seen; the fix is the same as protocol 7's.
-- **Two known sabotage survivors** (above).
-- **The search race real users could in principle hit** ([`e2e-step5.md`](e2e-step5.md) → *The
-  search flake*): the test seam is fixed, the app isn't. The guard (`onHide` doesn't clear the query
-  when the panel is visible again) is a change to the app, for the maintainer to decide.
+- **Two known sabotage survivors** (above). The maintainer accepted both on 2026-12-21: no action.
+- **The search race for real users** is fixed in the app for Enter and Escape in the search, unless
+  a result is showing. After a hide from another screen, text typed while the app is still busy can
+  be lost; after a hide with a result showing, or one that native starts (the hotkey, clicking away,
+  pasting), it can be lost or land behind the old text, as before ([`e2e-step5.md`](e2e-step5.md) →
+  *The app's guard*, "Still exposed").
 - The workflows were checked with a YAML parser and the tests above, not with `actionlint`.

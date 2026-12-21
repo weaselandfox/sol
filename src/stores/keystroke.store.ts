@@ -454,6 +454,14 @@ export const createKeystrokeStore = (root: IRootStore) => {
 							break;
 					}
 
+					// Fork: the search field that now appears must not show the old text: onHide may
+					// only clear it after Sol is shown again. A calculator result stays, as there.
+					if (
+						root.ui.focusedWidget !== Widget.SEARCH &&
+						root.ui.temporaryResult == null
+					) {
+						root.ui.setQuery("");
+					}
 					root.ui.focusWidget(Widget.SEARCH);
 					break;
 				}

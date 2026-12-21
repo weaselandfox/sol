@@ -411,9 +411,8 @@ busy with work from before the hide and a beat is waiting in its queue. The type
 disappears. A person takes far longer than the test's 5 ms to reopen Sol and type, so this
 needs a JS thread stalled for that long (heavy load); it has not been reported. It is an
 ordering property of React Native (device events and Fabric events have no order between
-them) that the app's `onHide` exposes; an app-side guard would be to skip the clearing in
-`onHide` when the panel is visible again by the time it runs. Not changed here: this step
-fixes the test seam, where the suite drives input faster than any user.
+them) that the app's `onHide` exposes. This step fixed the test seam only; the app got its own
+guard later (*The app's guard*, below).
 
 **Reproduced.** Under CPU load (12 `yes` processes, load average up to 72, holding the lock),
 `bun test e2e/characterization/search.test.ts -t "prefix matches" --rerun-each 40` failed 3
@@ -456,6 +455,98 @@ request also runs after the waiting beat and the `onHide`, or by a wait with no 
 (`search.test.ts:127`). Keys after typed text whose own JS handler could be overtaken the same
 way (`scratchpad.test.ts:22-24`, `quick-links.test.ts:64-66`) are covered by the same fix; in
 both the key's handler doesn't depend on the text. No test needed a change.
+
+### The app's guard
+
+Added on 2026-12-21 (branch `fork/keep-text-on-reopen`), so real users don't lose text either. Two
+things went wrong when Sol came back while JS was still busy with the hide: the late `onHide` wiped
+the new text, or the new text landed behind the old one ("calx"), because the field was only
+emptied once JS got to it. Two changes, each needed:
+
+- **The field is emptied as the panel hides.** `solNative.hideWindow()` tells native to do so
+  when a `MainInput` is on screen and no result is showing (a calculator result keeps its query,
+  as before). `PanelManager.hideWindow(emptyField:keepTyped:)` hides first, so nothing flickers,
+  then deletes the text through the field editor, as the user would. JS thus gets the deletion
+  through Fabric, in order: after the text typed before the hide, before what is typed next. It
+  also drops the field's undo history, so ⌘Z doesn't bring the old text back.
+- **`onHide` keeps text typed in the search since the hide.** Native notes whether the panel's text
+  changed by typing since the last hide (`NSText.didChangeNotification`, which React Native's own
+  changes to the field don't post). JS asks (`typedSinceHide()`) when it handles the event
+  (`onPanelHide` in `ui.store.tsx`); if so it resets everything but the query. The answer is yes
+  only after a hide that JS started from the search and that emptied its field. After every other
+  hide `onHide` clears the query as it did before.
+
+Escape in the emoji picker, the clipboard list and the scratchpad also goes back to the search at
+once, before `onHide`. The handler now clears the query first (unless a result is showing), so the
+search field that appears doesn't show the old text.
+
+Otherwise the store isn't reset ahead of `onHide`, so what runs after `hideWindow()` in the Enter
+and Escape handlers (item callbacks, say) sees the same state as before. One exception: with Enter,
+a letter and Enter again while JS is stalled, the deletion can reach JS before the second Enter,
+which then acts on an empty query (as Enter on an empty search does: opening the next meeting's
+link, for one) where it used to run the item again.
+
+The guard needs no count of events: the real app sends `onHide` twice per hide (hiding makes the
+panel resign key, and `Panel.windowDidResignKey` hides again). Hiding a hidden panel changes
+nothing in native, so the second event finds the same answer.
+
+Not chosen: skipping the clearing when the panel is visible again (reopening without typing would
+leave the old text), and clearing the store at the time of every hide (text typed just before
+Escape can reach JS after it, and then nothing would clear it).
+
+**Still exposed**, while JS is busy with the hide:
+
+- **The search with a result showing** (calculator, unit, timezone, IP, flight). As before: the
+  query stays over the hide, so text typed next lands behind it ("2+2x"). That change drops the
+  result, and the late `onHide` can then wipe all of it.
+- **Another screen than the search** (Enter in the file search, processes, translation, or ⌘Enter in
+  the clipboard list; Escape in the emoji picker, clipboard list or scratchpad). Text typed before
+  Sol is back on the search can be lost. The old text doesn't come back.
+- **Hides that native starts** (the hotkey, clicking away, and pasting or inserting from the
+  clipboard, emoji and generator items). These are as before: the field isn't emptied as the panel
+  hides, so new text can be wiped, or land behind the old text ("calx"), and text typed just before
+  the hide can be there on reopening.
+- **A query recalled with Up** that hasn't been drawn yet when Escape hides Sol can be in front of
+  what is typed next (by reading the code; not seen).
+
+Emptying the field for native's own hides isn't safe as it is: native can't tell the search field
+from, say, a field in the settings, where deleting the text would save an empty setting. Also
+unchanged: a hotkey pressed between a hide and the panel's own second hide would show the panel and
+hide it again (by reading the code; not seen).
+
+**Text an input method is still composing** (marked text) is dropped with the rest when JS starts
+the hide. Checked once with marked text set by a throwaway hook in the bridge, not with a real input
+method, and no test covers it: Escape left an empty field, and "saf" typed next was found. After a
+hide by native it stays in the field: React Native doesn't change a field that has marked text.
+
+**Regression proof:** `e2e/characterization/reopen.test.ts`, with a new launch knob (protocol 8),
+`SOL_E2E_INPUT_AT_ONCE`: `key`, `type`, `show` and `hide` act when they arrive, as a user's input
+does, so a test can reach the race. JS is kept busy after each key, and in a second app the main
+thread too. The tests type, hide, reopen, type "saf", and hide the panel twice, as the real app
+does. The race is only there if hiding, showing and typing land within the busy time, so on a very
+slow machine they can pass without reaching it. `e2e-prove.sh` against the app without the guard
+(8a9c1b6, the first with protocol 8) and against its first version (7cac493):
+
+| Tests | Without the guard | First version | Now |
+|---|---|---|---|
+| Hidden from the search by Escape or Enter, "saf" typed next stays (4) | red | green | green |
+| Emoji picker, scratchpad, file search, hotkey: no old text comes back (4) | green | red | green |
+| Nothing typed (Escape, hotkey), and a calculator result (3) | green | green | green |
+
+The first version kept the query after any hide, so there old text came back. The tests that are
+green without the guard are in `e2e/tools/proof-exemptions.txt`.
+
+Each half on its own, measured on the first version (787821f) with the three tests that start from
+the search with only JS busy, 5 runs each:
+
+| App | The three race tests |
+|---|---|
+| without the change | 0 of 15 pass ("calsaf" 10 times, empty 5 times) |
+| only the emptying | 0 of 15 (empty) |
+| only `typedSinceHide` | 0 of 15 ("calsaf") |
+| both | 15 of 15 |
+
+The panel is never key in the E2E build, so the second hide is the test's, not AppKit's.
 
 ## Timings
 

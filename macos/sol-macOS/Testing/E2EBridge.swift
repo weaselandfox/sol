@@ -8,7 +8,7 @@
   // user could observe: the view tree, the clipboard and recorded side effects.
   final class E2EBridge {
     static let shared = E2EBridge()
-    static let protocolVersion = 7
+    static let protocolVersion = 8
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.weaselandfox.sol.e2e.bridge")
@@ -338,6 +338,11 @@
     private let inputDeadline =
       (Double(ProcessInfo.processInfo.environment["SOL_E2E_INPUT_DEADLINE_MS"] ?? "") ?? 4000) / 1000
 
+    /// Knob for the tests of the app's own order of events, read at launch: `key`, `type`, `show`
+    /// and `hide` act when they arrive, as the user's input does, and reply at once. The app
+    /// hasn't caught up with what came before then, and `show` and `hide` don't settle.
+    private let inputAtOnce = ProcessInfo.processInfo.environment["SOL_E2E_INPUT_AT_ONCE"] == "1"
+
     /// Queues a busy wait on the JS thread (`busy`, src/testing/bridge.ts); nobody waits for
     /// its answer (id -1).
     private func keepJSBusy(_ ms: Int) {
@@ -471,6 +476,7 @@
           if cmd == "show" { PanelManager.shared.showWindow() } else { PanelManager.shared.hideWindow() }
         }) { result in
           if case .failure = result { return done(result) }
+          if self.inputAtOnce { return done(result) }
           self.settle(done)
         }
       case "key", "type":
@@ -591,6 +597,10 @@
       _ done: @escaping (Result<Any, Error>) -> Void
     ) {
       guard !pending.expired else { return done(.failure(pending.lateError)) }
+      if inputAtOnce {
+        guard pending.start() else { return done(.failure(pending.lateError)) }
+        return done(Result { try input() }.map { [:] as Any })
+      }
       pending.waits(
         jsReady ? "the main run loop did not go idle to send JS caughtUp" : "JS was not ready for caughtUp")
       let sent = {
