@@ -162,7 +162,7 @@ full run on that base (105 tests, random order). Earlier runs had the same count
 
 | Patch | Breaks | Red | Red tests |
 |---|---|---|---|
-| `copied-result-garbled` | Enter on a calculator result copies `2+2 (4)` instead of `4 (2+2)` (`formatTemporaryResultForClipboard`) | 4 | copying a result: Enter copies…, `ip`…; reset: leaves a query, a copied result…; settled: a key pressed after typed text acts on that text |
+| `copied-result-with-query` | Enter on a calculator or `ip` result copies the query or label with it again: `4 (2+2)`, `192.0.2.1 (IP)` (`formatTemporaryResultForClipboard`; replaced `copied-result-garbled` with spec 2, 2026-12-21, RED_TOTAL tests) | RED_N | RED_TESTS |
 | `enter-not-swallowed` | The key monitor stops swallowing Enter (`handledKeys` in `HotKeyManager.swift`) | 65 | Enter reaches the field, which loses the focus; the next test's `reset` then can't focus the search field (62 of the 65 fail there; the count depends on the order) |
 | `onhide-not-emitted` | `hideWindow` no longer emits `onHide` (native, `PanelManager.swift`) | 3 | keyboard navigation: Escape hides Sol and clears the query; clipboard history: typing filters…; emoji: a used emoji comes first… |
 | `config-root-ignored` | `config.json` and `state.json` go to the default location, `~/.config/sol` of the home directory (`src/stores/config.ts`) | 104 | The fixture's config isn't read, so Sol starts with onboarding and `reset` can't focus the search field; only 1 test passes |
@@ -177,11 +177,9 @@ full run on that base (105 tests, random order). Earlier runs had the same count
 
 Choices the task left open:
 
-- **Copied text.** Spec 0 names "Enter copies `value (query)` again", but `main` still copies
-  `value (secondary)` (spec 2 isn't built), so that patch can't apply yet. This one garbles
-  today's text instead (expression first). **Spec 2's PR adds its own patch** ("copies
-  `value (query)` again") and drops or updates this one, which won't apply once
-  `formatTemporaryResultForClipboard` changes.
+- **Copied text.** Spec 0 names "Enter copies `value (query)` again". Until spec 2 that was what
+  `main` did, so the first patch garbled the text instead (expression first); spec 2's PR replaced
+  it with the one spec 0 names, `copied-result-with-query`.
 - **`onHide` on the native side.** A user notices that the query, selection and open widget
   survive hiding; that happens whether native stops emitting or JS stops listening. Native is
   the one spec 0 and `e2e-research.md` name, and it also covers any other listener.
@@ -351,6 +349,5 @@ Step 7 built the red→green proof, runs the sabotage set nightly under a job ti
 Later:
 
 - The contract-suite mutation path (above); step 4's coverage map exists now.
-- Each spec PR adds a patch for its own behaviour (spec 0 § F); spec 2's replaces
-  `copied-result-garbled`.
+- Each spec PR adds a patch for its own behaviour (spec 0 § F).
 - The tests named under *Gaps the set showed*.

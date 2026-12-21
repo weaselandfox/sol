@@ -7,7 +7,7 @@
 Pressing Enter on a calculation copies just the answer, ready to paste. Today `2+2` copies
 `4 (2+2)`.
 
-## Today
+## Before this spec
 
 - Enter on the temporary-result row (`src/stores/keystroke.store.ts:364-375`) copies
   `formatTemporaryResultForClipboard(...)` (`src/stores/ui.store.helpers.ts:500`), shows a
