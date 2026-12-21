@@ -12,5 +12,8 @@ e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > 1.5 + 1 shows 2
 e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > 0,125 * 8 shows 1 # a leading 0 can't start a group of thousands
 e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > max(1, 2) shows 2 # commas between arguments, which spec 1 must keep
 e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > timezone conversion still works # what spec 1 must not break
+e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > without typing, the field is empty: Escape # what keeping typed text must not break
+e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > without typing, the field is empty: the global hotkey or a click elsewhere # what keeping typed text must not break
+e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > a calculator result's query is kept # what emptying the field must not break
 e2e/acceptance/spec-04.test.ts > spec 4: frecency and matching > nc (initials) puts Notion Calendar first # initials matched already
 e2e/acceptance/spec-04.test.ts > spec 4: frecency and matching > a never-opened exact match ranks above never-opened partial matches # exact matches came first already

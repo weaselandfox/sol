@@ -14,6 +14,22 @@ enum PreferredScreen {
 
   @objc static public let shared = PanelManager()
 
+  // Fork: whether the user typed since the last hide. JS asks while it handles onHide, which text
+  // typed after the panel is shown again can overtake (docs/fork/e2e-step5.md, "The app's guard").
+  private let typedLock = NSLock()
+  private var typed = false
+  @objc var typedSinceHide: Bool { typedLock.withLock { typed } }
+
+  private override init() {
+    super.init()
+    NotificationCenter.default.addObserver(
+      forName: NSText.didChangeNotification, object: nil, queue: nil
+    ) { [weak self] notification in
+      guard let self, (notification.object as? NSText)?.window === self.mainWindow else { return }
+      self.typedLock.withLock { self.typed = true }
+    }
+  }
+
   public func setRootView(_ rootView: NSView) {
     mainWindow.contentView!.addSubview(rootView)
     self.rootView = rootView
@@ -42,7 +58,18 @@ enum PreferredScreen {
   }
 
   @objc func hideWindow() {
+    hideWindow(emptyField: false)
+  }
+
+  /// Fork: `emptyField` empties the focused text field as if the user had deleted its text, so JS
+  /// gets that change after the text typed before the hide and ahead of what is typed next.
+  @objc func hideWindow(emptyField: Bool) {
     mainWindow.setIsVisible(false)
+    if emptyField, let editor = mainWindow.firstResponder as? NSTextView, editor.isFieldEditor {
+      editor.insertText("", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+      editor.undoManager?.removeAllActions()  // ⌘Z must not bring the old text back
+    }
+    typedLock.withLock { typed = false }
     E2E.record("hide")  // Fork: an effect the e2e tests observe
     SolEmitter.sharedInstance.onHide()
     HotKeyManager.shared.settingsHotKey?.isPaused = true

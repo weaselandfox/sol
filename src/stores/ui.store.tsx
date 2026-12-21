@@ -924,6 +924,15 @@ export const createUIStore = (root: IRootStore) => {
 			store.translationResults = [];
 			store.historyPointer = 0;
 		},
+		// Fork: the panel was hidden. This can run after text typed once Sol was shown again:
+		// that text stays (docs/fork/e2e-step5.md, "The app's guard").
+		onPanelHide: () => {
+			const typed = solNative.typedSinceHide() ? store.query : "";
+			store.onHide();
+			if (typed) {
+				store.setQuery(typed);
+			}
+		},
 		cleanUp: () => {
 			onShowListener?.remove();
 			onHideListener?.remove();
@@ -1387,7 +1396,7 @@ export const createUIStore = (root: IRootStore) => {
 
 	appareanceListener = Appearance.addChangeListener(store.onColorSchemeChange);
 	onShowListener = solNative.addListener("onShow", store.onShow);
-	onHideListener = solNative.addListener("onHide", store.onHide);
+	onHideListener = solNative.addListener("onHide", store.onPanelHide);
 	onHotkeyListener = solNative.addListener("hotkey", store.onHotKey);
 	// onAppsChangedListener = solNative.addListener(
 	// 	"applicationsChanged",

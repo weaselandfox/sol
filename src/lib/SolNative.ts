@@ -3,7 +3,10 @@ import { NativeEventEmitter, NativeModules } from "react-native";
 class SolNative extends NativeEventEmitter {
 	openFile: (path: string) => void;
 	openWithFinder: (path: string) => void;
-	hideWindow: typeof global.__SolProxy.hideWindow;
+	hideWindow: () => void;
+	// Fork: whether a hide empties the search field at once; set while one is on screen (MainInput).
+	emptiesFieldOnHide: (() => boolean) | null = null;
+	typedSinceHide: typeof global.__SolProxy.typedSinceHide;
 	getEvents: typeof global.__SolProxy.getEvents;
 	getCalendars: typeof global.__SolProxy.getCalendars;
 	getApps: () => Promise<
@@ -186,7 +189,9 @@ class SolNative extends NativeEventEmitter {
 
 		this.setWindowHeight = global.__SolProxy.setHeight;
 		this.resetWindowSize = global.__SolProxy.resetWindowSize;
-		this.hideWindow = global.__SolProxy.hideWindow;
+		this.hideWindow = () =>
+			global.__SolProxy.hideWindow(this.emptiesFieldOnHide?.() ?? false);
+		this.typedSinceHide = global.__SolProxy.typedSinceHide;
 		this.setShowWindowOn = module.setShowWindowOn;
 		this.useBackgroundOverlay = module.useBackgroundOverlay;
 
