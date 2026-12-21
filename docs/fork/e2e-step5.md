@@ -62,9 +62,10 @@ report (`junit.xml`) and the artifacts of its failures; runs older than 7 days a
 
 Options: `--seed N`, `--quarantine FILE` (another quarantine file), `--artifacts DIR` (another
 run folder). Everything else goes to `bun test` as it is: test paths, `-t`, `--rerun-each`,
-`--timeout` (also passed to the failure artifacts as `SOL_E2E_TEST_TIMEOUT`, so they can tell a
-timeout), `--bail` (a count only as `--bail=N` or a number right after it). With no path it runs
-`e2e`. Paths of files outside `*.test.ts` need `./`, as in bun.
+`--timeout` (15 s if not given: [`e2e-step7.md`](e2e-step7.md) → *The time limit*; also passed to
+the failure artifacts as `SOL_E2E_TEST_TIMEOUT`, so they can tell a timeout), `--bail` (a count
+only as `--bail=N` or a number right after it). With no path it runs `e2e`.
+Paths of files outside `*.test.ts` need `./`, as in bun.
 
 **Under Track A's `scripts/test-affected.sh`:** call it with the selected files and filters,
 e.g. `./scripts/e2e-run.sh e2e/characterization/search.test.ts e2e/protocol.test.ts -t @smoke`,
@@ -177,8 +178,8 @@ arguments (the app is started with `-SolConfigRoot <root>`).
   like `test` (and lift it from the gate) rather than exempting a file. `bun test src` runs
   with the preload too and is unaffected (65 tests, same results).
 - **The time-limit case** is detected two ways: the body throws after the test's own limit (a
-  number or `{ timeout }` as the third argument, else `--timeout` as passed through
-  `e2e-run.sh`, else bun's 5 s; a plain `bun test --timeout` isn't seen), or `afterEach` finds
+  number or `{ timeout }` as the third argument, else the limit
+  `e2e-run.sh` sets, else bun's 5 s; a plain `bun test --timeout` isn't seen), or `afterEach` finds
   the body still running.
 - **`artifacts.test.ts` is part of the suite,** so every full run (and every run Track A
   selects for a driver change) proves the artifacts still work. It costs about 5 s (two app

@@ -75,10 +75,10 @@ describe("arguments", () => {
 		expect(parseArgs(["--bail=2", "e2e/x"]).paths).toEqual(["e2e/x"]);
 	});
 
-	test("bun's --timeout is passed on to the failure artifacts", () => {
+	test("the time limit per test is the caller's --timeout, or 15 s", () => {
 		expect(testTimeout(parseArgs(["--timeout", "9000"]).bunArgs)).toBe("9000");
 		expect(testTimeout(parseArgs(["--timeout=7000", "e2e"]).bunArgs)).toBe("7000");
-		expect(testTimeout(parseArgs([]).bunArgs)).toBeUndefined();
+		expect(testTimeout(parseArgs([]).bunArgs)).toBe("15000");
 	});
 
 	test("refuses retries and bad seeds", () => {
@@ -113,6 +113,11 @@ describe("the quarantine split's -t patterns", () => {
 });
 
 describe("runs", () => {
+	test("bun gets the time limit: 15 s, or the caller's", () => {
+		expect(run([]).output).toContain("--timeout=15000 ");
+		expect(run([], ["--timeout", "9000"]).output).toContain("--timeout=9000 ");
+	});
+
 	test("random order: the printed seed reproduces it; a failing test fails the run", () => {
 		const first = run([], ["--seed", "1234"]);
 		const second = run([], ["--seed", "1234"]);

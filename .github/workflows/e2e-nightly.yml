@@ -88,7 +88,8 @@ jobs:
         run: ./scripts/sabotage.sh
 
       # Also when it passes: which tests each patch turned red. The runs' folders hold a failure's
-      # artifacts for every red test, so only the reports are kept.
+      # artifacts for every red test, so only the reports are kept; the unpatched run's in full, as
+      # nothing should be red there.
       - name: Upload the logs and reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -97,5 +98,6 @@ jobs:
           path: |
             build/sabotage-logs
             build/runs/*/junit*.xml
+            build/runs/baseline
           if-no-files-found: ignore
           retention-days: 14

@@ -23,6 +23,14 @@ const REPO = resolve(import.meta.dir, "../..");
 const ARTIFACTS = join(REPO, "build/e2e-artifacts");
 /** Run folders older than this are deleted at the start of a run. */
 const KEEP_RUNS_DAYS = 7;
+/**
+ * The time limit per test when none is given. It is a guard against a hang, not a speed check: the
+ * driver's own limits (2 s for an expectation, 5 s for a command, 12 s for show and hide) come
+ * first. bun's default of 5 s was too close on a
+ * runner, where a test of several steps takes up to 4 s, and bun kills the test's app at the limit,
+ * so the file's next tests fail too.
+ */
+const TEST_TIMEOUT_MS = "15000";
 /** bun test flags that take a value as the next argument (so it isn't read as a path). */
 const VALUE_FLAGS = new Set([
 	"-t",
@@ -99,12 +107,12 @@ export function inScope(entry: Entry, paths: string[]): boolean {
 }
 
 /**
- * The --timeout given to bun test, if any: passed on as SOL_E2E_TEST_TIMEOUT so the failure
- * artifacts know the default time limit (e2e/driver/preload.ts can't see bun's flags).
+ * The time limit per test: the --timeout given to bun test, or TEST_TIMEOUT_MS. Passed on as
+ * SOL_E2E_TEST_TIMEOUT so the failure artifacts know it (e2e/driver/preload.ts can't see bun's flags).
  */
-export function testTimeout(bunArgs: string[]): string | undefined {
+export function testTimeout(bunArgs: string[]): string {
 	const at = bunArgs.findIndex((arg) => arg === "--timeout" || arg.startsWith("--timeout="));
-	if (at < 0) return undefined;
+	if (at < 0) return TEST_TIMEOUT_MS;
 	const arg = bunArgs[at];
 	return arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : bunArgs[at + 1];
 }
@@ -260,10 +268,11 @@ export async function main(argv: string[]): Promise<number> {
 	const runDir = options.artifacts ?? join(ARTIFACTS, `${stamp}-seed${options.seed}-${process.pid}`);
 	mkdirSync(runDir, { recursive: true });
 	const timeout = testTimeout(options.bunArgs);
-	const env: Record<string, string> = { SOL_E2E_ARTIFACTS: runDir, ...(timeout ? { SOL_E2E_TEST_TIMEOUT: timeout } : {}) };
+	const env: Record<string, string> = { SOL_E2E_ARTIFACTS: runDir, SOL_E2E_TEST_TIMEOUT: timeout };
 	console.log(`seed ${options.seed} (same order again: scripts/e2e-run.sh --seed ${options.seed} …)`);
 
-	const ordered = ["--randomize", `--seed=${options.seed}`];
+	// The limit first: a --timeout among the caller's arguments comes later and is the same value.
+	const ordered = ["--randomize", `--seed=${options.seed}`, `--timeout=${timeout}`];
 	const junit = (name: string) => [`--reporter=junit`, `--reporter-outfile=${join(runDir, name)}`];
 	const ownReporter = options.bunArgs.some((arg) => arg.startsWith("--reporter"));
 	// Blocking: everything selected but the quarantined tests.
