@@ -1,6 +1,6 @@
 // Characterization (spec 0, step 3): the calculator, unit and timezone conversion, and
-// copying a result, as Sol behaves today. Spec 2 (copy only the result) changes some of this
-// on purpose; its PR updates the tests marked "Today:".
+// copying a result, as Sol behaves today. Specs 1 (number formats) and 2 (copy only the
+// result) change some of this on purpose; their PRs update the tests marked "Today:".
 // No test here depends on the machine's time zone: every conversion names both zones.
 
 import { describe, expect, test } from "bun:test";
