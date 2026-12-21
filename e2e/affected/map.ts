@@ -49,7 +49,19 @@ export function mappedFiles(map: CoverageMap): Set<string> {
 
 // MARK: JUnit
 
-export type JUnitTest = { file: string; name: string; skipped: boolean; failed: boolean };
+export type JUnitTest = {
+	file: string;
+	/** The full name as `bun test -t` sees it: `parts` joined by spaces. */
+	name: string;
+	/** The names of the enclosing describes, outermost first, and the test's own. */
+	parts: string[];
+	skipped: boolean;
+	failed: boolean;
+	/** Seconds. */
+	time: number;
+	/** A failure's type (`TimeoutError`, `AssertionError`, …) and message. */
+	failure?: { type: string; message: string };
+};
 
 function attributes(tag: string): Record<string, string> {
 	const decode = (value: string) =>
@@ -85,13 +97,19 @@ export function junitTests(xml: string): JUnitTest[] {
 				open = null;
 				continue;
 			}
-			const test = { file, name: [...suites.slice(1), attributes(attrs).name].join(" "), skipped: false, failed: false };
+			const own = attributes(attrs);
+			// From the nested suites, not `classname`: that joins the describes with " > ", which a
+			// name may hold too.
+			const parts = [...suites.slice(1), own.name];
+			const test = { file, name: parts.join(" "), parts, skipped: false, failed: false, time: Number(own.time ?? 0) };
 			if (selfClosing) tests.push(test);
 			else open = test;
 		} else if (kind === "skipped" && open) {
 			open.skipped = true;
 		} else if ((kind === "failure" || kind === "error") && open && !close) {
 			open.failed = true;
+			const { type = "", message = "" } = attributes(attrs);
+			open.failure ??= { type, message };
 		}
 	}
 	return tests;
@@ -168,7 +186,7 @@ export function appSource(path: string): string | null {
  */
 export async function buildMap(options: {
 	records: CoverageRecord[];
-	junit: JUnitTest[];
+	junit: Pick<JUnitTest, "file" | "name" | "skipped" | "failed">[];
 	/**
 	 * Tests left out of the map on both sides (quarantined tests that failed or timed out:
 	 * no record, or a partial one); the selection then treats them as not in the map yet.

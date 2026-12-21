@@ -17,6 +17,7 @@ import {
 	readMap,
 	writeMap,
 } from "./map";
+import { shellQuote } from "../tools/run";
 import { changedTests, type ParsedFile, type ParsedTest, parseTests } from "./tests";
 
 const USAGE = `Usage: scripts/test-affected.sh [--base <ref>] [--plan] [--full] [--no-build]
@@ -400,7 +401,7 @@ function printPlan(plan: Plan, writesMap: boolean) {
 // MARK: Running
 
 async function run(cmd: string[], env: Record<string, string> = {}): Promise<number> {
-	console.log(`$ ${cmd.map((arg) => (/^[\w./=@:-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`)).join(" ")}`);
+	console.log(`$ ${cmd.map(shellQuote).join(" ")}`);
 	const child = Bun.spawn(cmd, { cwd: REPO, env: { ...process.env, ...env }, stdio: ["inherit", "inherit", "inherit"] });
 	return await child.exited;
 }

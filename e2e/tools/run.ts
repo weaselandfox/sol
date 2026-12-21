@@ -15,6 +15,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { junitTests } from "../affected/map";
 import { sweepRoots } from "../driver/sweep";
 import { type Entry, localToday, QUARANTINE_FILE, readQuarantine, testNamePattern } from "./quarantine";
 
@@ -128,25 +129,13 @@ type Report = { tests: number; failures: { file: string; name: string }[]; times
 export function readJunit(path: string): Report {
 	const report: Report = { tests: 0, failures: [], times: [], cases: [] };
 	if (!existsSync(path)) return report;
-	const xml = readFileSync(path, "utf8");
-	const xmlText = (text: string) =>
-		text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
-	for (const match of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
-		const attrs = Object.fromEntries([...match[1].matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], xmlText(m[2])]));
-		const body = match[3] ?? "";
-		// classname lists the describes innermost first ("inner > outer").
-		const describes = (attrs.classname ?? "").split(" > ").filter(Boolean).reverse();
-		const testCase = {
-			file: attrs.file ?? "",
-			name: [...describes, attrs.name].join(" > "),
-			skipped: /<skipped\b/.test(body), // filtered out by -t
-			failed: /<(?:failure|error)\b/.test(body),
-		};
+	for (const { file, parts, skipped, failed, time } of junitTests(readFileSync(path, "utf8"))) {
+		const testCase = { file, name: parts.join(" > "), skipped, failed }; // skipped: filtered out by -t
 		report.cases.push(testCase);
-		if (testCase.skipped) continue;
+		if (skipped) continue;
 		report.tests++;
-		report.times.push(Number(attrs.time) * 1000);
-		if (testCase.failed) report.failures.push({ file: testCase.file, name: testCase.name });
+		report.times.push(time * 1000);
+		if (failed) report.failures.push({ file, name: testCase.name });
 	}
 	return report;
 }
@@ -190,12 +179,17 @@ function pruneOldRuns() {
 	}
 }
 
+/** An argument as a shell takes it back, a test name with a quote in it included. */
+export function shellQuote(arg: string): string {
+	return /^[\w./=@:,-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, "'\\''")}'`;
+}
+
 /** The last part of what bun printed, kept to tell why it failed. */
 const KEEP_OUTPUT = 64 * 1024;
 
 /** Runs bun test, passing its output through as it comes; returns its exit code and output's end. */
 async function bunTest(args: string[], env: Record<string, string>): Promise<{ status: number; output: string }> {
-	console.log(`$ bun test ${args.map((arg) => (/[\s"'()|?*$\\]/.test(arg) ? `'${arg}'` : arg)).join(" ")}`);
+	console.log(`$ bun test ${args.map(shellQuote).join(" ")}`);
 	const color = process.stdout.isTTY ? { FORCE_COLOR: "1" } : {};
 	const child = Bun.spawn(["bun", "test", ...args], {
 		cwd: REPO,

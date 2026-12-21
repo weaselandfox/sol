@@ -192,15 +192,23 @@ test("junitTests reads full names in report order, skipped and failed ones marke
         <testcase name="t &gt; 2" classname="f &gt; d" file="e2e/a.test.ts" line="4" />
       </testsuite>
     </testsuite>
-    <testcase name="t1" classname="" file="e2e/a.test.ts" line="3">
-      <failure message="x" />
+    <testcase name="t1" classname="" time="0.5" file="e2e/a.test.ts" line="3">
+      <failure type="Error" message="it&apos;s &quot;x&quot;&#10;more" />
     </testcase>
   </testsuite>
 </testsuites>`;
 	expect(junitTests(xml)).toEqual([
-		{ file: "e2e/a.test.ts", name: "t5", skipped: true, failed: false },
-		{ file: "e2e/a.test.ts", name: "d & e f t > 2", skipped: false, failed: false },
-		{ file: "e2e/a.test.ts", name: "t1", skipped: false, failed: true },
+		{ file: "e2e/a.test.ts", name: "t5", parts: ["t5"], skipped: true, failed: false, time: 0 },
+		{ file: "e2e/a.test.ts", name: "d & e f t > 2", parts: ["d & e", "f", "t > 2"], skipped: false, failed: false, time: 0 },
+		{
+			file: "e2e/a.test.ts",
+			name: "t1",
+			parts: ["t1"],
+			skipped: false,
+			failed: true,
+			time: 0.5,
+			failure: { type: "Error", message: 'it\'s "x"\nmore' },
+		},
 	]);
 });
 

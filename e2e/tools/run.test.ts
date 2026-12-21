@@ -18,6 +18,7 @@ import {
 	parseArgs,
 	quarantinePattern,
 	readJunit,
+	shellQuote,
 	testTimeout,
 } from "./run";
 
@@ -204,21 +205,29 @@ describe("JUnit report", () => {
 		const file = join(dir, "junit.xml");
 		writeFileSync(
 			file,
-			`<testsuites><testsuite name="a.test.ts">
-<testcase name="ok" classname="outer" time="0.1" file="e2e/a.test.ts" />
-<testcase name="filtered out" classname="outer" time="0" file="e2e/a.test.ts"><skipped /></testcase>
-<testcase name="bad &amp; worse" classname="inner &gt; outer" time="0.3" file="e2e/a.test.ts"><failure type="AssertionError" /></testcase>
-</testsuite></testsuites>`,
+			`<testsuites><testsuite name="e2e/a.test.ts" file="e2e/a.test.ts"><testsuite name="outer &gt; x" file="e2e/a.test.ts">
+<testcase name="ok" classname="outer &gt; x" time="0.1" file="e2e/a.test.ts" />
+<testcase name="filtered out" classname="outer &gt; x" time="0" file="e2e/a.test.ts"><skipped /></testcase>
+<testsuite name="inner" file="e2e/a.test.ts">
+<testcase name="bad &amp; &quot;worse&quot;" classname="inner &gt; outer &gt; x" time="0.3" file="e2e/a.test.ts"><failure type="AssertionError" /></testcase>
+</testsuite></testsuite></testsuite></testsuites>`,
 		);
 		const report = readJunit(file);
 		expect(report.tests).toBe(2);
-		expect(report.failures).toEqual([{ file: "e2e/a.test.ts", name: "outer > inner > bad & worse" }]);
+		expect(report.failures).toEqual([{ file: "e2e/a.test.ts", name: 'outer > x > inner > bad & "worse"' }]);
 		expect(report.times.map(Math.round)).toEqual([100, 300]);
 		expect(report.cases.map((c) => [c.name, c.skipped])).toEqual([
-			["outer > ok", false],
-			["outer > filtered out", true],
-			["outer > inner > bad & worse", false],
+			["outer > x > ok", false],
+			["outer > x > filtered out", true],
+			['outer > x > inner > bad & "worse"', false],
 		]);
+	});
+
+	test("the printed command can be pasted back, a quote in a test name included", () => {
+		for (const arg of ["^it's \"5\" > 4$", "a b", "--seed=7", "$HOME", "e2e/a.test.ts"]) {
+			expect(spawnSync("sh", ["-c", `printf %s ${shellQuote(arg)}`], { encoding: "utf8" }).stdout).toBe(arg);
+		}
+		expect(shellQuote("--seed=7")).toBe("--seed=7");
 	});
 
 	test("a quarantine entry must name exactly one test, as bun's -t sees names", () => {
