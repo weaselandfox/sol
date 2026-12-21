@@ -496,6 +496,9 @@ Escape can reach JS after it, and then nothing would clear it).
 
 **Still exposed**, while JS is busy with the hide:
 
+- **The search with a result showing** (calculator, unit, timezone, IP, flight). As before: the
+  query stays over the hide, so text typed next lands behind it ("2+2x"). That change drops the
+  result, and the late `onHide` can then wipe all of it.
 - **Another screen than the search** (Enter in the file search, processes, translation, or ⌘Enter in
   the clipboard list; Escape in the emoji picker, clipboard list or scratchpad). Text typed before
   Sol is back on the search can be lost. The old text doesn't come back.
