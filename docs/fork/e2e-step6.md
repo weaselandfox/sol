@@ -161,7 +161,7 @@ full run on that base (105 tests, random order). Earlier runs had the same count
 
 | Patch | Breaks | Red | Red tests |
 |---|---|---|---|
-| `copied-result-with-query` | Enter on a calculator or `ip` result copies the query or label with it again: `4 (2+2)`, `192.0.2.1 (IP)` (`formatTemporaryResultForClipboard`; replaced `copied-result-garbled` with spec 2, 2026-12-21, RED_TOTAL tests) | RED_N | RED_TESTS |
+| `copied-result-with-query` | Enter on a calculator or `ip` result copies the query or label with it again: `4 (2+2)`, `192.0.2.1 (IP)` (`formatTemporaryResultForClipboard`; replaced `copied-result-garbled` with spec 2, 2026-12-21, 142 tests) | 6 | copying a result: Enter copies only the value…, `ip`…; reset: leaves a query, a copied result…; settled: a key pressed after typed text…; spec 2: `2+2`, `ip` |
 | `enter-not-swallowed` | The key monitor stops swallowing Enter (`handledKeys` in `HotKeyManager.swift`) | 65 | Enter reaches the field, which loses the focus; the next test's `reset` then can't focus the search field (62 of the 65 fail there; the count depends on the order) |
 | `onhide-not-emitted` | `hideWindow` no longer emits `onHide` (native, `PanelManager.swift`) | 3 | keyboard navigation: Escape hides Sol and clears the query; clipboard history: typing filters…; emoji: a used emoji comes first… |
 | `config-root-ignored` | `config.json` and `state.json` go to the default location, `~/.config/sol` of the home directory (`src/stores/config.ts`) | 104 | The fixture's config isn't read, so Sol starts with onboarding and `reset` can't focus the search field; only 1 test passes |
