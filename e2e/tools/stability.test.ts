@@ -10,6 +10,7 @@ import type { JUnitTest } from "../affected/map";
 import {
 	afterReport,
 	afterRun,
+	afterSharedFailure,
 	byPasses,
 	type Entry,
 	type Ledger,
@@ -69,7 +70,7 @@ describe("the rules", () => {
 
 	test("a shared failure doesn't erase one the test had by itself on that build", () => {
 		const alone = after([fail(1), "v1", "A"]);
-		const shared = afterRun(alone, "v1", fail(1), "A", true);
+		const shared = afterSharedFailure(alone) as Entry;
 		expect(shared).toMatchObject({ passes: 0, needed: 20, failed: true });
 		expect(afterRun(shared, "v1", pass(20), "A")).toMatchObject({ passes: 20, needed: 100, failed: true });
 	});
@@ -165,15 +166,26 @@ describe("recording a run", () => {
 			expect(needed(run(run({}, 10), 0))).toEqual(flaky);
 		});
 
-		test("11: a shared cause; they start again, but need no 100 passes, not after a pass on that build either", () => {
+		test("11: a shared cause; a proof in progress starts again, not at 100, not after a pass on that build either", () => {
 			const failed = run(run({}, 0), 11);
-			expect(needed(failed)).toEqual(names.map(() => 20));
-			expect(failed[`${FILE}\t^t0$`]).toMatchObject({ passes: 0, failed: true });
-			expect(failed[`${FILE}\t^t0$`].failedOn).toBeUndefined();
+			expect(failed[`${FILE}\t^t0$`]).toMatchObject({ passes: 0, needed: 20, failed: false });
 			const passed = run(failed, 0);
 			expect(needed(passed)).toEqual(names.map(() => 20));
-			expect(passed[`${FILE}\t^t0$`]).toMatchObject({ passes: 1, failed: true });
-			expect(run(passed, 0, 19)[`${FILE}\t^t0$`]).toMatchObject({ passes: 20, failed: false });
+			expect(passed[`${FILE}\t^t0$`]).toMatchObject({ passes: 1, failed: false });
+		});
+
+		test("11: what was proven stays proven, what had no entry gets none; nothing is burned in but new or changed tests", () => {
+			const proven = run({}, 0, 20);
+			const parsed = new Map([[FILE, parseTests(sources.get(FILE) as string)]]);
+			const [t0] = parsed.get(FILE)?.tests ?? [];
+			const pending = (ledger: Ledger, changed: ParsedTest[]) =>
+				unprovenTests({ parsed, changed: new Map([[FILE, changed]]), ledger, quarantined: [] }).unproven.map((own) => own.test.name);
+			const stays = run(proven, 11);
+			expect(stays[`${FILE}\t^t0$`]).toEqual(proven[`${FILE}\t^t0$`]);
+			expect(pending(stays, [t0])).toEqual([]);
+			expect(Object.keys(run({}, 11))).toEqual([`${FILE}\t^t11$`]);
+			expect(pending(run({}, 11), [t0])).toEqual(["t0"]);
+			expect(pending(run(run({}, 0), 11), [])).toEqual([]); // one pass on record: presumed stable
 		});
 
 		test("a test that needed 100 already still does", () => {
@@ -278,6 +290,15 @@ describe("what a check burns in", () => {
 		expect(pending(ledger, [TWO], CODE, [{ file: FILE, test: "two" }])).toEqual({ stable: 0, unproven: [] });
 	});
 
+	test("not a loop's test with a quarantined name either: maybe nothing of it is left to run", () => {
+		expect(pending({}, [ONE, ROWS], CODE, [{ file: FILE, test: "row 1" }]).unproven).toEqual(["one: new or changed, 0 of 20 passes"]);
+	});
+
+	test("not a skipped test", () => {
+		const code = 'test.skip("one", () => {});\ndescribe.skip("d", () => { test("in", () => {}); });\ntest("two", () => {});\n';
+		expect(pending({}, parseTests(code).tests, code).unproven).toEqual(["two: new or changed, 0 of 20 passes"]);
+	});
+
 	test("only the missing passes, together with the tests that miss as many; all of them when not recorded", () => {
 		const unproven = [
 			{ file: FILE, test: ONE, changed: true, failed: false, passes: 1, needed: 20 },
@@ -378,15 +399,23 @@ const failIn = (pass: number) => { if (n === pass) throw new Error("on purpose")
 		expect(Object.keys((await recorded(files, { pattern: "^(?:one)$" })).ledger)).toEqual(["a one"]);
 	});
 
+	test("a hook's failure counts for a loop's test, whose names -t can't be matched with, not for a skipped one", async () => {
+		const more = 'for (const n of [1, 2]) test(`row ${n}`, () => {});\ntest.skip("later", () => {});\n';
+		const files = { "e2e/a.test.ts": `${COUNTER}beforeAll(() => failIn(1));\n${TESTS}${more}` };
+		expect(Object.keys((await recorded(files, { pattern: "row 1" })).ledger)).toEqual(["a row .*"]);
+		expect(Object.keys((await recorded(files)).ledger)).toEqual(["a one", "a two", "a row .*"]);
+	});
+
 	test("an afterAll that always fails is no pass and failure on one build", async () => {
 		expect((await recorded({ "e2e/a.test.ts": `${COUNTER}afterAll(() => { throw new Error("always"); });\n${TESTS}` }, { passes: 3 })).ledger).toMatchObject({ "a one": BROKEN });
 	});
 
-	test("a file that throws while loading in one pass: the report has only passes, none is recorded", async () => {
+	test("a file that throws while loading in one pass: the report has only passes, of too few of its tests; the other file's count", async () => {
 		const files = { "e2e/a.test.ts": `${COUNTER}failIn(3);\n${TESTS}`, "e2e/b.test.ts": 'import { test } from "bun:test";\ntest("b", () => {});\n' };
 		const { status, ledger } = await recorded(files, { passes: 21 });
 		expect(status).toBe(1);
-		expect(ledger).toMatchObject({ "a one": BROKEN, "a two": BROKEN, "b b": BROKEN });
+		expect(ledger).toMatchObject({ "a one": BROKEN, "a two": BROKEN, "b b": { passes: 21, failed: false } });
+		expect((await recorded(files, { passes: 21, pattern: "^(?:one|b)$" })).ledger).toMatchObject({ "a one": BROKEN, "b b": { passes: 21, failed: false } });
 	});
 
 	test("the same next to a test that fails, which would explain bun's exit code", async () => {
@@ -395,7 +424,18 @@ const failIn = (pass: number) => { if (n === pass) throw new Error("on purpose")
 	});
 
 	test("a file that throws while loading in a single run isn't in the report: its tests failed too", async () => {
-		expect((await recorded({ "e2e/a.test.ts": `${COUNTER}failIn(1);\n${TESTS}` })).ledger).toMatchObject({ "a one": BROKEN, "a two": BROKEN });
+		const broken = { "e2e/a.test.ts": `${COUNTER}failIn(1);\n${TESTS}` };
+		expect((await recorded(broken)).ledger).toMatchObject({ "a one": BROKEN, "a two": BROKEN });
+		const files = { ...broken, "e2e/b.test.ts": 'import { test } from "bun:test";\ntest("b", () => {});\n' };
+		expect((await recorded(files)).ledger).toMatchObject({ "a one": BROKEN, "a two": BROKEN, "b b": { passes: 1, failed: false } });
+	});
+
+	test("a red run that says nothing about why, with every file complete: all its tests failed", () => {
+		const other = "e2e/b.test.ts";
+		const sources = new Map([[FILE, CODE], [other, 'test("b", () => {});']]);
+		const ledger = afterReport({}, { ...PLAIN, passes: 1, unexplained: true, cases: [ran("one"), ran("b", "pass", other)], sources, quarantined: [], app: "A" });
+		expect(ledger[`${FILE}\t^one$`]).toMatchObject(BROKEN);
+		expect(ledger[`${other}\t^b$`]).toMatchObject(BROKEN);
 	});
 
 	test("results that can't be saved: says why instead of failing the run", async () => {

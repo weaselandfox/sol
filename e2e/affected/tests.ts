@@ -11,7 +11,12 @@ export type ParsedTest = {
 	pattern: string;
 	/** The test call's tokens, without comments and layout, to tell a changed test. */
 	text: string;
+	/** Skipped, itself or by a describe around it: it never runs. */
+	neverRuns?: boolean;
 };
+
+/** Whether part of the name is computed at run time, so its pattern can match several tests (`row ${n}`). */
+export const isComputed = (test: Pick<ParsedTest, "pattern">) => test.pattern.includes(".*");
 
 export type ParsedFile = {
 	tests: ParsedTest[];
@@ -25,6 +30,7 @@ export type ParsedFile = {
 
 const MODIFIERS = "(\\.(only|skip|todo|failing|serial|concurrent))*";
 const TEST = new RegExp(`^(test|it)${MODIFIERS}$`);
+const SKIP = /^(test|it|describe)(\.\w+)*\.skip\b/;
 const DESCRIBE = new RegExp(`^describe${MODIFIERS}$`);
 /** A test or describe made by a factory (`.each` with a table, `.if` with a condition): a call whose callee is a call. */
 const TEST_FACTORY = new RegExp(`^(test|it)${MODIFIERS}\\.(each|if|skipIf|todoIf|failingIf)$`);
@@ -116,10 +122,12 @@ export function parseTests(code: string, fileName = "test.ts", known?: Set<strin
 	const testRanges = new Map<ParsedTest, [number, number]>();
 	const describeRanges: [number, number][] = [];
 	let skipped = 0; // inside a describe that is a range already
+	let skipping = 0; // inside a skipped describe
 	const scope: { name: string; pattern: string }[] = [];
 	const visit = (node: ts.Node) => {
 		if (ts.isCallExpression(node)) {
 			const { kind, each } = calleeOf(node, source);
+			const skips = SKIP.test(node.expression.getText(source));
 			const named = () => (each ? withPlaceholders : (part: { name: string; pattern: string }) => part)(nameOf(node.arguments[0], source));
 			if (kind === "test") {
 				const own = named();
@@ -128,6 +136,7 @@ export function parseTests(code: string, fileName = "test.ts", known?: Set<strin
 					name: parts.map((part) => part.name).join(" "),
 					pattern: `^${parts.map((part) => part.pattern).join(" ")}$`,
 					text: joined(tokens.filter(within(node.getStart(source), node.getEnd()))),
+					...(skips || skipping > 0 ? { neverRuns: true } : {}),
 				};
 				tests.push(test);
 				testRanges.set(test, statementRange(node, source));
@@ -142,8 +151,10 @@ export function parseTests(code: string, fileName = "test.ts", known?: Set<strin
 				const isNew = known !== undefined && !known.has(name);
 				if (isNew && skipped === 0) ranges.push(statementRange(node, source));
 				if (isNew) skipped++;
+				if (skips) skipping++;
 				ts.forEachChild(node, visit);
 				if (isNew) skipped--;
+				if (skips) skipping--;
 				scope.pop();
 				return;
 			}

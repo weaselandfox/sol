@@ -315,7 +315,7 @@ export async function record(
 		if (appNow() !== app) return "the app, the driver or the fixtures changed during the run";
 		const now = sourcesNow();
 		const sources = new Map([...before].filter(([file, source]) => now.get(file) === source));
-		const [{ afterReport, readLedger, writeLedger }] = await load();
+		const [{ afterReport, readLedger, writeLedger }, { isComputed }] = await load();
 		const pattern = new RegExp(run.pattern ?? "");
 		const next = afterReport(readLedger(ledger), {
 			cases,
@@ -324,7 +324,7 @@ export async function record(
 			app,
 			missing,
 			passes: rerunEach(options.bunArgs),
-			selected: (name) => pattern.test(name),
+			selected: (test) => isComputed(test) || pattern.test(test.name), // only bun knows a computed name
 			unexplained: why,
 		});
 		writeLedger(next, ledger);

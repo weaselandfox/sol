@@ -108,16 +108,17 @@ rules, `e2e-run.sh` does the recording.
   code, and needs 20. "Build" here is the app with `e2e/driver/` and `e2e/fixtures/`: a test that
   passes after a fix in the driver isn't flaky.
 - **More than 10 tests failing in one run have a shared cause** (a broken driver or app, a hung
-  machine, bun killing the app under a whole file). They all start again at 0, but that run doesn't
-  make them flaky, and neither does passing on that build later. A test that needed 100, or failed
-  on that build by itself before, still does.
-- **A failure that is no test's own counts for every test it may concern:** a hook that fails
-  (`setupSol` launches the app in one) for the selected tests of its file; a file that throws while
-  loading, or a red run without a failed test, for all tests of the run. Each counts towards the
-  10, so a launch that fails now and then makes the tests of a small file flaky (100 passes), those
-  of a large one start again at 0.
+  machine, bun killing the app under a whole file). Tests still being proven start again at 0;
+  what was stable, or presumed so, stays that way, and nothing becomes flaky. So a check repeats at
+  most its own new or changed tests and 10 failed ones per run, not the whole suite. The price: a
+  flake that takes down a file of more than 10 tests shows only as the red run, and in the nightly.
+- **A failure that is no test's own counts for every test it may concern,** and each of those counts
+  towards the 10. A hook that fails (`setupSol` launches the app in one): the selected tests of its
+  file. A file that doesn't load, in any pass: all its tests. A red run that shows neither: every
+  test that ran.
 - **A test unchanged since the base** with no failure on record is presumed stable.
 - **A quarantined test isn't burned in or recorded.** A failure from before counts once it is out.
+  A test made in a loop isn't burned in while any of its names is quarantined.
 - **Recorded are only runs of `e2e/**/*.test.ts` on an app `test-affected.sh` built from the
   sources as they are** (`--build-only` is enough). Not with `$SOL_E2E_APP` set: the red→green
   proof and the sabotage set fail on purpose. On an app of unknown sources nothing is recorded, so
@@ -126,9 +127,9 @@ rules, `e2e-run.sh` does the recording.
   failing on B and then passing on A isn't seen as flaky.
 
 **What the passes show.** With 95% certainty, 20 passes catch a test that fails 1 time in 7 or
-more, 100 passes one that fails 1 in 33. Rarer flakes are for the nightly, 20 full
-runs every night. The ledger also doesn't see an app change that makes an unchanged test flaky:
-that is for the affected runs and the nightly.
+more, 100 passes one that fails 1 in 33. Rarer flakes are for the nightly, 20 full runs
+every night. The ledger also doesn't see an app change that makes an unchanged test flaky: that is
+for the affected runs and the nightly.
 
 **It never turns red into green.** The run with the failure stays red, and passing 100 times
 afterwards doesn't say what went wrong: find the cause first (below).
