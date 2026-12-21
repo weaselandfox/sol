@@ -54,21 +54,26 @@ export function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 }
 
+/** Line breaks and tabs in a name or in the source of a computed part, as one space: names are listed one a line. */
+const oneLine = (text: string) => text.replace(/\s*[\n\r\t]\s*/g, " ");
+/** A literal part's pattern: that space matches whatever white space the name really has there. */
+const literal = (text: string) => escapeRegExp(text).replace(/\s*[\n\r\t]\s*/g, "\\s+");
+
 /** The name and its pattern; parts computed at run time match anything. */
 function nameOf(node: ts.Expression | undefined, source: ts.SourceFile): { name: string; pattern: string } {
 	if (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))) {
-		return { name: node.text, pattern: escapeRegExp(node.text) };
+		return { name: oneLine(node.text), pattern: literal(node.text) };
 	}
 	if (node && ts.isTemplateExpression(node)) {
-		let name = node.head.text;
-		let pattern = escapeRegExp(node.head.text);
+		let name = oneLine(node.head.text);
+		let pattern = literal(node.head.text);
 		for (const span of node.templateSpans) {
-			name += `\${${span.expression.getText(source)}}${span.literal.text}`;
-			pattern += `.*${escapeRegExp(span.literal.text)}`;
+			name += `\${${oneLine(span.expression.getText(source))}}${oneLine(span.literal.text)}`;
+			pattern += `.*${literal(span.literal.text)}`;
 		}
 		return { name, pattern };
 	}
-	return { name: `\${${node?.getText(source) ?? ""}}`, pattern: ".*" };
+	return { name: `\${${oneLine(node?.getText(source) ?? "")}}`, pattern: ".*" };
 }
 
 /** Where a call's statement starts and ends, with its `;`. */

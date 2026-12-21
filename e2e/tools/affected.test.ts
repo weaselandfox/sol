@@ -52,6 +52,13 @@ describe("parseTests", () => {
 		expect(pattern.test("calc (x) inner 1 + 1")).toBe(false);
 	});
 
+	test("a name over several lines is listed on one", () => {
+		const { tests } = parseTests("test(`sum ${[\n\t1,\n\t2,\n].join()} of\n\ttwo`, () => {});\ntest([\n\t'a',\n].join(), () => {});\n");
+		expect(tests.map((t) => t.name)).toEqual(["sum ${[ 1, 2, ].join()} of two", "${[ 'a', ].join()}"]);
+		for (const { name, pattern } of tests) expect(name + pattern).not.toMatch(/[\n\t]/);
+		expect(new RegExp(tests[0].pattern).test("sum 1,2 of\n\ttwo")).toBe(true);
+	});
+
 	test("test.each, test.if and describe.each are tests too; .each placeholders match anything", () => {
 		const { tests } = parseTests(`
 describe.each([1, 2])("group %d", (n) => {
