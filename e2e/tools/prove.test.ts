@@ -87,6 +87,11 @@ describe("verdicts", () => {
 			["bridge speaks protocol 6, driver 7"],
 			["unknown command click"],
 			["reset failed while loading the fixture: timed out after 2 s"],
+			["no reply to type within 5000 ms"],
+			["type not delivered: the app did not catch up with what came before it: the main thread did not get to it within 4.0 s"],
+			["JS did not answer settled within 5.0 s"],
+			["the main run loop did not go idle to send JS settled within 5.0 s"],
+			["JS was not ready for settled within 5.0 s"],
 		];
 		for (const [message, type] of failures) {
 			const verdicts = judge({ changed: [changed("a")], base: [result("a", message, type)], head: [result("a")] });
@@ -94,7 +99,7 @@ describe("verdicts", () => {
 			expect(isProof(verdicts)).toBe(false);
 		}
 		expect(wrongReason({ type: "Error", message: RED })).toBeNull();
-		expect(wrongReason({ type: "Error", message: "type not delivered: the app did not catch up" })).toBeNull();
+		expect(wrongReason({ type: "Error", message: "timed out after 2000 ms waiting for effects [toast] (has [])" })).toBeNull();
 	});
 
 	test("a test missing from a report has no verdict (a beforeAll that failed, a quarantined test)", () => {

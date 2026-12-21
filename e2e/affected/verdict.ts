@@ -46,8 +46,10 @@ export type Verdict = {
 
 /**
  * Why a failure on the base says nothing about the behaviour under test, or null: the test's body
- * never got to run against a working app, or bun stopped it (the driver's waits give up well
- * before bun's limit, so a test that reaches it was slow, not contradicted).
+ * never got to run against a working app, or something was too slow: bun stopped the test (the
+ * driver's waits give up well before its limit), or the app didn't answer or take a command in
+ * time. A driver expectation that timed out is a real red: the app answered all along, and never
+ * showed what the test expects.
  */
 export function wrongReason(failure: JUnitTest["failure"]): string | null {
 	if (!failure) return null;
@@ -58,6 +60,9 @@ export function wrongReason(failure: JUnitTest["failure"]): string | null {
 	}
 	if (/^reset failed while|^test errors arrived after the previous test/.test(message)) {
 		return `the app did not get ready for the test: ${message}`;
+	}
+	if (/^no reply to \S+ within |^\w+ not delivered: |^(?:JS did not answer|JS was not ready for|the main run loop did not go idle to send JS) /.test(message)) {
+		return `the app was too slow for a command, which says nothing about the behaviour: ${message}`;
 	}
 	if (/bridge speaks protocol|^protocol .* not supported|^unknown command /.test(message)) {
 		return `the app doesn't speak the driver's protocol: ${message}`;
