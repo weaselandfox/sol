@@ -22,8 +22,8 @@ Version 6 (spec 0, step 5) adds the launch knob `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_
 `key`, `type`, `show` and `hide` act only once the app has caught up with everything before
 them, what the app did on its own included; `show` and `hide` reply once settled.
 
-Version 7 (spec 0, step 7) adds a deadline to that wait (see *Settled*) and the launch knob
-`SOL_E2E_INPUT_DEADLINE_MS`.
+Version 7 (spec 0, step 7) adds a deadline to that wait (see *Settled*) and the launch knobs
+`SOL_E2E_INPUT_DEADLINE_MS`, `SOL_E2E_BLOCK_AFTER_INPUT_MS` and `SOL_E2E_BLOCK_BEFORE_INPUT_MS`.
 
 ## Launching
 
@@ -40,7 +40,9 @@ once) with these arguments:
 | `-SolAppearance light\|dark` | Pinned appearance; default `light`. The system's appearance changes don't reach the app. |
 | env `SOL_E2E_BUSY_AFTER_INPUT_MS` | Optional, for `e2e/settled.test.ts`; default `0`. After each `key` and `type`, the app holds that input back from its logic for this many milliseconds, as a busy main thread does under load. Everything that waits for input must still wait for it, and input must keep its order (see *Settled*): `settled` then takes at least about that long. |
 | env `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS` | Optional, for `e2e/settled.test.ts`; default `0`. After each `key` and `type`, the app's logic is kept busy for this many milliseconds, as under load: what reaches it meanwhile waits. Input, `show` and `hide` must still keep their order (see *Settled*). |
-| env `SOL_E2E_INPUT_DEADLINE_MS` | Optional, for `e2e/settled.test.ts`; default `4000`. How long `key`, `type`, `show` and `hide` wait for the app to catch up before they fail (see *Settled*). |
+| env `SOL_E2E_INPUT_DEADLINE_MS` | Optional, for `e2e/settled.test.ts`; default `4000`. How long `key`, `type`, `show` and `hide` wait for the app to catch up before they fail, counted from their arrival (see *Settled*). |
+| env `SOL_E2E_BLOCK_AFTER_INPUT_MS` | Optional, for `e2e/settled.test.ts`; default `0`. After each `key` and `type` has been delivered, the main thread is blocked for this many milliseconds: it runs nothing, the bridge's own work on it included. The deadline must hold all the same (see *Settled*). |
+| env `SOL_E2E_BLOCK_BEFORE_INPUT_MS` | Optional, likewise. The main thread is blocked that long while each `key` and `type` waits for the app to catch up, once the app's logic has been asked. |
 
 The driver copies the fixture (by default `default`, below) into the config root before
 launching, so the app starts from the same state `reset` gives, and fails the launch if the
@@ -187,11 +189,13 @@ one has replied gets no order between them. Within one `type`, the keys arrive t
 from a fast typist, and the order of its keys and its text changes isn't guaranteed; a test
 that needs the app to react between keys sends them as separate commands.
 
-That wait has a deadline: if the app hasn't caught up within 4 s (`SOL_E2E_INPUT_DEADLINE_MS`),
-`key`, `type`, `show` and `hide` answer with an error that says the command was not delivered
-and what the app was still waiting for. From then on the command is dropped: its input, or
-the panel's change, must never happen later, when it would land in another step or test. The
-driver waits longer than the deadline, so a test shows this error and not a missing reply.
+That wait has a deadline, counted from the command's arrival: if the app hasn't caught up within
+4 s (`SOL_E2E_INPUT_DEADLINE_MS`), `key`, `type`, `show` and `hide` answer with an error that says
+the command was not delivered and what the app was still waiting for. From then on the command
+is dropped: its input, or the panel's change, must never happen later, when it would land in
+another step or test. Both hold while the main thread is blocked too, so the clock and the answer
+can't depend on it. The driver waits longer than the deadline, so a test shows this error and not
+a missing reply.
 
 Two things `settled` (and `reset`, which uses it) does not wait for:
 

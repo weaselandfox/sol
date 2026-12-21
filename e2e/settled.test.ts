@@ -7,7 +7,8 @@
 // SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: after each key or typed text its JS thread stays busy
 // that long, so what reaches JS meanwhile waits in its queue (the search flake). In both,
 // hiding and showing the panel must keep their order with the text typed before and after.
-// A third app stays busy past its input deadline (SOL_E2E_INPUT_DEADLINE_MS).
+// The other apps stay busy, or block their main thread, past the input deadline
+// (SOL_E2E_INPUT_DEADLINE_MS, SOL_E2E_BLOCK_AFTER_INPUT_MS, SOL_E2E_BLOCK_BEFORE_INPUT_MS).
 
 import { describe, expect, test } from "bun:test";
 import { type Sol, setupSol } from "./driver";
@@ -83,8 +84,9 @@ describe("input while the app's logic is busy", () => {
 	}, 15_000);
 });
 
+const DEADLINE_MS = 1000;
+
 describe("input the app can't take before the deadline", () => {
-	const DEADLINE_MS = 1000;
 	const sol = setupSol(
 		{},
 		{ env: { SOL_E2E_BUSY_AFTER_INPUT_MS: String(3 * DEADLINE_MS), SOL_E2E_INPUT_DEADLINE_MS: String(DEADLINE_MS) } },
@@ -99,4 +101,40 @@ describe("input the app can't take before the deadline", () => {
 		expect((await sol().textsOf("search-input"))?.[0]).toBe("ab");
 		expect((await sol().window()).visible).toBe(true);
 	}, 15_000);
+});
+
+describe("input while the main thread is blocked past the deadline", () => {
+	const BLOCK_MS = 3 * DEADLINE_MS;
+	const env = (knob: string) => ({ env: { [knob]: String(BLOCK_MS), SOL_E2E_INPUT_DEADLINE_MS: String(DEADLINE_MS) } });
+
+	describe("blocked when it arrives", () => {
+		const sol = setupSol({}, env("SOL_E2E_BLOCK_AFTER_INPUT_MS"));
+
+		test("fails while the thread is still blocked, and is never delivered late", async () => {
+			await sol().type("ab");
+			const start = performance.now();
+			// Together, so all of them arrive, and expire, well within the block.
+			const results = await Promise.allSettled([sol().type("cd"), sol().press("escape"), sol().hide()]);
+			expect(performance.now() - start).toBeLessThan(BLOCK_MS);
+			expect(results.map((result) => (result.status === "rejected" ? result.reason.message : "delivered"))).toEqual(
+				["type", "key", "hide"].map((cmd) => expect.stringMatching(new RegExp(`^${cmd} not delivered: .* within 1`))),
+			);
+			await sol().settled();
+			expect((await sol().textsOf("search-input"))?.[0]).toBe("ab");
+			expect((await sol().window()).visible).toBe(true);
+		}, 15_000);
+	});
+
+	describe("blocked while the app catches up", () => {
+		const sol = setupSol({}, env("SOL_E2E_BLOCK_BEFORE_INPUT_MS"));
+
+		test("fails while the thread is still blocked, and is never delivered late", async () => {
+			const before = await sol().textsOf("search-input");
+			const start = performance.now();
+			await expect(sol().type("ab")).rejects.toThrow(/^type not delivered: .*answer to caughtUp.* within 1/);
+			expect(performance.now() - start).toBeLessThan(BLOCK_MS);
+			await sol().settled();
+			expect(await sol().textsOf("search-input")).toEqual(before);
+		}, 15_000);
+	});
 });
