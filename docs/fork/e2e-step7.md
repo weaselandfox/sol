@@ -7,7 +7,8 @@ below. How tests are written and run locally: [`e2e-step3.md`](e2e-step3.md).
 
 ## Result
 
-- **`.github/workflows/e2e.yml`** runs on every push to a `fork/**` branch and by hand
+- **`.github/workflows/e2e.yml`** ran on every push to a `fork/**` branch (until 2026-12-21; now:
+  *What CI runs when*) and by hand
   (`workflow_dispatch`). A newer push to the same branch cancels the older run
   (`concurrency: e2e-<ref>`). It calls the jobs in **`e2e-jobs.yml`**, a reusable
   (`workflow_call`) workflow, so the Phase 2 triggers call the same jobs. Two jobs run side by
@@ -465,7 +466,8 @@ same change, on a base with these docs): the same verdict and reason. The other 
 - **Concurrency:** a newer push cancels its branch's older run. A run on `main` is never cancelled
   once it runs (of several waiting ones, GitHub keeps the newest). The nightly has its own group.
 - **A pull request runs once** per push, merged with `main` (since 2026-12-21; pushes to `fork/**`
-  ran too, so its branch ran twice). A branch without a pull request runs only by hand.
+  ran too, so its branch ran twice). A branch without a pull request runs only by hand, and
+  so does one whose pull request conflicts with `main`: GitHub starts no run until that is solved.
 
 **The nightly's runner time: about 80 minutes a night**, free on a public repository. Measured on
 [50790599837](https://github.com/weaselandfox/sol/actions/runs/50790599837), with `main`'s
@@ -552,7 +554,7 @@ Runner numbers are from GitHub's `xcode-27` image.
 | Acceptance tests for specs 1–5 exist and fail for the right reason | yes | `bun test e2e/acceptance --path-ignore-patterns=`: 26 of 35 fail, 9 pass, as step 3 recorded with the reason per spec ([`e2e-step3.md`](e2e-step3.md)). The 9 already hold today; they are the exemptions of `--prove` |
 | Characterization tests for every area in § C; `@smoke` under 15 s | yes | 11 files in `e2e/characterization/`; `e2e-run.sh e2e -t @smoke`: 11 tests in 10.8 s |
 | No test imports `src/` or asserts on `state`; `PROTOCOL.md` is complete | yes | `check.sh` rejects both. `PROTOCOL.md` describes protocol 7. That a native app can run the suite from it alone is untested until one exists |
-| CI on pull requests, `main` and nightly, green | **partly** | Branch pushes: [50790601359](https://github.com/weaselandfox/sol/actions/runs/50790601359), [50794485112](https://github.com/weaselandfox/sol/actions/runs/50794485112), both green on their first try. `main`: [50805491192](https://github.com/weaselandfox/sol/actions/runs/50805491192), green on its first try (112 of 112). Nightly: both jobs green on the branch (above); on `main` the burn-in passed (20 of 20) and the sabotage job failed ([50805549444](https://github.com/weaselandfox/sol/actions/runs/50805549444), *The time limit* above); with the limit fixed, the push run [50818562732](https://github.com/weaselandfox/sol/actions/runs/50818562732) and both nightly jobs [50818561964](https://github.com/weaselandfox/sol/actions/runs/50818561964) are green on their first try. No pull request has run it yet (spec 0 lands without one): it calls the same jobs as a push, so the first pull request is its first test |
+| CI on pull requests, `main` and nightly, green | yes | Branch pushes: [50790601359](https://github.com/weaselandfox/sol/actions/runs/50790601359), [50794485112](https://github.com/weaselandfox/sol/actions/runs/50794485112), both green on their first try. `main`: [50805491192](https://github.com/weaselandfox/sol/actions/runs/50805491192), green on its first try (112 of 112). Nightly: both jobs green on the branch (above); on `main` the burn-in passed (20 of 20) and the sabotage job failed ([50805549444](https://github.com/weaselandfox/sol/actions/runs/50805549444), *The time limit* above); with the limit fixed, the push run [50818562732](https://github.com/weaselandfox/sol/actions/runs/50818562732) and both nightly jobs [50818561964](https://github.com/weaselandfox/sol/actions/runs/50818561964) are green on their first try. Pull request: spec 1\'s [50839265481](https://github.com/weaselandfox/sol/actions/runs/50839265481), green on its first try |
 | The bridge isn't in a Release build | yes, the native side | A Release build of de3ac57 (unsigned): 0 `E2EBridge` symbols and no `SolBridgePort` string in its binaries, against 749 and 2 in the E2E app, so it opens no port. `check.sh` checks on every run that `SOL_E2E` is set in the E2E configuration only. The JS half (`src/testing/`) is in every bundle, as designed ([`e2e-step2.md`](e2e-step2.md)): `install.ts` starts it only when the native side says it is the E2E build |
 
 Red→green proof (§ F): the demo above, repeated on the final code after the review's fixes: exit 0,

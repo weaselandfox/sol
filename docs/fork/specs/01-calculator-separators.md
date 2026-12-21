@@ -28,7 +28,8 @@ style (`1,234.5`), and the result comes back in the style typed.
      `3,14159` = 3.14159.
    - Exception: a leading zero means decimal: `0,125` = `0.125` = 0.125.
    - Exception: so do more than three digits before the separator, which can't be a group of
-     thousands: `1234.567` = 1234.567 (decided on 2026-12-21).
+     thousands: `1234.567` = 1234.567 (decided on 2026-12-21). With more separators such a
+     number doesn't add up and gives no result (`1234,567.8`), like `1.2.3`.
    - Exception: so does an exponent after the number: `1.234e3` = 1234 (added while building).
 3. **One kind of separator, used more than once** (`1.000.000`, `1,000,000`): thousands.
 4. Each number in an expression is read on its own: `1.000 + 2,5` = 1002.5.
