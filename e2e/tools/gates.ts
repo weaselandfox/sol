@@ -8,8 +8,9 @@
 //   seams       only the files in e2e/tools/test-mode-seams.txt refer to the E2E test mode
 //   asserts     every e2e test asserts something user-visible (a driver expectation, or expect /
 //               waitFor on what the driver reads); exemptions in e2e/tools/assertion-exemptions.txt
-//   acceptance  e2e/acceptance/, e2e/driver/, e2e/sabotage/, e2e/tools/ (these guard-rails),
-//               scripts/e2e-{gates,run,burnin}.sh and bunfig.toml change only with
+//   acceptance  e2e/acceptance/, e2e/affected/, e2e/driver/, e2e/sabotage/, e2e/tools/ (these
+//               guard-rails), scripts/e2e-*.sh, scripts/{sabotage,mutation,test-affected}.sh,
+//               scripts/stryker.config.json and bunfig.toml change only with
 //               [acceptance-change] in a commit message (a spec's own bunfig line may go without;
 //               e2e/quarantine.json stays open: quarantining is a normal PR)
 //               scripts/check.sh must still call scripts/e2e-gates.sh; without a merge base with
@@ -341,9 +342,11 @@ export function checkAsserts(root = REPO): string[] {
 // MARK: acceptance
 
 export const ACCEPTANCE_TAG = "[acceptance-change]";
-/** The acceptance tests, the driver, the sabotage set, and the guard-rails themselves. */
-const LOCKED = /^(?:e2e\/(?:acceptance|driver|sabotage|tools)\/|scripts\/e2e-(?:gates|run|burnin)\.sh$)/;
-const LOCKED_TEXT = "e2e/acceptance/, e2e/driver/, e2e/sabotage/, e2e/tools/, scripts/e2e-{gates,run,burnin}.sh";
+/** The acceptance tests, the driver, the sabotage set, the selection, and every script of the suite's tooling. */
+const LOCKED =
+	/^(?:e2e\/(?:acceptance|affected|driver|sabotage|tools)\/|scripts\/(?:e2e-[\w-]+|sabotage|mutation|test-affected)\.sh$|scripts\/stryker\.config\.json$)/;
+const LOCKED_TEXT =
+	"e2e/{acceptance,affected,driver,sabotage,tools}/, scripts/e2e-*.sh, scripts/{sabotage,mutation,test-affected}.sh, scripts/stryker.config.json";
 /** The one bunfig.toml change a spec's PR may make without the tag: dropping its acceptance file. */
 const SPEC_LINE_REMOVED = /^-\s*"e2e\/acceptance\/spec-\d+\.test\.ts",?\s*$/;
 

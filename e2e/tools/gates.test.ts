@@ -329,6 +329,28 @@ describe("acceptance lock", () => {
 		}
 	});
 
+	test("the selection and every script of the suite's tooling are locked", () => {
+		const { root, commit } = repo();
+		const locked = [
+			"e2e/affected/select.ts",
+			"scripts/e2e-build.sh",
+			"scripts/e2e-os.sh",
+			"scripts/e2e-prove.sh",
+			"scripts/mutation.sh",
+			"scripts/sabotage.sh",
+			"scripts/stryker.config.json",
+			"scripts/test-affected.sh",
+		];
+		write(root, Object.fromEntries(locked.map((file) => [file, "weakened\n"])));
+		write(root, { "scripts/install-local.sh": "echo open\n" });
+		commit("Feature");
+		const problems = checkAcceptance(root).problems;
+		expect(problems.filter((p) => p.includes(": locked")).map((p) => p.split(": locked")[0])).toEqual(locked);
+		write(root, { "src/feature.ts": "export const x = 4;\n" });
+		commit(`Tooling ${ACCEPTANCE_TAG}`);
+		expect(checkAcceptance(root).problems).toEqual([]);
+	});
+
 	test("the quarantine list and other scripts stay open", () => {
 		const { root, commit } = repo();
 		write(root, { "e2e/quarantine.json": "[]\n", "scripts/check.sh": `echo more\n${CHECK}`, "e2e/calc.test.ts": "// new\n" });
