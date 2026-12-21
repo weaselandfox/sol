@@ -470,9 +470,10 @@ function appMatchesSources(build: boolean): boolean {
 
 /**
  * Builds the E2E app unless the last build here had the same inputs. With --no-build, or an
- * app from $SOL_E2E_APP, tests what is there.
+ * app from $SOL_E2E_APP, tests what is there. `runBuild`: runs the build command, for a caller
+ * that must be able to stop it.
  */
-export async function ensureApp(build: boolean): Promise<"ok" | "failed" | "missing"> {
+export async function ensureApp(build: boolean, runBuild = run): Promise<"ok" | "failed" | "missing"> {
 	if (process.env.SOL_E2E_APP) {
 		if (appTime() > 0) return "ok";
 		console.log(`SOL_E2E_APP is set, but there is no app at ${APP}`);
@@ -489,7 +490,7 @@ export async function ensureApp(build: boolean): Promise<"ok" | "failed" | "miss
 		console.log("E2E app up to date (same inputs as its last build)");
 		return "ok";
 	}
-	if ((await run(["./scripts/e2e-build.sh"])) !== 0) return "failed";
+	if ((await runBuild(["./scripts/e2e-build.sh"])) !== 0) return "failed";
 	stampApp(inputs);
 	return "ok";
 }

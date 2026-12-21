@@ -16,7 +16,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join, relative } from "node:path";
-import { Sol, waitFor } from "../driver";
+import { waitFor } from "../driver";
 import { junitTests, REPO } from "./map";
 import { appFresh, BUILD_INPUTS, buildInputs, buildInputsAt, ensureApp, stampApp, testArgs } from "./select";
 import { dirt, Swap } from "./swap";
@@ -71,7 +71,7 @@ function putAppBack() {
 	displaced = undefined;
 }
 
-/** Undoes what is in progress, the tree first; returns false if the tree couldn't be. */
+/** Undoes what is in progress, the tree first; returns false if the tree or the app couldn't be. */
 async function putBack(): Promise<boolean> {
 	const wrong = await swap.back();
 	if (wrong) {
@@ -92,8 +92,10 @@ async function putBack(): Promise<boolean> {
 	try {
 		putAppBack();
 	} catch (error) {
-		// The stamp is gone (baseApp dropped it), so the next run builds.
-		console.error(`prove: could not put the head's app back in build/: ${(error as Error).message}`);
+		// No app is better than the base's; the stamp is gone (baseApp dropped it), so the next run builds.
+		rmSync(BUILT, { recursive: true, force: true });
+		console.error(`prove: could not put the head's app back, so build/ has none now (scripts/e2e-build.sh): ${(error as Error).message}`);
+		return false;
 	}
 	return wrong === null;
 }
@@ -169,7 +171,9 @@ async function headApp(build: boolean): Promise<string> {
 	if (existsSync(cachedApp(inputs))) return cachedApp(inputs);
 	if (!appFresh(inputs)) {
 		if (!build) throw new Refusal("--no-build, and the E2E app in build/ is not HEAD's (scripts/test-affected.sh builds it)");
-		if ((await ensureApp(true)) !== "ok") throw new Refusal("the head's E2E build failed (build/e2e-build.log)");
+		console.log("building HEAD's app");
+		const built = await ensureApp(true, (cmd) => run(cmd, join(PROVE, "head-build.log")));
+		if (built !== "ok") throw new Refusal("the head's E2E build failed (build/e2e-build.log)");
 	}
 	return keepApp(inputs);
 }
@@ -211,11 +215,10 @@ async function baseApp(base: string, build: boolean, head: string): Promise<stri
 
 /** Launches the app once: one that doesn't start, or speaks another protocol, can't prove anything. */
 async function checkLaunch(side: string, app: string) {
-	try {
-		const sol = await Sol.launch({ app: join(app, BINARY) });
-		await sol.quit();
-	} catch (error) {
-		const message = (error as Error).message;
+	const log = join(PROVE, `${side}-launch.log`);
+	// In a process of its own, so a signal stops the app with it (`run`).
+	if ((await run([process.execPath, "e2e/affected/launch.ts", join(app, BINARY)], log)) !== 0) {
+		const message = readFileSync(log, "utf8").trim();
 		const protocol = /protocol/.test(message)
 			? "\nThe change raises the test protocol, so the head's driver can't talk to the base's app: land the protocol change on its own first."
 			: "";
