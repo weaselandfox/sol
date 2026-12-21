@@ -31,31 +31,42 @@ One time: `./scripts/setup.sh`, then `bun install` and `cd macos && LANG=en_US.U
   `/Applications/Sol.app` (old one to the Trash).
 - **Tests and checks:** `bun test src/lib`, `bun typecheck` (4 errors upstream at fork time),
   `bunx biome lint src`.
-- **E2E (spec 0, being built):** `./scripts/e2e-build.sh` builds `sol-e2e.app` (own bundle id,
-  JS bundled, never key, never active, private pasteboard, temp config root), then
-  `bun test e2e`. Tests talk to the app only through `e2e/driver/` and the protocol in
-  `e2e/PROTOCOL.md`. That build records what would act outside it (URLs, apps, scripts,
-  window manager, notch, alerts) and replays the network; what still reads the machine is in
-  `PROTOCOL.md` → *Not yet isolated* (process list, preference panes, media info).
-  `bun test e2e -t @smoke` runs the smoke set. `./scripts/test-affected.sh` (which
-  `check.sh` runs) picks what a change affects through a per-test coverage map and burns in
-  new or changed tests; `--plan` shows what it would run and why (`docs/fork/e2e-step4.md`).
-  Acceptance tests of specs not built yet
-  (`e2e/acceptance/`) fail by design, so `bunfig.toml` leaves them out; run them with
-  `bun test e2e/acceptance --path-ignore-patterns=`, and drop a spec's line from `bunfig.toml`
-  in its PR. How to write tests: `docs/fork/e2e-step3.md`. Random order, burn-in, quarantine,
-  failure artifacts (`build/e2e-artifacts/`) and the e2e gates: `docs/fork/e2e-step5.md`. CI
-  (`.github/workflows/e2e.yml`, pushes to `fork/**`) runs the suite and the OS smoke
-  (`e2e/os/`: real keyboard input, CI only, never run it locally): `docs/fork/e2e-step7.md`.
+- **E2E tests** (spec 0): see *Tests* below. Building the app they drive:
+  `./scripts/e2e-build.sh` makes `sol-e2e.app` (own bundle id, JS bundled, never key, never
+  active, private pasteboard, temp config root). It records what would act outside it (URLs,
+  apps, scripts, window manager, notch, alerts) and replays the network; what still reads the
+  machine is in `e2e/PROTOCOL.md` → *Not yet isolated*.
 
 Settings live in `~/.config/sol/` whatever the bundle id, so any Sol build on this Mac shares
 them; don't run two at once.
 
+## Tests
+
+- **Where:** behaviour the user can see goes in `e2e/characterization/<area>.test.ts` (a new
+  `describe` in the area's file); a spec's acceptance tests are in `e2e/acceptance/`; pure
+  functions get a unit test in `src/`. How to write one: `docs/fork/e2e-step3.md`.
+- **Only through the driver:** e2e tests import `e2e/driver/`, never `src/`, never look at
+  `state`, and wait with `expect…`/`waitFor`, never a sleep or a retry. Tag a core flow that runs
+  in well under a second `@smoke`.
+- **Run:** `bun test e2e/characterization/<file>` while working (`-t @smoke` for the smoke set),
+  then `./scripts/check.sh`, which runs what the change affects and new or changed tests 20 times
+  (`docs/fork/e2e-step4.md`; `./scripts/test-affected.sh --plan` says why). Never run `e2e/os/`
+  locally: it types on the real keyboard.
+- **Prove:** `./scripts/check.sh --prove` (commit first) shows that the new tests fail without the
+  change and pass with it (`docs/fork/e2e-step7.md`).
+- **Flaky:** find the cause. `./scripts/e2e-burnin.sh 20` runs the suite 20 times; quarantine is
+  a last resort with an issue (`docs/fork/e2e-step5.md`). Failure artifacts:
+  `build/e2e-artifacts/`.
+- **Locked:** acceptance tests, the driver and the suite's tooling change only in a commit marked
+  `[acceptance-change]`, except dropping a spec's line from `bunfig.toml` in its own PR.
+- **CI** (`.github/workflows/e2e.yml`): affected tests and the OS smoke on `fork/**` and pull
+  requests, everything on `main`, a 20-run burn-in and the sabotage set nightly.
+
 ## Parallel sessions
 
 Work comes from the specs in [`docs/fork/specs/`](docs/fork/specs/README.md): one spec per
-session, several sessions at once. **Spec 0 (the e2e suite) comes first**; once it's in, "done"
-also means green affected e2e tests and, for features, the red→green proof (see spec 0).
+session, several sessions at once. **Spec 0 (the e2e suite) comes first**. "Done" also
+means green affected e2e tests and, for features, the red→green proof (*Tests*).
 
 - **Branch** `fork/<spec-file-name>` from `origin/main` (e.g. `fork/01-calculator-separators`).
 - **Worktree** in `../sol-worktrees/<branch with / replaced by ->` (e.g.

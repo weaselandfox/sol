@@ -192,6 +192,7 @@ prints one line per new or changed test since the base (default: the merge base 
   every test of a file changed outside its tests. Files `bunfig.toml` still ignores and
   deleted tests aren't listed. Exit status 0 (2 if git fails).
 
+Built in step 7, a little differently: [`e2e-step7.md`](e2e-step7.md) → *The proof*. The plan was:
 `--prove` should, for each line, run `bun test <file> -t '<pattern>' --path-ignore-patterns=`
 (the empty ignore list lets it run an acceptance file the base's `bunfig.toml` still
 ignores) once with `SOL_E2E_APP` pointing at an E2E build of the base commit, expecting a
@@ -407,7 +408,7 @@ Other runs:
   start-up files like `SolNative.ts` back from every test to the few that call the changed
   function.
 - The map is per worktree and starts empty, so a new worktree's first check is a full run.
-  CI (step 7) can rebuild it on `main` and keep it as an artifact.
+  In CI, `main` rebuilds it and branches restore it ([`e2e-step7.md`](e2e-step7.md), Part 2).
 - One flake seen: `calculator.test.ts` "decimal points and decimal commas that are unambiguous"
   got no result for `1,5 + 1` once, in the plain build at load 12 (step 3's test and driver,
   unchanged here). It passed in every other run, including the 20× burn-in; worth a look if

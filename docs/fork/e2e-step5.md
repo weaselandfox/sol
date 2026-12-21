@@ -536,18 +536,9 @@ about 0.1 s around `bun test` (the sweep's `ps`, the quarantine check).
 
 ## Still open
 
-For Phase 2 (CI, spec 0 step 7):
-
-- **Nightly:** call `./scripts/e2e-burnin.sh 20` (or `./scripts/e2e-run.sh` once, as the
-  "nightly full run in random order") and keep `build/e2e-artifacts/` and `build/e2e-burnin/`
-  as job artifacts. On a runner the lock is uncontended; `$TMPDIR` may be unset (the scripts
-  fall back to `/tmp`).
-- **PRs:** the gate needs `origin/main` and the merge base for the acceptance lock: check out
-  with `fetch-depth: 0` (or fetch `origin/main` deep enough). Without them it fails on CI
-  (`CI` set; GitHub Actions sets it) and only says "skipped" locally.
-- Flakes found nightly need a person (or an agent) to open the issue and the quarantine entry;
-  nothing files them automatically.
-- Track A's `test-affected.sh` calls `e2e-run.sh` with its selection (above).
+Step 7 runs the gates, the wrapper and a nightly 20-run burn-in in CI
+([`e2e-step7.md`](e2e-step7.md), Part 2). Flakes found nightly still need a person (or an agent)
+to open the issue and the quarantine entry; nothing files them automatically.
 
 Known limits of the checks:
 

@@ -26,3 +26,17 @@ Specs 1–5 are built in the current React Native app (2026-12-19); a native Swi
 may come later, and spec 0's tests are designed to verify it unchanged.
 
 Decisions were made on 2026-12-19 unless a spec says otherwise.
+
+## Tests in a spec's PR
+
+The rules for all tests are in [`CLAUDE.md`](../../../CLAUDE.md) → *Tests*. For a spec:
+
+1. **Turn its acceptance tests on:** drop its line from `bunfig.toml`. They are red until the spec
+   works. Run them alone with `bun test e2e/acceptance/spec-0N.test.ts --path-ignore-patterns=`.
+   Changing one needs `[acceptance-change]` in the commit message and the reason in the PR.
+2. **Update what the spec changes on purpose:** characterization tests named "Today: … (spec N)"
+   pin the old behaviour ([`e2e-step3.md`](../e2e-step3.md)).
+3. **Add a sabotage patch** for the new behaviour in `e2e/sabotage/`, and check that it turns the
+   suite red: `./scripts/sabotage.sh --no-baseline <name>` ([`e2e-step6.md`](../e2e-step6.md)).
+4. **Prove it:** commit, then `./scripts/check.sh --prove`. Every new or changed test must fail on
+   the base and pass on the branch ([`e2e-step7.md`](../e2e-step7.md)).

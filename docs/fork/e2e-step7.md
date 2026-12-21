@@ -2,8 +2,8 @@
 
 Done on 2026-12-20 (branch `fork/00-e2e-ci`). Part 1 of step 7 of
 [spec 0](specs/00-e2e-test-suite.md): the first e2e workflow, on pushes to `fork/**` branches,
-and the OS smoke tests in `e2e/os/`. Pull requests, `main` and the nightly run are Phase 2
-(*Still open*). How tests are written and run locally: [`e2e-step3.md`](e2e-step3.md).
+and the OS smoke tests in `e2e/os/`. Pull requests, `main` and the nightly run are in *Part 2*,
+below. How tests are written and run locally: [`e2e-step3.md`](e2e-step3.md).
 
 ## Result
 
@@ -306,42 +306,188 @@ On the final head, rebased onto main `da7da65` (steps 4–6):
 
 ## Still open
 
-For Phase 2 (the rest of step 7):
+Part 2 (below) did the triggers, affected tests, nightly, run wrapper and gates, and `main`'s own
+runs now keep the caches filled. What is left:
 
-- **Triggers:** `pull_request` (PRs from forks get a read-only token and need approval for
-  outside contributors, both already set), `push` to `main`, and a nightly `schedule`, each
-  calling `e2e-jobs.yml`. Requiring the jobs as status checks is a repository setting for the
-  maintainer.
-- **Affected tests in CI:** run `./scripts/test-affected.sh` (step 4) on PRs, and
-  `./scripts/test-affected.sh --full` on `main`, which runs everything and rebuilds the
-  coverage map (keep the map as an artifact), as spec 0 § G says; today CI runs everything.
-  Both need `origin/main` and the merge base: check out with `fetch-depth: 0` (a shallow
-  checkout exits 2).
-- **Nightly:** the full suite in random order with the seed printed, and the sabotage set
-  (steps 5 and 6).
-- **Run wrapper:** the suite step runs `bun test e2e` in file order. Switch it to
-  `./scripts/e2e-run.sh` (step 5: random order with the seed printed, quarantined tests apart
-  and non-blocking, JUnit and failure artifacts in `build/e2e-artifacts/`, which the upload
-  already includes). Until then a quarantined test still runs, and can fail the job.
-- **The e2e gates** (`scripts/e2e-gates.sh`) don't run in CI yet. On PRs they need
-  `fetch-depth: 0` for the acceptance lock's merge base (step 5 → *Still open*).
-- **Seed the caches on `main`** after landing: `gh workflow run e2e.yml --ref main`, and again
-  each month until Phase 2 runs on `main` (the key holds the month). Until then branch runs
-  build cold.
 - **Cache budget:** `main` holds two 1.5 GB DerivedData caches per dependency set and month;
   old ones age out after 7 days unused (this branch's own `derived-data-v1-*` and `v2-*`
   will). If the 10 GB budget gets tight, drop `ModuleCache.noindex` and `Index.noindex` from
   the cached path.
-- **OS smoke burn-in:** one CI run of 20 passes (*OS smoke burn-in on CI* above); the nightly
-  can pass the same inputs, each night with a new seed and so a new order.
+- **OS smoke burn-in:** one CI run of 20 passes (*OS smoke burn-in on CI* above). The nightly
+  doesn't repeat it; the dispatch inputs do.
 - **Step 5's preload wraps `e2e/os` too** (`bunfig.toml` → `preload`). Its artifact code
   uses only `node:fs`, so `check-guard`'s stubs still cover every tool that could drive the
   machine. If it ever calls a tool (`screencapture`, say), add that tool to the stubs.
-- **Shared file:** `scripts/e2e-build.sh` (now forwarding build settings to `xcodebuild`) is
-  touched by this track; other tracks changing it should keep that.
 - **`scripts/check.sh` can start Metro:** its debug build runs the project's "Start Packager"
   phase, which opens Metro in Terminal when nothing listens on port 8081, unless
   `RCT_NO_LAUNCH_PACKAGER` is set (CLAUDE.md says not to start Metro in parallel sessions).
   Setting it in `check.sh` belongs with the step that owns that script.
-- Compilation caching for local builds (`e2e-build.sh COMPILATION_CACHE_ENABLE_CACHING=YES`)
-  is untried; it might speed up rebuilds across worktrees.
+- Compilation caching for local builds (`SOL_E2E_BUILD_SETTINGS=COMPILATION_CACHE_ENABLE_CACHING=YES`)
+  works, but whether it speeds up rebuilds across worktrees is unmeasured. Turning it on in a
+  worktree built without it rebuilds everything (185 s, and 1.7 GB of cache).
+
+# Part 2: red→green proof, CI for everything, the nightly
+
+Done on 2026-12-21 (branch `fork/00-e2e-phase2`): the rest of step 7. Writing and running tests
+day to day: [`CLAUDE.md`](../../CLAUDE.md) → *Tests*, and [`specs/README.md`](specs/README.md) →
+*Tests in a spec's PR*.
+
+## Result of part 2
+
+- **`./scripts/check.sh --prove`** proves a change's tests: they fail on an E2E build of the
+  base and pass on HEAD's (below).
+- **CI** runs the affected tests on branches and pull requests, everything on `main`, and a
+  nightly burn-in and sabotage run (*What CI runs when*).
+- **The acceptance lock** now covers all of the suite's tooling, next to what it held before:
+  `e2e/affected/`, `scripts/e2e-*.sh`, `sabotage.sh`, `mutation.sh`, `test-affected.sh`,
+  `stryker.config.json` and the e2e workflows.
+- **Leftovers of earlier steps:**
+  - `setupSol(fixture, { env })` starts the app with more environment. `settled.test.ts` uses it,
+    so a failed reset there leaves artifacts too.
+  - Protocol 7: `key`, `type`, `show` and `hide` give up after 4 s when the app can't catch up,
+    say what they waited for, and are never delivered late (`e2e/PROTOCOL.md` → *Settled*). The
+    driver stops waiting after 5 s, so a test shows that error and not a missing reply.
+  - A quote or a ` > ` in a test name: the printed `bun test` command can be pasted back, and a
+    run's report names the test right.
+  - The build stamp also looks at the JS bundle. It only knew the binary's time, which a build
+    that changes JS alone leaves as it was, so an app built from other JS could pass for the
+    current one.
+  - A new `describe` in an existing test file no longer makes the file's other tests count as
+    changed.
+
+## The proof: `check.sh --prove`
+
+```sh
+./scripts/check.sh --prove             # all checks, then the proof
+./scripts/e2e-prove.sh                 # the proof alone
+./scripts/e2e-prove.sh --base <ref>    # another base than the merge base with origin/main
+./scripts/e2e-prove.sh --no-build      # only with apps that are built already
+```
+
+Exit 0: proved. 1: not proved. 2: it couldn't tell, and says why. Commit first: it compares
+commits and refuses a dirty tree. The code is in `e2e/affected/`: `prove.ts` (the runs),
+`verdict.ts` (the rules) and `swap.ts` (the tree); `e2e/tools/prove.test.ts` tests the last two.
+
+1. **The tests** are those of `test-affected.sh --changed-tests`: new or changed ones, and the
+   acceptance files a spec's PR turns on in `bunfig.toml`. None at all is a failure.
+2. **Two apps.** HEAD's is the one `test-affected.sh` builds. For the base's, the build inputs
+   that differ are checked out from the base in place, built in `build/` (20–30 s: only what
+   differs compiles) and put back. Apps are kept in `build/e2e-prove/apps/` by a hash of their
+   build inputs (the last 4 used), so another proof on the same base doesn't build it again.
+3. **HEAD's driver launches each app once.** One that doesn't start, or speaks another protocol,
+   ends the proof with exit 2: that is no red test.
+4. **The same tests run against both** (`SOL_E2E_APP`) through `scripts/e2e-run.sh`, in the same
+   random order, without retries. Tests, driver and `bunfig.toml` are HEAD's both times, so an
+   acceptance file the base still ignores runs too.
+5. **Each test gets a verdict** from the JUnit reports, with the base's failure as the reason:
+
+   | Verdict | When | The proof |
+   |---|---|---|
+   | red → green | fails on the base, passes on HEAD | counts |
+   | holds on both, listed | passes on both, and is in `e2e/tools/proof-exemptions.txt` | goes on, but needs another test that is red → green |
+   | green on the base | passes without the change | fails |
+   | red on HEAD | fails with the change | fails |
+   | no verdict | no result on one side, the app didn't launch or reset, or bun's time limit ended the test | fails |
+
+**When interrupted** (`INT`, `TERM`, `HUP`) it puts the tree back first, then stops the build with
+everything it started, and puts HEAD's app and stamp back in `build/`. While the base is built
+there is no stamp, so even after a `kill -9` nothing takes the base's app for HEAD's; the tree is
+then dirty, and `git restore .` brings it back (delete what `git status` lists as untracked).
+
+**What it can't prove:**
+
+- A change of dependencies (`bun.lock`, `Podfile`, `Podfile.lock`, `patches/`): the base would
+  need its own `node_modules` and Pods. Refused; land the dependency change on its own first.
+- A change that raises the test protocol (this branch is one): HEAD's driver can't talk to the
+  base's app. Land it on its own first, too.
+- Old tests in a file changed outside its tests (an import, a helper, the fixture): they all
+  count as changed, and pass on the base. Put new tests in a new `describe` or a file of their own.
+
+### Demo (2026-12-21)
+
+On a throwaway local branch, since deleted: the footer's "Translate" became "Translate this", with
+a test for it in a new file.
+
+```
+$ ./scripts/e2e-prove.sh --base fork/00-e2e-phase2
+building the base's app (1 files swapped to f6b534755)
+built in 19 s
+base: 1 ran, 1 failed (3.4 s; build/e2e-prove/base.log)
+head: 1 ran, 0 failed (1.4 s; build/e2e-prove/head.log)
+  red → green: e2e/demo.test.ts > the footer offers to translate this
+      on the base: timed out after 2000 ms waiting for search-footer with text Translate this (has ["Translate", …])
+== red→green proof made: 1 of 1 tests went red → green
+```
+
+Exit 0, in 48 s with both builds and 6.5 s with both apps cached. The other cases:
+
+| Case | Result |
+|---|---|
+| A second test, "2+2 shows 4", which passes already | exit 1: "NOT PROVED, green on the base"; the first is still red → green |
+| No test changed | exit 1: "no new or changed e2e tests since the base" |
+| A base whose bridge speaks protocol 99 | exit 2: "protocol 7 not supported; this app speaks 99" |
+| This branch against `origin/main` | exit 2: the base speaks protocol 6 |
+| `TERM` then `INT`, `TERM` twice, `INT` then `HUP`, during the base's build | exit 143, 143, 130; tree clean, no `xcodebuild` left. After the first, HEAD's app and stamp checked: back |
+
+## What CI runs when
+
+| Trigger | Runs |
+|---|---|
+| push to `fork/**`, pull request | the e2e gates; `test-affected.sh` (the unit and e2e tests the change affects, and 20 passes of new or changed ones); the OS smoke |
+| push to `main` | the gates; `test-affected.sh --full` (everything, and a new coverage map); the OS smoke |
+| nightly on `main`, 02:17 UTC | `e2e-burnin.sh 20` and `sabotage.sh`, two jobs side by side |
+| by hand (*Run workflow*), any ref | everything and the OS smoke (`os_rerun_each`, `os_random` as before); with `nightly: true`, the nightly jobs instead |
+
+`gh workflow run e2e.yml --ref <branch> -f nightly=true` runs the nightly on a branch.
+
+- **Files:** `e2e.yml` (triggers), `e2e-jobs.yml` (suite, OS smoke), `e2e-nightly.yml` (burn-in,
+  sabotage). `e2e/tools/workflows.test.ts` checks their rules: read-only, no secrets, actions
+  pinned, hosted runners, no expression inside a `run:`, only on `weaselandfox/sol`.
+- **The coverage map** has a cache of its own (`e2e-coverage-map-v1-<commit>`), saved only by a
+  passing run on `main`; branches restore the newest. Without one they run everything.
+  DerivedData is cached as all of `build/`, so `build/e2e-coverage` is deleted after restoring
+  it: an old map or stamp never wins.
+- **Building is a step of its own** (`test-affected.sh --build-only`, which leaves the stamp), so
+  DerivedData is saved before a test can fail. The next step tests that app.
+- **`SOL_E2E_BUILD_SETTINGS`** hands compilation caching to every E2E build, `sabotage.sh`'s too.
+  On a runner `SOL_SABOTAGE_DERIVED=build` lets the sabotage job start from the cached
+  DerivedData instead of a cold `build/sabotage`.
+- **Concurrency:** a newer push cancels its branch's older run. A run on `main` is never cancelled
+  once it runs (of several waiting ones, GitHub keeps the newest). The nightly has its own group.
+- **A `fork/**` branch with an open pull request runs twice** per push: as pushed, and merged with
+  `main`.
+
+**The nightly's runner time is an estimate**, not measured on a runner:
+
+- Burn-in: 35–45 min. Setup, restore and a warm build take about 5 min (*Timings* above), then
+  20 runs of 1.5–2 min.
+- Sabotage: 45–75 min, for 12 builds (up to 2.4 min each) and 12 suites (1.5–4 min; red ones are
+  slower). Locally it took 16–31 min.
+- Together about 1.5–2 runner hours a night. The jobs stop at 90 and 150 min. Without `main`'s
+  DerivedData (the first night of a month) each takes about 10 min more.
+
+## Decisions in part 2
+
+- **Strict on "changed".** Every test `--changed-tests` lists must go red, as spec 0 asks. The only
+  way out is the locked exemption list, with a reason per test. It holds the nine tests of specs 1
+  and 4 that passed when they were written ([`e2e-step3.md`](e2e-step3.md) → *Acceptance tests*).
+- **A test bun stopped at its time limit has no verdict**, because a slow machine does that too. A
+  test whose app crashes on the base counts as red, with the reason shown: the crash can be the bug.
+- **The proof is a local check, not a CI job:** "done" for a feature includes it (spec 0 § G), and
+  in CI it would build a second app for every pull request.
+- **The deadline has a launch knob** (`SOL_E2E_INPUT_DEADLINE_MS`) so its test doesn't have to
+  wait the full 4 s.
+
+## Acceptance evidence
+
+<!-- ACCEPTANCE EVIDENCE: to be filled in with the final numbers. -->
+
+*To be filled in: 20 consecutive full runs, the full sabotage run, suite and smoke times, and the
+first CI runs on a branch, a pull request, `main` and the nightly.*
+
+## Still open after part 2
+
+- Requiring the jobs as status checks is a repository setting for the maintainer.
+- A flake found at night needs a person or an agent to open the issue and the quarantine entry.
+- The workflows were checked with a YAML parser and the tests above, not with `actionlint`, and
+  haven't run on a runner yet.

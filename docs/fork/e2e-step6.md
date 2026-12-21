@@ -340,24 +340,16 @@ The sabotage runs never touch `build/Build/Products/E2E`.
 
 ## Still open
 
-For Phase 2 (another session):
+Step 7 built the red→green proof, runs the sabotage set nightly under a job time limit, and locked
+`scripts/sabotage.sh` ([`e2e-step7.md`](e2e-step7.md), Part 2). Left:
 
-- The red→green proof (`scripts/check.sh --prove`) and the nightly workflow that runs
-  `scripts/sabotage.sh` (with `CI` set it skips the lock; cancel it with `TERM` if it runs
-  in the background).
-- An overall time limit: the runner has none on `xcodebuild` or `bun test` (a hung build
-  would hang the run). Set the job's `timeout-minutes` in the workflow.
-- The acceptance lock (`e2e/tools/gates.ts`, step 5) covers `e2e/sabotage/` but not
-  `scripts/sabotage.sh`, so a PR could weaken the runner (say, count `SURVIVED` as a pass)
-  without `[acceptance-change]`. Add it to the gate's locked paths (a step 5 file, so not
-  changed here).
 - Failure artifacts cost time in sabotage runs: step 5's preload gathers them for every
   failing test, and two patches fail most of the suite. There is no switch to skip them
   without a driver change; the cost is under *Result*.
 
 Later:
 
-- The contract-suite mutation path (above), once step 4's coverage map exists.
+- The contract-suite mutation path (above); step 4's coverage map exists now.
 - Each spec PR adds a patch for its own behaviour (spec 0 § F); spec 2's replaces
   `copied-result-garbled`.
 - The tests named under *Gaps the set showed*.
