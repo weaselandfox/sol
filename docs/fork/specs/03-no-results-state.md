@@ -1,13 +1,13 @@
 # 3. A useful no-results state
 
-**Status:** todo
+**Status:** done (2026-12-21)
 
 ## Goal
 
 When a query matches nothing, Sol offers to search the web for it, as a normal row you can see
 and press Enter on, instead of a big `[ ]`.
 
-## Today
+## Before this spec
 
 - `EmptyComponent` in `src/widgets/search.widget.tsx:263-271` renders `[ ]`.
 - With no results, Enter (and ⌘Enter) already runs a web search with the engine from settings
