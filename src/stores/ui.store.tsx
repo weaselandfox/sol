@@ -6,7 +6,7 @@ import { CONSTANTS } from "lib/constants";
 import type { EmojiSkinTone } from "lib/emojiSkinTones";
 import { normalizeEmojiSkinTone } from "lib/emojiSkinTones";
 import { solNative } from "lib/SolNative";
-import type { SearchEngine } from "lib/searchEngines";
+import { getWebSearchLabel, type SearchEngine } from "lib/searchEngines";
 import {
 	defaultShortcuts,
 	normalizeShortcut,
@@ -593,6 +593,22 @@ export const createUIStore = (root: IRootStore) => {
 		},
 		get currentItem(): Item | undefined {
 			return store.searchItems[store.selectedIndex];
+		},
+		// Fork: the row shown when a query has no results. Not in `items` or `searchItems`: those
+		// stay empty, which is what makes Enter search the web (keystroke.store).
+		get webSearchItem(): Item {
+			return {
+				id: "web_search",
+				type: ItemType.CONFIGURATION,
+				name: getWebSearchLabel(
+					store.searchEngine,
+					store.query,
+					store.customSearchUrl,
+				),
+				...(store.searchEngine === "google"
+					? { iconImage: Assets.googleLogo }
+					: { icon: "🔍" }),
+			};
 		},
 		//                _   _
 		//      /\       | | (_)

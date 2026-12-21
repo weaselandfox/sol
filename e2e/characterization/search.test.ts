@@ -1,7 +1,7 @@
 // Characterization (spec 0, step 3): app search and launch, keyboard navigation and the
 // web-search fallback, as Sol behaves today, bugs included (each marked "Today:" and listed
-// in docs/fork/e2e-step3.md). Specs 3 and 4 change some of this on purpose; their PRs
-// update these tests.
+// in docs/fork/e2e-step3.md). Spec 4 changes some of this on purpose; its PR updates these
+// tests. The web-search row a query without results shows: web-search-row.test.ts.
 
 import { describe, expect, test } from "bun:test";
 import { setupSol } from "../driver";
@@ -181,13 +181,6 @@ describe("web-search fallback", () => {
 			{ kind: "openURL", url: "https://google.com/search?q=qwxzv" },
 			{ kind: "hide" },
 		]);
-	});
-
-	test("Today: no results shows an empty-list marker, and the footer offers the search", async () => {
-		await sol().type("qwxzv");
-		await sol().waitForText("[ ]");
-		await sol().expectElement("search-footer", { text: "Browser Search" });
-		await sol().expectGone("search-row-0");
 	});
 
 	test("the search engine from the settings is used", async () => {

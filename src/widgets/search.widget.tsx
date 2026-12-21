@@ -266,15 +266,11 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 	);
 });
 
-const EmptyComponent = () => {
-	return (
-		<View className="flex-1 items-center justify-center">
-			<Text className="text-neutral-300 dark:text-neutral-500 text-5xl font-thin">
-				[ ]
-			</Text>
-		</View>
-	);
-};
+// Fork: without results, a row offers the web search that Enter runs.
+const EmptyComponent = observer(() => {
+	const store = useStore();
+	return <ItemRow item={store.ui.webSearchItem} index={0} />;
+});
 
 export const SearchWidget: FC = observer(() => {
 	const store = useStore();
@@ -337,32 +333,20 @@ export const SearchWidget: FC = observer(() => {
 						<Text className="text-xs darker-text mr-1">Translate</Text>
 						<Key symbol={"⇧"} />
 						<Key symbol={"⏎"} />
+						{/* Fork: without results Enter runs the web-search row. (A margin, not an empty
+						    spacer: a recycled one can show a speck of its old background.) */}
 						{!items.length && (
 							<>
-								<View className="mx-2" />
-								<Text
-									className={clsx("text-xs darker-text mr-1", {
-										"font-semibold": !items.length,
-									})}
-								>
-									Search
-								</Text>
-								<Key symbol={"⌘"} />
-								<Key symbol={"⏎"} />
+								<Text className="text-xs ml-5 mr-1 font-semibold">Search</Text>
+								<Key symbol={"⏎"} primary />
 							</>
 						)}
-						<View className="mx-2" />
-						<Text
-							className={clsx("text-xs darker-text mr-1", {
-								"font-semibold": !items.length,
-							})}
-						>
-							Browser Search
-						</Text>
-						{!!items.length && <Key symbol={"⌘"} />}
-						<Key symbol={"⏎"} primary={!items.length} />
 						{!!items.length && (
 							<>
+								<View className="mx-2" />
+								<Text className="text-xs darker-text mr-1">Browser Search</Text>
+								<Key symbol={"⌘"} />
+								<Key symbol={"⏎"} />
 								<View className="mx-2" />
 								<Text
 									className={clsx("text-xs mr-1", {

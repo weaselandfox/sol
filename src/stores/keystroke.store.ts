@@ -723,6 +723,9 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						}
 
 						case Widget.SEARCH: {
+							// Fork: without results the web-search row stays selected (`items` can
+							// still hold disabled matches).
+							if (!root.ui.searchItems.length) break;
 							root.ui.selectedIndex = Math.min(
 								root.ui.items.length - 1,
 								root.ui.selectedIndex + 1,

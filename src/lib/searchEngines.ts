@@ -21,3 +21,40 @@ export function getSearchUrl(
 
 	return template.replace("%s", encodeURIComponent(query));
 }
+
+const ENGINE_NAMES: Record<Exclude<SearchEngine, "custom">, string> = {
+	google: "Google",
+	bing: "Bing",
+	duckduckgo: "DuckDuckGo",
+	perplexity: "Perplexity",
+};
+
+// Fits the row on one line for ordinary text.
+const MAX_LABEL_QUERY_LENGTH = 40;
+
+/** Fork: the engine's name; a custom one is named by its host. */
+export function getSearchEngineName(
+	engine: SearchEngine,
+	customSearchUrl: string,
+): string {
+	if (engine !== "custom") return ENGINE_NAMES[engine];
+	// Not `new URL()`: React Native's own URL doesn't parse hosts.
+	const host = customSearchUrl.match(
+		/^https?:\/\/(?:www\.)?([\w.-]+)(?::\d+)?(?:[/?#]|$)/i,
+	)?.[1];
+	return host ?? "the web";
+}
+
+/** Fork: the no-results row's text, with a long query cut by an ellipsis. */
+export function getWebSearchLabel(
+	engine: SearchEngine,
+	query: string,
+	customSearchUrl: string,
+): string {
+	const characters = Array.from(query); // code points, so an emoji isn't cut in half
+	const shown =
+		characters.length > MAX_LABEL_QUERY_LENGTH
+			? `${characters.slice(0, MAX_LABEL_QUERY_LENGTH - 1).join("").trimEnd()}…`
+			: query;
+	return `Search ${getSearchEngineName(engine, customSearchUrl)} for "${shown}"`;
+}
