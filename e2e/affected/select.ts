@@ -22,6 +22,7 @@ import { changedTests, type ParsedFile, type ParsedTest, parseTests } from "./te
 
 const USAGE = `Usage: scripts/test-affected.sh [--base <ref>] [--plan] [--full] [--no-build]
        scripts/test-affected.sh --changed-tests [--base <ref>]
+       scripts/test-affected.sh --build-only
 
 Runs the tests a change can affect: unit tests (bun test --changed), the e2e tests whose
 recorded coverage meets the changed files, the @smoke set, and new or changed tests, which
@@ -35,6 +36,8 @@ origin/main plus uncommitted and untracked files.
                    no map is built from an app that may be older than the sources)
   --changed-tests  print the new or changed tests since the base, one per line:
                    <file> TAB <test name> TAB <bun test -t pattern>; nothing else
+  --build-only     build the E2E app if the sources changed since the last build, and stop: the
+                   next call tests it (CI saves its build cache in between)
   --check          as called by scripts/check.sh: other arguments are check.sh's own and
                    ignored, and the unit tests are left to check.sh`;
 
@@ -410,7 +413,7 @@ async function run(cmd: string[], env: Record<string, string> = {}): Promise<num
  * `bun test` arguments for these tests: the files and, unless every test in them runs, one
  * name filter (`-t` applies to all the files, so a name another file shares runs there too).
  */
-function testArgs(tests: Map<string, ParsedTest[]>): string[] {
+export function testArgs(tests: Map<string, ParsedTest[]>): string[] {
 	const files = [...tests.keys()];
 	const all = files.every(
 		(file) => (tests.get(file)?.length ?? 0) >= parseTests(readFileSync(join(REPO, file), "utf8")).tests.length,
@@ -420,9 +423,17 @@ function testArgs(tests: Map<string, ParsedTest[]>): string[] {
 	return [...files, "-t", `^(?:${names.join("|")})$`];
 }
 
+/** What goes into the E2E app. */
+export const BUILD_INPUTS = ["src", "macos", "index.js", "app.json", "package.json", "bun.lock", "babel.config.js", "metro.config.js", "tailwind.config.js", "patches", "scripts/e2e-build.sh"];
+
+/** A hash of what goes into the app at `commit`: `buildInputs()` of a clean checkout of it. */
+export function buildInputsAt(commit: string): string {
+	return createHash("sha256").update(git(["ls-tree", "-r", commit, "--", ...BUILD_INPUTS])).digest("hex");
+}
+
 /** A hash of what goes into the E2E app, so an unchanged tree isn't built twice. */
-function buildInputs(): string {
-	const inputs = ["src", "macos", "index.js", "app.json", "package.json", "bun.lock", "babel.config.js", "metro.config.js", "tailwind.config.js", "patches", "scripts/e2e-build.sh"];
+export function buildInputs(): string {
+	const inputs = BUILD_INPUTS;
 	const untracked = paths(git(["ls-files", "-z", "--others", "--exclude-standard", "--", ...inputs]));
 	return createHash("sha256")
 		.update(git(["ls-tree", "-r", "HEAD", "--", ...inputs]))
@@ -436,7 +447,7 @@ function appTime(): number {
 }
 
 /** Whether the app in build/ is the one this script last built from `inputs`. */
-function appFresh(inputs = buildInputs()): boolean {
+export function appFresh(inputs = buildInputs()): boolean {
 	const stamp = existsSync(STAMP) ? JSON.parse(readFileSync(STAMP, "utf8")) : {};
 	return appTime() > 0 && stamp.inputs === inputs && stamp.app === appTime();
 }
@@ -454,7 +465,7 @@ function appMatchesSources(build: boolean): boolean {
  * Builds the E2E app unless the last build here had the same inputs. With --no-build, or an
  * app from $SOL_E2E_APP, tests what is there.
  */
-async function ensureApp(build: boolean): Promise<"ok" | "failed" | "missing"> {
+export async function ensureApp(build: boolean): Promise<"ok" | "failed" | "missing"> {
 	if (process.env.SOL_E2E_APP) {
 		if (appTime() > 0) return "ok";
 		console.log(`SOL_E2E_APP is set, but there is no app at ${APP}`);
@@ -472,9 +483,15 @@ async function ensureApp(build: boolean): Promise<"ok" | "failed" | "missing"> {
 		return "ok";
 	}
 	if ((await run(["./scripts/e2e-build.sh"])) !== 0) return "failed";
-	mkdirSync(COVERAGE, { recursive: true });
-	writeFileSync(STAMP, `${JSON.stringify({ inputs, app: appTime() })}\n`);
+	stampApp(inputs);
 	return "ok";
+}
+
+/** Notes that the app in build/ is built from `inputs`; `null`: from nothing known (rebuild it). */
+export function stampApp(inputs: string | null) {
+	mkdirSync(COVERAGE, { recursive: true });
+	if (inputs === null) rmSync(STAMP, { force: true });
+	else writeFileSync(STAMP, `${JSON.stringify({ inputs, app: appTime() })}\n`);
 }
 
 /**
@@ -523,12 +540,13 @@ async function main() {
 	const option = (name: string) => args.includes(name);
 	const baseIndex = args.indexOf("--base");
 	if (baseIndex >= 0 && !args[baseIndex + 1]) throw new Error("--base needs a ref");
-	const known = ["--base", "--plan", "--full", "--no-build", "--changed-tests", "--check", "--help", "-h"];
+	const known = ["--base", "--plan", "--full", "--no-build", "--changed-tests", "--build-only", "--check", "--help", "-h"];
 	const unknown = args.filter((arg, i) => !known.includes(arg) && i !== baseIndex + 1);
 	if (option("--help") || option("-h") || (!check && unknown.length > 0)) {
 		console.log(USAGE);
 		process.exit(unknown.length > 0 && !check ? 2 : 0);
 	}
+	if (option("--build-only")) return (await ensureApp(true)) === "ok" ? 0 : 1;
 	const base = baseIndex >= 0 ? git(["rev-parse", args[baseIndex + 1]]).trim() : git(["merge-base", "HEAD", "origin/main"]).trim();
 
 	if (option("--changed-tests")) {

@@ -5,6 +5,7 @@
 # The logic is in e2e/affected/select.ts; how and why: docs/fork/e2e-step4.md.
 # Usage: ./scripts/test-affected.sh [--base <ref>] [--plan] [--full] [--no-build]
 #        ./scripts/test-affected.sh --changed-tests [--base <ref>]   (file TAB name TAB -t pattern)
+#        ./scripts/test-affected.sh --build-only
 set -u
 cd "$(dirname "$0")/.."
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8

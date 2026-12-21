@@ -1,11 +1,20 @@
 #!/bin/sh
 # The checks a change must pass before its PR: tests, types, lint on changed files, debug build.
-# Usage: ./scripts/check.sh [--no-build]
+# Usage: ./scripts/check.sh [--no-build] [--prove] [--base <ref>]
+#   --prove: also the red→green proof of the new or changed e2e tests (scripts/e2e-prove.sh; it
+#   needs a clean tree). --base: what the affected tests and the proof compare with.
 set -u
 cd "$(dirname "$0")/.."
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 TSC_BASELINE=4   # type errors upstream had at fork time (see docs/fork/analysis.md § 5.2)
 fail=0
+build=1; prove=0
+for arg in "$@"; do
+  case $arg in --no-build) build=0 ;; --prove) prove=1 ;; esac
+done
+if [ $prove -eq 1 ] && [ -n "$(git status --porcelain)" ]; then
+  echo "--prove needs a clean working tree: commit first (the proof compares commits)"; exit 2
+fi
 
 echo "== bun test"
 bun test src || fail=1
@@ -58,7 +67,7 @@ fi
 [ $e2e_bad -eq 0 ] && echo "ok" || fail=1
 echo "== e2e gates"; ./scripts/e2e-gates.sh || fail=1  # Fork: anti-flake gates (docs/fork/e2e-step5.md)
 
-if [ "${1:-}" != "--no-build" ]; then
+if [ $build -eq 1 ]; then
   echo "== debug build"
   log=build/check-build.log
   mkdir -p build
@@ -84,5 +93,9 @@ if [ "${1:-}" != "--no-build" ]; then
 fi
 
 ./scripts/test-affected.sh --check "$@" || fail=1  # affected e2e tests and burn-in (spec 0 § D)
+if [ $prove -eq 1 ]; then  # red→green proof (spec 0 § F); check.sh's other arguments are its own
+  for arg in "$@"; do shift; [ "$arg" = --prove ] || set -- "$@" "$arg"; done
+  ./scripts/e2e-prove.sh "$@" || fail=1
+fi
 [ $fail -eq 0 ] && echo "== all checks passed" || echo "== checks failed"
 exit $fail

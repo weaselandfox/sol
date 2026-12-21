@@ -1,0 +1,16 @@
+# Tests the red→green proof (scripts/e2e-prove.sh, check.sh --prove) accepts although they pass on
+# the base: they hold already and guard against a regression, so they can't go red. A proof still
+# needs at least one other test that does. Adding one is a deliberate change (this folder is
+# locked): a new test that passes without the change usually means the test misses it.
+# One entry per line: `file > full test name # reason`. The specs' tests below held when they were
+# written (docs/fork/e2e-step3.md, "Acceptance tests").
+
+e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > 1.234,5 + 1 shows 1235,5 # both separators in one number were read already
+e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > 1,5 * 2 shows 3 # a decimal comma was read already
+e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > 1,5 + 1 shows 2,5 # a decimal comma was read already
+e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > 1.5 + 1 shows 2.5 # a decimal point was read already
+e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > 0,125 * 8 shows 1 # a leading 0 can't start a group of thousands
+e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > max(1, 2) shows 2 # commas between arguments, which spec 1 must keep
+e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > timezone conversion still works # what spec 1 must not break
+e2e/acceptance/spec-04.test.ts > spec 4: frecency and matching > nc (initials) puts Notion Calendar first # initials matched already
+e2e/acceptance/spec-04.test.ts > spec 4: frecency and matching > a never-opened exact match ranks above never-opened partial matches # exact matches came first already
