@@ -46,7 +46,7 @@ async function expectNoOldText(sol: Sol) {
 	await sol.show();
 	await sol.type("saf");
 	await sol.settled();
-	expect(["", "saf"]).toContain((await sol.textsOf("search-input"))?.[0] ?? "no search field");
+	expect((await sol.textsOf("search-input"))?.[0]).toMatch(/^(saf)?$/);
 }
 
 describe("reopening Sol while the app is busy", () => {
