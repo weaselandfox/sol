@@ -115,6 +115,7 @@ for (const [signal, code] of [
 
 /** Runs a command with its output in `log`; a signal stops it with everything it started. */
 async function run(cmd: string[], log: string, env: Record<string, string> = {}): Promise<number> {
+	writeFileSync(log, ""); // the writer doesn't truncate: a shorter log would keep the last run's end
 	const out = Bun.file(log).writer();
 	const running = spawn(cmd[0], cmd.slice(1), {
 		cwd: REPO,

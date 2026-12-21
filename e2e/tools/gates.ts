@@ -10,9 +10,10 @@
 //               waitFor on what the driver reads); exemptions in e2e/tools/assertion-exemptions.txt
 //   acceptance  e2e/acceptance/, e2e/affected/, e2e/driver/, e2e/sabotage/, e2e/tools/ (these
 //               guard-rails), scripts/e2e-*.sh, scripts/{sabotage,mutation,test-affected}.sh,
-//               scripts/stryker.config.json, .github/workflows/e2e*.yml, .github/actions/setup-sol/ and bunfig.toml change only with
-//               [acceptance-change] in a commit message (a spec's own bunfig line may go without;
-//               e2e/quarantine.json stays open: quarantining is a normal PR)
+//               scripts/stryker.config.json, .github/workflows/e2e*.yml, .github/actions/setup-sol/
+//               and bunfig.toml change only with [acceptance-change] in a commit message (a
+//               spec's own bunfig line may go without; e2e/quarantine.json stays open:
+//               quarantining is a normal PR)
 //               scripts/check.sh must still call scripts/e2e-gates.sh; without a merge base with
 //               origin/main it is skipped locally and fails on CI (CI set)
 //   quarantine  e2e/quarantine.json is well formed and no entry is older than 7 days
