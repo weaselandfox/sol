@@ -17,6 +17,12 @@ const LEDGER_VERSION = 1;
 export const PASSES = 20;
 /** The same for a test that passed and failed on one build: catches one that fails 1 time in 33. */
 export const FLAKY_PASSES = 100;
+/**
+ * More tests than this failing in one run have a shared cause (a broken driver or app, a hung
+ * machine, bun killing the app under a whole file), not a flake each: 100 passes for every one of
+ * them would take tens of minutes and prove nothing about them.
+ */
+export const MOST_OWN_FAILURES = 10;
 
 export type Entry = {
 	/** What was run (`versionOf`): results of another version don't count. */
@@ -27,7 +33,10 @@ export type Entry = {
 	needed: number;
 	/** Failed since it was last stable. */
 	failed: boolean;
-	/** The app (its build inputs) this version last passed on, and last failed on while unproven. */
+	/**
+	 * The build (app, driver and fixtures: `testedInputs`) this version last passed on, and the one it
+	 * last failed on by itself while unproven.
+	 */
 	passedOn?: string;
 	failedOn?: string;
 };
@@ -65,11 +74,14 @@ export function writeLedger(ledger: Ledger, path = LEDGER) {
 
 type Count = { passes: number; failures: number };
 
-/** The entry after `passes` and `failures` more of this version of the test on `app`. */
-export function afterRun(entry: Entry | undefined, version: string, { passes, failures }: Count, app: string): Entry {
+/**
+ * The entry after `passes` and `failures` more of this version of the test on `app`. `shared`: too
+ * many tests failed in that run for the failures to say this one is flaky.
+ */
+export function afterRun(entry: Entry | undefined, version: string, { passes, failures }: Count, app: string, shared = false): Entry {
 	const same = entry?.version === version ? entry : undefined;
 	// Both on one build: the test is flaky. Failures alone may be the code's fault.
-	const flaky = failures > 0 ? passes > 0 || same?.passedOn === app : same?.failedOn === app;
+	const flaky = failures > 0 ? !shared && (passes > 0 || same?.passedOn === app) : same?.failedOn === app;
 	// Carried over from another version too: that edit is the supposed fix, and has to prove it.
 	const needed = flaky ? FLAKY_PASSES : (entry?.needed ?? PASSES);
 	const inARow = failures > 0 ? 0 : (same?.passes ?? 0) + passes;
@@ -80,8 +92,9 @@ export function afterRun(entry: Entry | undefined, version: string, { passes, fa
 		needed: stable ? PASSES : needed,
 		failed: !stable && (failures > 0 || (entry?.failed ?? false)),
 		passedOn: passes > 0 ? app : same?.passedOn,
-		// Proven stable closes the case: a later pass on that build says nothing new.
-		failedOn: stable ? undefined : failures > 0 ? app : same?.failedOn,
+		// Proven stable closes the case: a later pass on that build says nothing new. Nor does one after
+		// a shared failure.
+		failedOn: stable || (failures > 0 && shared) ? undefined : failures > 0 ? app : same?.failedOn,
 	};
 }
 
@@ -127,7 +140,7 @@ export function afterReport(
 	ledger: Ledger,
 	run: { cases: JUnitTest[]; sources: Map<string, string>; quarantined: { file: string; test: string }[]; app: string },
 ): Ledger {
-	const next = { ...ledger };
+	const results: { key: string; version: string; count: Count }[] = [];
 	for (const file of new Set(run.cases.map((testCase) => testCase.file))) {
 		const source = run.sources.get(file);
 		if (source === undefined || !isTestFile(file)) continue;
@@ -135,10 +148,12 @@ export function afterReport(
 		const cases = run.cases.filter((testCase) => testCase.file === file);
 		for (const [pattern, count] of countRuns(parsed.tests, cases, quarantinedNames(run.quarantined, file))) {
 			if (count.passes === 0 && count.failures === 0) continue;
-			const key = keyOf(file, { pattern });
-			next[key] = afterRun(ledger[key], versionOf(file, parsed, { pattern }), count, run.app);
+			results.push({ key: keyOf(file, { pattern }), version: versionOf(file, parsed, { pattern }), count });
 		}
 	}
+	const shared = results.filter(({ count }) => count.failures > 0).length > MOST_OWN_FAILURES;
+	const next = { ...ledger };
+	for (const { key, version, count } of results) next[key] = afterRun(ledger[key], version, count, run.app, shared);
 	return next;
 }
 

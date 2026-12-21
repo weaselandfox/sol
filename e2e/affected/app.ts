@@ -11,8 +11,8 @@ export const COVERAGE = join(REPO, "build/e2e-coverage");
 const STAMP = join(COVERAGE, "build-stamp.json");
 export const APP = process.env.SOL_E2E_APP ?? join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
 
-export function git(args: string[]): string {
-	const result = Bun.spawnSync(["git", ...args], { cwd: REPO, stdout: "pipe", stderr: "pipe" });
+export function git(args: string[], repo = REPO): string {
+	const result = Bun.spawnSync(["git", ...args], { cwd: repo, stdout: "pipe", stderr: "pipe" });
 	if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString().trim()}`);
 	return result.stdout.toString();
 }
@@ -30,15 +30,27 @@ export function buildInputsAt(commit: string): string {
 	return createHash("sha256").update(git(["ls-tree", "-r", commit, "--", ...BUILD_INPUTS])).digest("hex");
 }
 
-/** A hash of what goes into the E2E app, so an unchanged tree isn't built twice. */
-export function buildInputs(): string {
-	const inputs = BUILD_INPUTS;
-	const untracked = paths(git(["ls-files", "-z", "--others", "--exclude-standard", "--", ...inputs]));
+/** A hash of these paths as they are now: committed, uncommitted and untracked. */
+function hashOf(inputs: string[], repo: string): string {
+	const untracked = paths(git(["ls-files", "-z", "--others", "--exclude-standard", "--", ...inputs], repo));
 	return createHash("sha256")
-		.update(git(["ls-tree", "-r", "HEAD", "--", ...inputs]))
-		.update(git(["diff", "HEAD", "--binary", "--", ...inputs]))
-		.update(untracked.length > 0 ? git(["hash-object", "--", ...untracked]) + untracked.join("\n") : "")
+		.update(git(["ls-tree", "-r", "HEAD", "--", ...inputs], repo))
+		.update(git(["diff", "HEAD", "--binary", "--", ...inputs], repo))
+		.update(untracked.length > 0 ? git(["hash-object", "--", ...untracked], repo) + untracked.join("\n") : "")
 		.digest("hex");
+}
+
+/** A hash of what goes into the E2E app, so an unchanged tree isn't built twice. */
+export function buildInputs(repo = REPO): string {
+	return hashOf(BUILD_INPUTS, repo);
+}
+
+/**
+ * What a test result is recorded against (stability.ts): the app's inputs with the driver and the
+ * fixtures, which every test runs on too. A fix there isn't the same build passing after all.
+ */
+export function testedInputs(repo = REPO): string {
+	return hashOf([...BUILD_INPUTS, "e2e/driver", "e2e/fixtures"], repo);
 }
 
 /**
@@ -59,13 +71,13 @@ export function appFresh(inputs = buildInputs()): boolean {
 }
 
 /**
- * The inputs of the app the tests use, if select.ts built it from the sources as they are; null for
- * any other: one from $SOL_E2E_APP (the proof's, the sabotage set's) or a stale one.
+ * What the tests run on (`testedInputs`), if select.ts built the app they use from the sources as
+ * they are; null for any other app: one from $SOL_E2E_APP (the proof's, the sabotage set's) or a
+ * stale one.
  */
 export function knownApp(): string | null {
 	if (process.env.SOL_E2E_APP) return null;
-	const inputs = buildInputs();
-	return appFresh(inputs) ? inputs : null;
+	return appFresh() ? testedInputs() : null;
 }
 
 /** Notes that the app in build/ is built from `inputs`; `null`: from nothing known (rebuild it). */

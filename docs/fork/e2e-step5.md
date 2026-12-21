@@ -104,7 +104,11 @@ rules, `e2e-run.sh` does the recording.
   if the change doesn't touch it.
 - **Passed and failed on the same build: flaky, and 100 passes are needed**, also after an edit,
   since that edit is the supposed fix. A test that only failed may have been right about broken
-  code, and needs 20.
+  code, and needs 20. "Build" here is the app with `e2e/driver/` and `e2e/fixtures/`: a test that
+  passes after a fix in the driver isn't flaky.
+- **More than 10 tests failing in one run have a shared cause** (a broken driver or app, a hung
+  machine, bun killing the app under a whole file). They all start again at 0, but that run doesn't
+  make them flaky, and neither does passing on that build later. A test that needed 100 still does.
 - **A test unchanged since the base** with no failure on record is presumed stable.
 - **A quarantined test isn't burned in or recorded.** A failure from before counts once it is out.
 - **Recorded are only runs of `e2e/**/*.test.ts` on an app `test-affected.sh` built from the

@@ -2,10 +2,10 @@
 // report adds to it, and which tests a check burns in. No app, no e2e run.
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { knownApp } from "../affected/app";
+import { dirname, join } from "node:path";
+import { buildInputs, knownApp, testedInputs } from "../affected/app";
 import type { JUnitTest } from "../affected/map";
 import {
 	afterReport,
@@ -75,6 +75,34 @@ describe("the rules", () => {
 	});
 });
 
+test("a driver or fixture edit is another build to record on, but no reason to build the app again", () => {
+	const repo = mkdtempSync(join(tmpdir(), "sol-tested-inputs-"));
+	try {
+		const git = (...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", ...args], { cwd: repo });
+		const write = (path: string, text: string) => {
+			mkdirSync(dirname(join(repo, path)), { recursive: true });
+			writeFileSync(join(repo, path), text);
+		};
+		for (const path of ["src/a.ts", "e2e/driver/index.ts", "e2e/fixtures/default/config.json", "e2e/a.test.ts"]) write(path, "1");
+		git("init", "-q");
+		git("add", ".");
+		expect(git("commit", "-qm", "base").exitCode).toBe(0);
+		const app = buildInputs(repo);
+		const broken = testedInputs(repo);
+		write("e2e/a.test.ts", "2"); // a test's own edits are in its version
+		expect(testedInputs(repo)).toBe(broken);
+		write("e2e/driver/index.ts", "2");
+		const fixed = testedInputs(repo);
+		write("e2e/fixtures/new.json", "1"); // untracked
+		expect(new Set([broken, fixed, testedInputs(repo)]).size).toBe(3);
+		expect(buildInputs(repo)).toBe(app);
+		// So a test that failed on the broken driver and passes on the fixed one isn't flaky.
+		expect(after([fail(1), "v1", broken], [pass(20), "v1", fixed])).toMatchObject({ passes: 20, needed: 20, failed: false });
+	} finally {
+		rmSync(repo, { recursive: true, force: true });
+	}
+});
+
 const FILE = "e2e/a.test.ts";
 const CODE = `import { setupSol } from "./driver";
 const sol = setupSol();
@@ -112,6 +140,40 @@ describe("recording a run", () => {
 		expect(recorded([...times(20, ran("row 1")), ran("row 2", "skip")])).toEqual({}); // -t "row 1"
 		expect(entry(recorded([ran("row 1"), ran("row 2", "fail")]), ROWS)).toMatchObject({ passes: 0, needed: 20, failed: true });
 		expect(entry(recorded([ran("row 1"), ran("row 2"), ran("row 2", "fail")]), ROWS)).toMatchObject({ passes: 0, needed: 100 });
+	});
+
+	describe("many tests failing in one run", () => {
+		const names = Array.from({ length: 12 }, (_, i) => `t${i}`);
+		const sources = new Map([[FILE, names.map((name) => `test("${name}", () => {});`).join("\n")]]);
+		const run = (ledger: Ledger, failing: number, cases = 1) =>
+			afterReport(ledger, { cases: names.flatMap((name, i) => times(cases, ran(name, i < failing ? "fail" : "pass"))), sources, quarantined: [], app: "A" });
+		const needed = (ledger: Ledger) => names.map((name) => ledger[`${FILE}\t^${name}$`].needed);
+
+		test("10: each is flaky by itself, before or after a pass on the same build", () => {
+			const flaky = names.map((_, i) => (i < 10 ? 100 : 20));
+			expect(needed(run(run({}, 0), 10))).toEqual(flaky);
+			expect(needed(run(run({}, 10), 0))).toEqual(flaky);
+		});
+
+		test("11: a shared cause; they start again, but need no 100 passes, not after a pass on that build either", () => {
+			const failed = run(run({}, 0), 11);
+			expect(needed(failed)).toEqual(names.map(() => 20));
+			expect(failed[`${FILE}\t^t0$`]).toMatchObject({ passes: 0, failed: true });
+			expect(failed[`${FILE}\t^t0$`].failedOn).toBeUndefined();
+			const passed = run(failed, 0);
+			expect(needed(passed)).toEqual(names.map(() => 20));
+			expect(passed[`${FILE}\t^t0$`]).toMatchObject({ passes: 1, failed: true });
+			expect(run(passed, 0, 19)[`${FILE}\t^t0$`]).toMatchObject({ passes: 20, failed: false });
+		});
+
+		test("a test that needed 100 already still does", () => {
+			const flaky = run(run({}, 0), 1);
+			expect(needed(run(run(flaky, 11), 0))).toEqual(names.map((_, i) => (i === 0 ? 100 : 20)));
+		});
+
+		test("tests are counted, not their passes: one that fails 11 times over is one", () => {
+			expect(needed(run(run({}, 0), 1, 11))[0]).toBe(100);
+		});
 	});
 
 	test("a name written out in full isn't also a loop's", () => {
