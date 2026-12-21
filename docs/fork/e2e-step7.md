@@ -353,6 +353,8 @@ day to day: [`CLAUDE.md`](../../CLAUDE.md) → *Tests*, and [`specs/README.md`](
   - The build stamp also looks at the JS bundle. It only knew the binary's time, which a build
     that changes JS alone leaves as it was, so an app built from other JS could pass for the
     current one.
+  - A test in a nested `describe` keeps its full name in failure artifacts and coverage records;
+    the outer name was lost, which stopped the map from being built.
   - A new `describe` in an existing test file no longer makes the file's other tests count as
     changed.
 

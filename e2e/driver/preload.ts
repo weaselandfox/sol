@@ -21,7 +21,8 @@ type Registrar = Fn & Record<string, unknown>;
 const DEFAULT_TIMEOUT_MS = Number(process.env.SOL_E2E_TEST_TIMEOUT) || 5000;
 /** How long the global afterEach may take to gather (several apps, each at most ~2.5 s). */
 const GATHER_HOOK_MS = 15_000;
-const names: string[] = [];
+/** The describes around what is being registered. */
+let names: string[] = [];
 
 /** bun's modifiers (lazy properties, not own ones); the wrapper hands them on, unwrapped. */
 const MODIFIERS = ["skip", "only", "todo", "each", "if", "skipIf", "todoIf", "failing", "concurrent", "serial"];
@@ -69,14 +70,17 @@ function wrapTest(original: Registrar): Registrar {
 function wrapDescribe(original: Registrar): Registrar {
 	return withProperties((name: unknown, fn: unknown, ...rest: unknown[]) => {
 		if (typeof fn !== "function") return original(name, fn, ...rest);
+		// Taken here: bun runs a nested describe's callback after the outer one's has returned.
+		const path = [...names, String(name)];
 		return original(
 			name,
 			(...args: unknown[]) => {
-				names.push(String(name));
+				const outer = names;
+				names = path;
 				try {
 					return (fn as Fn)(...args);
 				} finally {
-					names.pop();
+					names = outer;
 				}
 			},
 			...rest,
