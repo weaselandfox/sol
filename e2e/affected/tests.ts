@@ -19,6 +19,8 @@ export type ParsedFile = {
 	outside: string;
 	/** The full names of the describes. */
 	describes: Set<string>;
+	/** `outside` without the describes this test isn't in: what the test itself runs with. */
+	around: (test: ParsedTest) => string;
 };
 
 const MODIFIERS = "(\\.(only|skip|todo|failing|serial|concurrent))*";
@@ -111,6 +113,8 @@ export function parseTests(code: string, fileName = "test.ts", known?: Set<strin
 	const tests: ParsedTest[] = [];
 	const describes = new Set<string>();
 	const ranges: [number, number][] = [];
+	const testRanges = new Map<ParsedTest, [number, number]>();
+	const describeRanges: [number, number][] = [];
 	let skipped = 0; // inside a describe that is a range already
 	const scope: { name: string; pattern: string }[] = [];
 	const visit = (node: ts.Node) => {
@@ -120,11 +124,13 @@ export function parseTests(code: string, fileName = "test.ts", known?: Set<strin
 			if (kind === "test") {
 				const own = named();
 				const parts = [...scope, own];
-				tests.push({
+				const test = {
 					name: parts.map((part) => part.name).join(" "),
 					pattern: `^${parts.map((part) => part.pattern).join(" ")}$`,
 					text: joined(tokens.filter(within(node.getStart(source), node.getEnd()))),
-				});
+				};
+				tests.push(test);
+				testRanges.set(test, statementRange(node, source));
 				if (skipped === 0) ranges.push(statementRange(node, source));
 				return;
 			}
@@ -132,6 +138,7 @@ export function parseTests(code: string, fileName = "test.ts", known?: Set<strin
 				scope.push(named());
 				const name = scope.map((part) => part.name).join(" ");
 				describes.add(name);
+				describeRanges.push(statementRange(node, source));
 				const isNew = known !== undefined && !known.has(name);
 				if (isNew && skipped === 0) ranges.push(statementRange(node, source));
 				if (isNew) skipped++;
@@ -144,8 +151,12 @@ export function parseTests(code: string, fileName = "test.ts", known?: Set<strin
 		ts.forEachChild(node, visit);
 	};
 	visit(source);
-	const outside = tokens.filter((token) => !ranges.some(([start, end]) => within(start, end)(token)));
-	return { tests, describes, outside: joined(outside) };
+	const without = (left: [number, number][]) => joined(tokens.filter((token) => !left.some(([start, end]) => within(start, end)(token))));
+	const around = (test: ParsedTest) => {
+		const [at] = testRanges.get(test) ?? [0];
+		return without([...testRanges.values(), ...describeRanges.filter(([start, end]) => at < start || at >= end)]);
+	};
+	return { tests, describes, outside: without(ranges), around };
 }
 
 /**
@@ -161,4 +172,10 @@ export function changedTests(base: string | null, head: string): { tests: Parsed
 	if (before.outside !== parseTests(head, undefined, before.describes).outside) return { tests: now.tests, whole: true };
 	const old = new Map(before.tests.map((test) => [test.name, test.text]));
 	return { tests: now.tests.filter((test) => old.get(test.name) !== test.text), whole: false };
+}
+
+/** bunfig.toml's `pathIgnorePatterns` (the acceptance files of specs not built yet). */
+export function ignoredPatterns(bunfig: string): string[] {
+	const list = bunfig.match(/pathIgnorePatterns\s*=\s*\[([^\]]*)\]/)?.[1] ?? "";
+	return [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 }

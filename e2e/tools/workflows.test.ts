@@ -71,7 +71,7 @@ describe("e2e workflows", () => {
 		expect(Object.keys(on)).toContain("pull_request");
 	});
 
-	test("the stability ledger is restored after the stale build/e2e-coverage goes, and saved after a failure too", () => {
+	test("the stability ledger is restored after the stale build/e2e-coverage goes, and saved whatever happened", () => {
 		const keeping = jobs.filter(({ job }) => JSON.stringify(job).includes("stability.json"));
 		expect(keeping.map(({ name }) => name).sort()).toEqual(["burn-in", "suite"]);
 		for (const { job } of keeping) {
@@ -89,7 +89,7 @@ describe("e2e workflows", () => {
 			];
 			expect(order).not.toContain(-1);
 			expect(order).toEqual([...order].sort((a, b) => a - b));
-			expect(all[save].if).toContain("!cancelled()");
+			expect(all[save].if).toContain("always()");
 			expect(all[save].with?.key).toBe(all[restore].with?.key);
 			expect(String(all[save].with?.key).startsWith(String(all[restore].with?.["restore-keys"]))).toBe(true);
 		}

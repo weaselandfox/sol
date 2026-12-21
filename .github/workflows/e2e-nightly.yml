@@ -62,9 +62,9 @@ jobs:
           SOL_E2E_BURNIN_LOGS: build/ci-artifacts/burn-in
         run: ./scripts/e2e-burnin.sh 20
 
-      # Also after a failure, which is what it is for here.
+      # Also after a failure, which is what it is for here, or the time limit.
       - name: Save the stability ledger
-        if: ${{ !cancelled() && hashFiles('build/e2e-coverage/stability.json') != '' }}
+        if: ${{ always() && hashFiles('build/e2e-coverage/stability.json') != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/e2e-coverage/stability.json

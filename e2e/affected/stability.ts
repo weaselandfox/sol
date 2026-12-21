@@ -46,10 +46,13 @@ export type Ledger = Record<string, Entry>;
 
 export const keyOf = (file: string, test: Pick<ParsedTest, "pattern">) => `${file}\t${test.pattern}`;
 
-/** A hash of the test's source and of its file outside the tests (imports, helpers, the fixture), comments left out. */
+/**
+ * A hash of the test's source and of what is around it (imports, helpers, the fixture, its own
+ * describes), comments left out. Other tests and describes of the file don't count.
+ */
 export function versionOf(file: string, parsed: ParsedFile, test: Pick<ParsedTest, "pattern">): string {
-	const texts = parsed.tests.filter((other) => other.pattern === test.pattern).map((other) => other.text);
-	return createHash("sha256").update(JSON.stringify([file, texts, parsed.outside])).digest("hex").slice(0, 16);
+	const texts = parsed.tests.filter((other) => other.pattern === test.pattern).map((other) => [other.text, parsed.around(other)]);
+	return createHash("sha256").update(JSON.stringify([file, texts])).digest("hex").slice(0, 16);
 }
 
 /** Empty when there is none, it can't be read or it is from another version: tests are then proven again. */
@@ -92,34 +95,64 @@ export function afterRun(entry: Entry | undefined, version: string, { passes, fa
 		needed: stable ? PASSES : needed,
 		failed: !stable && (failures > 0 || (entry?.failed ?? false)),
 		passedOn: passes > 0 ? app : same?.passedOn,
-		// Proven stable closes the case: a later pass on that build says nothing new. Nor does one after
-		// a shared failure.
-		failedOn: stable || (failures > 0 && shared) ? undefined : failures > 0 ? app : same?.failedOn,
+		// Proven stable closes the case: a later pass on that build says nothing new. A shared failure
+		// isn't the test's own, and doesn't erase one that is.
+		failedOn: stable ? undefined : failures > 0 && !shared ? app : same?.failedOn,
 	};
 }
+
+/** How bun ran the tests, beyond what its report says. */
+type How = {
+	/** How often each test ran (--rerun-each). */
+	passes: number;
+	/** Whether -t lets a test with this name run. */
+	selected: (name: string) => boolean;
+	/** bun failed for a reason its report doesn't have, so any of the tests may be to blame. */
+	unexplained: boolean;
+};
 
 /**
  * What the report's cases say per test pattern. A test made in a loop has several names: it passed
  * as often as the name that passed least (a name `-t` left out: 0), and failed as often as all
- * together. A quarantined name doesn't count: it runs apart and never gates.
+ * together. A quarantined name doesn't count: it runs apart and never gates. A failure that is no
+ * test's own is one of every selected test in the file: bun reports a hook that fails as
+ * "(unnamed)", and setupSol launches the app in one.
  */
-export function countRuns(tests: ParsedTest[], cases: JUnitTest[], quarantined: Set<string>): Map<string, Count> {
+export function countRuns(tests: ParsedTest[], cases: JUnitTest[], quarantined: Set<string>, how: How): Map<string, Count> {
+	const owners = (name: string) => {
+		// A name written out in full is that test's, also when a loop's pattern matches it.
+		const own = tests.filter((test) => test.name === name);
+		const matching = own.length > 0 || /(^| )\(unnamed\)$/.test(name) ? own : tests.filter((test) => new RegExp(test.pattern).test(name));
+		return new Set(matching.map((test) => test.pattern));
+	};
 	const names = new Map<string, Count>();
+	let fileFailures = 0;
 	for (const { name, skipped, failed } of cases) {
 		if (quarantined.has(name)) continue;
+		if (failed && owners(name).size === 0) {
+			fileFailures++;
+			continue;
+		}
 		const count = names.get(name) ?? { passes: 0, failures: 0 };
 		if (!skipped) count[failed ? "failures" : "passes"]++;
 		names.set(name, count);
 	}
 	const counts = new Map<string, Count>();
-	for (const [name, { passes, failures }] of names) {
-		// A name written out in full is that test's, also when a loop's pattern matches it.
-		const own = tests.filter((test) => test.name === name);
-		const patterns = (own.length > 0 ? own : tests.filter((test) => new RegExp(test.pattern).test(name))).map((test) => test.pattern);
-		for (const pattern of new Set(patterns)) {
+	for (const [name, own] of names) {
+		// At most one pass per time the file ran and nothing failed: two tests with the same name don't
+		// count double, and a pass before a failing afterAll isn't one.
+		const passes = Math.max(0, Math.min(own.passes, how.passes - own.failures - fileFailures));
+		for (const pattern of owners(name)) {
 			const so = counts.get(pattern);
-			counts.set(pattern, so ? { passes: Math.min(so.passes, passes), failures: so.failures + failures } : { passes, failures });
+			counts.set(pattern, { passes: Math.min(so?.passes ?? passes, passes), failures: (so?.failures ?? 0) + own.failures });
 		}
+	}
+	if (fileFailures === 0 && !how.unexplained) return counts;
+	for (const { name, pattern } of new Map(tests.map((test) => [test.pattern, test])).values()) {
+		if (quarantined.has(name) || !how.selected(name)) continue;
+		const { passes, failures } = counts.get(pattern) ?? { passes: 0, failures: 0 };
+		if (failures + fileFailures > 0) counts.set(pattern, { passes, failures: failures + fileFailures });
+		else counts.set(pattern, { passes: 0, failures: 1 });
 	}
 	return counts;
 }
@@ -134,19 +167,19 @@ export function quarantinedNames(entries: { file: string; test: string }[], file
 
 /**
  * The ledger after a run: `cases` from its JUnit report (one per pass with --rerun-each),
- * `sources` the test files as they ran.
+ * `sources` the test files as they ran, `missing` the files the report should have but hasn't.
  */
 export function afterReport(
 	ledger: Ledger,
-	run: { cases: JUnitTest[]; sources: Map<string, string>; quarantined: { file: string; test: string }[]; app: string },
+	run: { cases: JUnitTest[]; sources: Map<string, string>; quarantined: { file: string; test: string }[]; app: string; missing: string[] } & How,
 ): Ledger {
 	const results: { key: string; version: string; count: Count }[] = [];
-	for (const file of new Set(run.cases.map((testCase) => testCase.file))) {
+	for (const file of new Set([...run.cases.map((testCase) => testCase.file), ...run.missing])) {
 		const source = run.sources.get(file);
 		if (source === undefined || !isTestFile(file)) continue;
 		const parsed = parseTests(source, file);
 		const cases = run.cases.filter((testCase) => testCase.file === file);
-		for (const [pattern, count] of countRuns(parsed.tests, cases, quarantinedNames(run.quarantined, file))) {
+		for (const [pattern, count] of countRuns(parsed.tests, cases, quarantinedNames(run.quarantined, file), run)) {
 			if (count.passes === 0 && count.failures === 0) continue;
 			results.push({ key: keyOf(file, { pattern }), version: versionOf(file, parsed, { pattern }), count });
 		}

@@ -2,10 +2,10 @@
 // report adds to it, and which tests a check burns in. No app, no e2e run.
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildInputs, knownApp, testedInputs } from "../affected/app";
+import { buildInputs, knownApp, readStamp, testedInputs } from "../affected/app";
 import type { JUnitTest } from "../affected/map";
 import {
 	afterReport,
@@ -20,6 +20,7 @@ import {
 	writeLedger,
 } from "../affected/stability";
 import { type ParsedTest, parseTests } from "../affected/tests";
+import { record } from "./run";
 
 const pass = (passes: number) => ({ passes, failures: 0 });
 const fail = (failures: number, passes = 0) => ({ passes, failures });
@@ -64,6 +65,13 @@ describe("the rules", () => {
 	test("a test proven after a failure stays stable when it passes on the failing build later", () => {
 		const proven = after([fail(1), "v1", "A"], [pass(20), "v1", "B"]);
 		expect(afterRun(proven, "v1", pass(1), "A")).toMatchObject({ passes: 21, needed: 20, failed: false });
+	});
+
+	test("a shared failure doesn't erase one the test had by itself on that build", () => {
+		const alone = after([fail(1), "v1", "A"]);
+		const shared = afterRun(alone, "v1", fail(1), "A", true);
+		expect(shared).toMatchObject({ passes: 0, needed: 20, failed: true });
+		expect(afterRun(shared, "v1", pass(20), "A")).toMatchObject({ passes: 20, needed: 100, failed: true });
 	});
 
 	test("an edit starts again; a flaky test's 100 passes and its failure carry over", () => {
@@ -121,11 +129,13 @@ const ran = (name: string, result: "pass" | "fail" | "skip" = "pass", file = FIL
 	failed: result === "fail",
 	time: 0,
 });
+/** A run without anything special: every test selected, bun's result in its report. */
+const PLAIN = { missing: [], passes: 100, selected: () => true, unexplained: false };
 const times = (count: number, testCase: JUnitTest) => Array.from({ length: count }, () => testCase);
 
 describe("recording a run", () => {
-	const recorded = (cases: JUnitTest[], quarantined: { file: string; test: string }[] = [], ledger: Ledger = {}) =>
-		afterReport(ledger, { cases, sources: new Map([[FILE, CODE]]), quarantined, app: "A" });
+	const recorded = (cases: JUnitTest[], quarantined: { file: string; test: string }[] = [], ledger: Ledger = {}, passes = 100) =>
+		afterReport(ledger, { ...PLAIN, cases, sources: new Map([[FILE, CODE]]), quarantined, app: "A", passes });
 	const entry = (ledger: Ledger, { pattern }: ParsedTest) => ledger[`${FILE}\t${pattern}`];
 
 	test("one case per pass of --rerun-each; tests that -t left out aren't recorded", () => {
@@ -146,7 +156,7 @@ describe("recording a run", () => {
 		const names = Array.from({ length: 12 }, (_, i) => `t${i}`);
 		const sources = new Map([[FILE, names.map((name) => `test("${name}", () => {});`).join("\n")]]);
 		const run = (ledger: Ledger, failing: number, cases = 1) =>
-			afterReport(ledger, { cases: names.flatMap((name, i) => times(cases, ran(name, i < failing ? "fail" : "pass"))), sources, quarantined: [], app: "A" });
+			afterReport(ledger, { ...PLAIN, cases: names.flatMap((name, i) => times(cases, ran(name, i < failing ? "fail" : "pass"))), sources, quarantined: [], app: "A" });
 		const needed = (ledger: Ledger) => names.map((name) => ledger[`${FILE}\t^${name}$`].needed);
 
 		test("10: each is flaky by itself, before or after a pass on the same build", () => {
@@ -176,10 +186,16 @@ describe("recording a run", () => {
 		});
 	});
 
+	test("two tests with one name don't count double", () => {
+		expect(entry(recorded(times(20, ran("one")), [], {}, 10), ONE).passes).toBe(10);
+		// One of the two always fails: that is no pass and failure of one test.
+		expect(entry(recorded([ran("one"), ran("one", "fail")], [], {}, 1), ONE)).toMatchObject({ passes: 0, needed: 20, failed: true });
+	});
+
 	test("a name written out in full isn't also a loop's", () => {
 		const code = `${CODE}test("row of its own", () => {});`;
 		const cases = [ran("row 1"), ran("row 2"), ran("row of its own", "fail")];
-		const ledger = afterReport({}, { cases, sources: new Map([[FILE, code]]), quarantined: [], app: "A" });
+		const ledger = afterReport({}, { ...PLAIN, cases, sources: new Map([[FILE, code]]), quarantined: [], app: "A" });
 		expect(entry(ledger, ROWS)).toMatchObject({ passes: 1, failed: false });
 	});
 
@@ -202,8 +218,8 @@ describe("recording a run", () => {
 	test("the tooling's fixtures and files edited during the run aren't recorded", () => {
 		const fixture = "e2e/tools/fixtures/split.fixture.ts";
 		const run = { quarantined: [], app: "A" };
-		expect(afterReport({}, { ...run, cases: [ran("one", "fail", fixture)], sources: new Map([[fixture, CODE]]) })).toEqual({});
-		expect(afterReport({}, { ...run, cases: [ran("one")], sources: new Map() })).toEqual({});
+		expect(afterReport({}, { ...run, ...PLAIN, cases: [ran("one", "fail", fixture)], sources: new Map([[fixture, CODE]]) })).toEqual({});
+		expect(afterReport({}, { ...run, ...PLAIN, cases: [ran("one")], sources: new Map() })).toEqual({});
 	});
 });
 
@@ -233,6 +249,20 @@ describe("what a check burns in", () => {
 		expect(pending(stable(edited), [ONE, TWO])).toEqual({ stable: 1, unproven: ["one: new or changed, 0 of 20 passes"] });
 		expect(pending(stable(CODE.replace("setupSol()", "setupSol({})")), [ONE, TWO]).unproven).toHaveLength(2);
 		expect(pending(stable(`// Why.\n${CODE.replace("sol();", "sol(); /* here */")}`), [ONE, TWO])).toEqual({ stable: 2, unproven: [] });
+	});
+
+	test("a new describe leaves the file's other tests proven; what is in a test's own describe counts", () => {
+		const inner = 'describe("d", () => {\n\tbeforeEach(prepare);\n\ttest("in", () => {});\n});\n';
+		const version = (code: string, name: string) => {
+			const parsed = parseTests(code);
+			return versionOf(FILE, parsed, parsed.tests.find((own) => own.name === name) as ParsedTest);
+		};
+		const added = `${CODE}${inner}`;
+		expect(version(added, "one")).toBe(version(CODE, "one"));
+		expect(version(`${added}describe("e", () => { const x = 1; test("other", () => {}); });`, "d in")).toBe(version(added, "d in"));
+		expect(version(added.replace('test("in"', 'test("more", () => {}); test("in"'), "d in")).toBe(version(added, "d in"));
+		expect(version(added.replace("prepare", "prepareAll"), "d in")).not.toBe(version(added, "d in"));
+		expect(version(added.replace("setupSol()", "setupSol({})"), "d in")).not.toBe(version(added, "d in"));
 	});
 
 	test("a test that failed since, though the change doesn't touch it, edited or not", () => {
@@ -282,4 +312,125 @@ describe("the ledger file", () => {
 			expect(readLedger(path)).toEqual({});
 		}
 	});
+});
+
+// Real reports of bun: what it leaves out of them is the point.
+describe("runs that fail outside a test", () => {
+	const dirs: string[] = [];
+	afterEach(() => {
+		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+	});
+
+	/** Counts in a file how often the test file was loaded: `n` is 1 in the first pass. */
+	const COUNTER = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { afterAll, beforeAll, test } from "bun:test";
+const n = existsSync("n") ? Number(readFileSync("n", "utf8")) + 1 : 1;
+writeFileSync("n", String(n));
+const failIn = (pass: number) => { if (n === pass) throw new Error("on purpose"); };
+`;
+	const TESTS = 'test("one", () => {});\ntest("two", () => {});\n';
+
+	/** Runs these test files with bun in a folder of their own, records it, and returns the ledger. */
+	async function recorded(files: Record<string, string>, { passes = 1, pattern = undefined as string | undefined, runs = 1, ledger = "" } = {}) {
+		const dir = mkdtempSync(join(tmpdir(), "sol-stability-run-"));
+		dirs.push(dir);
+		mkdirSync(join(dir, "e2e"));
+		for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
+		const path = ledger || join(dir, "stability.json");
+		const before = new Map(Object.entries(files));
+		let status = 0;
+		let why: string | null = null;
+		for (let run = 0; run < runs; run++) {
+			const junit = join(dir, `junit-${run}.xml`);
+			const bunArgs = ["--rerun-each", String(passes), ...Object.keys(files)];
+			const bun = Bun.spawnSync(["bun", "test", "--reporter=junit", `--reporter-outfile=${junit}`, ...(pattern ? ["-t", pattern] : []), ...bunArgs], {
+				cwd: dir,
+				stdout: "pipe",
+				stderr: "pipe",
+			});
+			status = bun.exitCode;
+			why = await record(
+				{ status, output: `${bun.stdout}${bun.stderr}`, junit, app: "A", before, quarantined: [], options: { bunArgs, paths: Object.keys(files) }, pattern },
+				{ appNow: () => "A", sourcesNow: () => before, ledger: path },
+			);
+		}
+		const entries = readLedger(path);
+		return { status, why, ledger: Object.fromEntries(Object.entries(entries).map(([key, entry]) => [key.replace(/^e2e\/(.*)\.test\.ts\t\^(.*)\$$/, "$1 $2"), entry])) };
+	}
+
+	const FLAKY = { passes: 0, needed: 100, failed: true };
+	const BROKEN = { passes: 0, needed: 20, failed: true };
+
+	test("a beforeAll or afterAll that fails in one pass of 21: every test of the file is flaky, the other file's isn't", async () => {
+		for (const hook of ["beforeAll", "afterAll"]) {
+			const files = { "e2e/a.test.ts": `${COUNTER}${hook}(() => failIn(3));\n${TESTS}`, "e2e/b.test.ts": 'import { test } from "bun:test";\ntest("b", () => {});\n' };
+			const { status, ledger } = await recorded(files, { passes: 21 });
+			expect(status).toBe(1);
+			expect(ledger).toMatchObject({ "a one": FLAKY, "a two": FLAKY, "b b": { passes: 21, failed: false } });
+		}
+	});
+
+	test("a beforeAll that fails in a single run, when the report has no test of the file: flaky once it passes", async () => {
+		const files = { "e2e/a.test.ts": `${COUNTER}beforeAll(() => failIn(1));\n${TESTS}` };
+		expect((await recorded(files)).ledger).toMatchObject({ "a one": BROKEN, "a two": BROKEN });
+		expect((await recorded(files, { runs: 2 })).ledger).toMatchObject({ "a one": { ...FLAKY, passes: 1 }, "a two": { ...FLAKY, passes: 1 } });
+		// Only what -t selected.
+		expect(Object.keys((await recorded(files, { pattern: "^(?:one)$" })).ledger)).toEqual(["a one"]);
+	});
+
+	test("an afterAll that always fails is no pass and failure on one build", async () => {
+		expect((await recorded({ "e2e/a.test.ts": `${COUNTER}afterAll(() => { throw new Error("always"); });\n${TESTS}` }, { passes: 3 })).ledger).toMatchObject({ "a one": BROKEN });
+	});
+
+	test("a file that throws while loading in one pass: the report has only passes, none is recorded", async () => {
+		const files = { "e2e/a.test.ts": `${COUNTER}failIn(3);\n${TESTS}`, "e2e/b.test.ts": 'import { test } from "bun:test";\ntest("b", () => {});\n' };
+		const { status, ledger } = await recorded(files, { passes: 21 });
+		expect(status).toBe(1);
+		expect(ledger).toMatchObject({ "a one": BROKEN, "a two": BROKEN, "b b": BROKEN });
+	});
+
+	test("the same next to a test that fails, which would explain bun's exit code", async () => {
+		const files = { "e2e/a.test.ts": `${COUNTER}failIn(3);\n${TESTS}`, "e2e/b.test.ts": 'import { test } from "bun:test";\ntest("b", () => { throw new Error("b"); });\n' };
+		expect((await recorded(files, { passes: 21 })).ledger).toMatchObject({ "a one": BROKEN, "a two": BROKEN, "b b": BROKEN });
+	});
+
+	test("a file that throws while loading in a single run isn't in the report: its tests failed too", async () => {
+		expect((await recorded({ "e2e/a.test.ts": `${COUNTER}failIn(1);\n${TESTS}` })).ledger).toMatchObject({ "a one": BROKEN, "a two": BROKEN });
+	});
+
+	test("results that can't be saved: says why instead of failing the run", async () => {
+		const file = join(tmpdir(), `sol-stability-file-${process.pid}`);
+		writeFileSync(file, "");
+		try {
+			const { why } = await recorded({ "e2e/a.test.ts": `${COUNTER}${TESTS}` }, { ledger: join(file, "stability.json") });
+			expect(why).toMatch(/ENOTDIR|EEXIST/);
+		} finally {
+			rmSync(file, { force: true });
+		}
+	});
+
+	test("a red run that can't be recorded says why; a green one on an unknown app needn't", async () => {
+		const junit = join(tmpdir(), "sol-no-such-junit.xml");
+		expect(existsSync(junit)).toBe(false);
+		const run = { status: 1, output: "", junit, app: "A" as string | null, before: new Map([[FILE, CODE]]), quarantined: [], options: { bunArgs: [FILE], paths: [FILE] } };
+		expect(await record(run)).toContain("no JUnit report");
+		expect(await record({ ...run, app: null })).toContain("isn't known to be built");
+		expect(await record({ ...run, app: null, status: 0 })).toBeNull();
+	});
+});
+
+test("a build stamp that can't be read counts as none", () => {
+	const dir = mkdtempSync(join(tmpdir(), "sol-stamp-"));
+	try {
+		const path = join(dir, "build-stamp.json");
+		expect(readStamp(path)).toEqual({});
+		for (const text of ["", "{", "null"]) {
+			writeFileSync(path, text);
+			expect(readStamp(path)).toEqual({});
+		}
+		writeFileSync(path, '{"inputs":"x","app":1}');
+		expect(readStamp(path)).toEqual({ inputs: "x", app: 1 });
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

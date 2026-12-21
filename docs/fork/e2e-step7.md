@@ -460,9 +460,9 @@ same change, on a base with these docs): the same verdict and reason. The other 
   it: an old map or stamp never wins.
 - **The stability ledger** ([`e2e-step5.md`](e2e-step5.md) → *Proving a test stable*) has one too
   (`e2e-stability-v1-<run>-<attempt>`), restored and saved by the suite and the nightly burn-in,
-  also when tests fail. GitHub gives a pull request its own newest cache first, then `main`'s: its
-  later pushes keep the proofs of the earlier ones, and a test that failed on `main` or in the
-  nightly is burned in by the next run that restores `main`'s ledger. A cancelled run saves nothing.
+  also when tests fail or the run is cancelled. GitHub gives a pull request its own newest cache
+  first, then `main`'s: its later pushes keep the proofs of the earlier ones, and a test that failed
+  on `main` or in the nightly is burned in by the next run that restores `main`'s ledger.
 - **Building is a step of its own** (`test-affected.sh --build-only`, which leaves the stamp), so
   DerivedData is saved before a test can fail. The next step tests that app. The nightly burn-in
   builds the same way: without the stamp its results wouldn't be recorded.

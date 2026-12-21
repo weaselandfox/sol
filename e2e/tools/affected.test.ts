@@ -12,10 +12,9 @@ import {
 	classify,
 	type Drift,
 	driftEffects,
-	ignoredPatterns,
 	mapSelection,
 } from "../affected/select";
-import { changedTests, type ParsedTest, parseTests } from "../affected/tests";
+import { changedTests, ignoredPatterns, type ParsedTest, parseTests } from "../affected/tests";
 
 const FILE = `import { describe, expect, test } from "bun:test";
 const sol = setupSol();

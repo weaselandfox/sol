@@ -71,7 +71,8 @@ As in step 2 (`e2e-step2.md` → *Writing a test*), plus:
   Tag `@relaunch` when it restarts the app (`sol().relaunch()`, same config root), and give
   it its own time limit.
 - `bun test e2e/characterization/<file>` while working; `bun test e2e` before a commit;
-  burn-in before a PR: `bun test e2e --rerun-each 20`.
+  `./scripts/check.sh` before a PR, which burns new and changed tests in until they are proven
+  stable ([`e2e-step5.md`](e2e-step5.md) → *Proving a test stable*).
 
 ## Acceptance tests
 

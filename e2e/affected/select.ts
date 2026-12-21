@@ -20,7 +20,7 @@ import {
 import { type Entry as Quarantined, readQuarantine } from "../tools/quarantine";
 import { shellQuote } from "../tools/run";
 import { byPasses, progress, readLedger, type Unproven, unprovenTests } from "./stability";
-import { changedTests, type ParsedFile, type ParsedTest, parseTests } from "./tests";
+import { changedTests, ignoredPatterns, type ParsedFile, type ParsedTest, parseTests } from "./tests";
 
 const USAGE = `Usage: scripts/test-affected.sh [--base <ref>] [--plan] [--full] [--no-build]
        scripts/test-affected.sh --changed-tests [--base <ref>]
@@ -125,12 +125,6 @@ export function acceptanceTurnedOn(diff: string): string[] | null {
 		turnedOn.push(file);
 	}
 	return turnedOn;
-}
-
-/** bunfig.toml's `pathIgnorePatterns` (the acceptance files of specs not built yet). */
-export function ignoredPatterns(bunfig: string): string[] {
-	const list = bunfig.match(/pathIgnorePatterns\s*=\s*\[([^\]]*)\]/)?.[1] ?? "";
-	return [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 }
 
 // MARK: The plan
@@ -518,7 +512,14 @@ async function burnIn(plan: Plan): Promise<number> {
 	for (const [passes, group] of byPasses(tests, recorded)) {
 		if ((await run([E2E_RUN, "--rerun-each", String(passes), ...testArgs(group)])) !== 0) status = 1;
 	}
-	if (recorded) console.log(`burn-in: ${tests.length - unproven().length} of ${tests.length} tests now stable`);
+	if (!recorded) return status;
+	const left = unproven();
+	console.log(`burn-in: ${tests.length - left.length} of ${tests.length} tests now stable`);
+	if (left.length > 0 && status === 0) {
+		console.log("burn-in FAILED: every run passed, but these tests are still not proven (a run wasn't recorded, or didn't run them):");
+		for (const test of left) console.log(`  ${test.file}  ${test.test.name}  ← ${progress(test)}`);
+		return 1;
+	}
 	return status;
 }
 

@@ -64,9 +64,18 @@ export function appTime(app = APP): number {
 	return time(app) === 0 ? 0 : Math.max(time(app), time(bundle));
 }
 
+/** What `stampApp` noted; nothing if there is no stamp or it can't be read, so the app counts as stale. */
+export function readStamp(path = STAMP): { inputs?: string; app?: number } {
+	try {
+		return JSON.parse(readFileSync(path, "utf8")) ?? {};
+	} catch {
+		return {};
+	}
+}
+
 /** Whether the app in build/ is the one select.ts last built from `inputs`. */
 export function appFresh(inputs = buildInputs()): boolean {
-	const stamp = existsSync(STAMP) ? JSON.parse(readFileSync(STAMP, "utf8")) : {};
+	const stamp = readStamp();
 	return appTime() > 0 && stamp.inputs === inputs && stamp.app === appTime();
 }
 

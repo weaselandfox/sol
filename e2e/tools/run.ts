@@ -105,7 +105,7 @@ export function parseArgs(argv: string[]): RunOptions {
 }
 
 /** Whether a quarantined test's file is among the selected paths (bun's path filters are substrings). */
-export function inScope(entry: Entry, paths: string[]): boolean {
+export function inScope(entry: Pick<Entry, "file">, paths: string[]): boolean {
 	return paths.some((path) => entry.file.includes(path.replace(/^\.\//, "").replace(/\/$/, "")));
 }
 
@@ -224,6 +224,12 @@ async function bunTest(args: string[], env: Record<string, string>): Promise<{ s
 	return { status: await child.exited, output };
 }
 
+/** What bun printed, without the colours. */
+function plain(output: string): string {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: strips the colours bun may print
+	return output.replace(/\x1b\[[0-9;]*m/g, "");
+}
+
 /**
  * Whether a failed blocking run only failed because the quarantine left it nothing to run: bun
  * said its -t matched no test, its report lists every selected test as filtered out, and the
@@ -232,11 +238,9 @@ async function bunTest(args: string[], env: Record<string, string>): Promise<{ s
  * a failure.
  */
 export function nothingLeftToRun(output: string, report: Report, quarantinedRan: number): boolean {
-	// biome-ignore lint/suspicious/noControlCharactersInRegex: strips the colours bun may print
-	const plain = output.replace(/\x1b\[[0-9;]*m/g, "");
 	return (
 		quarantinedRan > 0 &&
-		/matched 0 tests/.test(plain) &&
+		/matched 0 tests/.test(plain(output)) &&
 		report.cases.length > 0 &&
 		report.cases.every((c) => c.skipped)
 	);
@@ -248,18 +252,87 @@ function testSources(): Map<string, string> {
 	return new Map(files.map((file) => [file, readFileSync(join(REPO, file), "utf8")]));
 }
 
+/** bun's --rerun-each: how often each test runs. */
+export function rerunEach(bunArgs: string[]): number {
+	const at = bunArgs.findIndex((arg) => arg === "--rerun-each" || arg.startsWith("--rerun-each="));
+	if (at < 0) return 1;
+	return Number(bunArgs[at].includes("=") ? bunArgs[at].split("=")[1] : bunArgs[at + 1]) || 1;
+}
+
+/** Whether bun counts an error outside the tests, such as a file that throws while loading. */
+const errorOutside = (output: string) => /^\s*[1-9]\d* errors?\s*$/m.test(plain(output));
+
 /**
- * Adds the blocking run to the stability ledger. Only what surely ran: nothing if the app or its
- * sources changed since the run started, and no test file edited meanwhile.
+ * Whether bun failed for a reason its report doesn't have: no test in it failed, or there was an
+ * error outside the tests (with --rerun-each, that file's other passes are all the report has of it).
  */
-async function record(junit: string, app: string, before: Map<string, string>, quarantined: Entry[]) {
-	const cases = existsSync(junit) ? junitTests(readFileSync(junit, "utf8")) : [];
-	if (!cases.some((testCase) => before.has(testCase.file)) || knownApp() !== app) return;
-	const now = testSources();
-	const sources = new Map([...before].filter(([file, source]) => now.get(file) === source));
-	// Loaded here: it brings TypeScript's parser, which a run of fixtures doesn't need.
-	const { afterReport, readLedger, writeLedger } = await import("../affected/stability");
-	writeLedger(afterReport(readLedger(), { cases, sources, quarantined, app }));
+export function unexplained(status: number, output: string, failures: number): boolean {
+	if (status === 0 || /matched 0 tests/.test(plain(output))) return false;
+	return failures === 0 || errorOutside(output);
+}
+
+/**
+ * Adds the blocking run to the stability ledger. Only what surely ran: nothing if the app, the driver
+ * or the fixtures changed since the run started, and no test file edited meanwhile. Returns why
+ * results that count are missing from it, or null.
+ */
+export async function record(
+	run: {
+		status: number;
+		output: string;
+		junit: string;
+		/** `knownApp()` and the test files when the run started. */
+		app: string | null;
+		before: Map<string, string>;
+		quarantined: Entry[];
+		options: Pick<RunOptions, "bunArgs" | "paths">;
+		/** The -t the run had. */
+		pattern?: string;
+	},
+	{ appNow = knownApp, sourcesNow = testSources, ledger }: { appNow?: typeof knownApp; sourcesNow?: typeof testSources; ledger?: string } = {},
+): Promise<string | null> {
+	const { status, output, app, before, options, quarantined } = run;
+	try {
+		if (!app) return status === 0 ? null : "the app isn't known to be built from these sources";
+		const cases = existsSync(run.junit) ? junitTests(readFileSync(run.junit, "utf8")) : [];
+		if (cases.length === 0 && status === 0) return null;
+		// Loaded here: they bring TypeScript's parser, which a run of fixtures doesn't need.
+		const load = () => Promise.all([import("../affected/stability"), import("../affected/tests")]);
+		const failures = cases.filter((testCase) => testCase.failed).length;
+		const why = unexplained(status, output, failures);
+		let missing: string[] = [];
+		if (why) {
+			const [, { ignoredPatterns }] = await load();
+			const ignored = ignoredPatterns(readFileSync(join(REPO, "bunfig.toml"), "utf8")).map((pattern) => new Bun.Glob(pattern));
+			const reported = new Set(cases.map((testCase) => testCase.file));
+			missing = [...before.keys()].filter(
+				(file) => inScope({ file }, options.paths) && !reported.has(file) && !ignored.some((glob) => glob.match(file)),
+			);
+		}
+		if (missing.length === 0 && !cases.some((testCase) => before.has(testCase.file))) return null; // fixtures
+		// (Bun writes none either when no file loads.)
+		if (!existsSync(run.junit) && !errorOutside(output)) return "bun left no JUnit report";
+		if (appNow() !== app) return "the app, the driver or the fixtures changed during the run";
+		const now = sourcesNow();
+		const sources = new Map([...before].filter(([file, source]) => now.get(file) === source));
+		const [{ afterReport, readLedger, writeLedger }] = await load();
+		const pattern = new RegExp(run.pattern ?? "");
+		const next = afterReport(readLedger(ledger), {
+			cases,
+			sources,
+			quarantined,
+			app,
+			missing,
+			passes: rerunEach(options.bunArgs),
+			selected: (name) => pattern.test(name),
+			unexplained: why,
+		});
+		writeLedger(next, ledger);
+		const edited = [...new Set([...cases.map((testCase) => testCase.file), ...missing])].filter((file) => before.has(file) && !sources.has(file));
+		return edited.length > 0 ? `${edited.join(", ")} changed during the run` : null;
+	} catch (error) {
+		return (error as Error).message;
+	}
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -300,7 +373,7 @@ export async function main(argv: string[]): Promise<number> {
 	const ownReporter = options.bunArgs.some((arg) => arg.startsWith("--reporter"));
 	// Blocking: everything selected but the quarantined tests.
 	const pattern = blockingPattern(options.namePattern, entries);
-	const app = ownReporter ? null : knownApp();
+	const app = knownApp();
 	const sources = app ? testSources() : new Map<string, string>();
 	rmSync(join(runDir, "junit.xml"), { force: true }); // an earlier run's, with the same --artifacts
 	const blocking = await bunTest(
@@ -308,7 +381,10 @@ export async function main(argv: string[]): Promise<number> {
 		env,
 	);
 	let status = blocking.status;
-	if (app) await record(join(runDir, "junit.xml"), app, sources, entries);
+	// Not for an app from $SOL_E2E_APP: the proof and the sabotage set fail on purpose.
+	const unrecorded = process.env.SOL_E2E_APP
+		? null
+		: await record({ ...blocking, junit: join(runDir, "junit.xml"), app, before: sources, quarantined: entries, options, pattern });
 	const report = readJunit(join(runDir, "junit.xml"));
 	const scoped = entries.filter((entry) => inScope(entry, options.paths));
 	// (Without a report, bun didn't get as far as running tests; its own error says why.)
@@ -349,6 +425,10 @@ export async function main(argv: string[]): Promise<number> {
 		for (const failure of quarantineReport.failures) {
 			console.log(`  failed (quarantined, ${scopedEntry(failure)?.issue ?? "see e2e/quarantine.json"}): ${failure.file} > ${failure.name}`);
 		}
+	}
+	if (unrecorded) {
+		console.log(`stability ledger: not recorded: ${unrecorded}`);
+		if (status !== 0) console.log("  this run FAILED, so a test the ledger still calls stable may not be: run it again before you rely on it");
 	}
 	const kept = readdirSync(runDir).filter((name) => !name.startsWith("junit"));
 	if (kept.length > 0) console.log(`artifacts of the failures: ${relative(process.cwd(), runDir) || runDir}`);
