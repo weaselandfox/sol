@@ -7,7 +7,7 @@
 #
 # Usage: ./scripts/sabotage.sh [--no-lock] [--no-baseline] [patch ...]
 #   patch: a name in e2e/sabotage/ (with or without .patch) or a path; default: all.
-#   --no-lock: don't take the shared e2e lock (the caller holds it; CI never takes it).
+#   --no-lock: don't take the shared e2e lock (the caller holds it).
 #   --no-baseline: skip the unpatched run (only while working on a patch: a red run
 #     proves nothing unless the same build path was green without it).
 #
@@ -24,8 +24,8 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
-# A CI runner has no other user of build/: there $SOL_SABOTAGE_DERIVED=build starts from the
-# cached derived data instead of a cold build (and leaves a sabotaged app in build/).
+# $SOL_SABOTAGE_DERIVED=build starts from build/'s derived data instead of a cold build, and leaves
+# a sabotaged app there: rebuild before testing.
 DERIVED=${SOL_SABOTAGE_DERIVED:-build/sabotage}
 # Our own output, apart from xcodebuild's (its derived data has a Logs/ folder, the same
 # folder as logs/ on a case-insensitive disk). Both are replaced on every run.

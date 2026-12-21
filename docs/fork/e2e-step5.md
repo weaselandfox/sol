@@ -123,7 +123,7 @@ rules, `e2e-run.sh` does the recording.
   the burn-in runs every pass, each time. A red run that can't be recorded says so.
 
 **What the passes show.** With 95% certainty, 20 passes catch a test that fails 1 time in 7 or
-more. A flakier suite than that is a risk taken on purpose (2026-12-21: 100 passes for a test that
+more. That a test failing less often gets through is a risk taken on purpose (2026-12-21: 100 passes for a test that
 passed and failed on one build, and a nightly of 20 full runs, were dropped as too much for a
 project with one developer). If flakes get through, raise `PASSES` in `stability.ts`. Rarer ones,
 and an app change that makes an unchanged test flaky, show up as a red run on a pull request or
