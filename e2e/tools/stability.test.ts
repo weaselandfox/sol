@@ -213,7 +213,15 @@ describe("recording a run", () => {
 
 	test("a quarantined test, which the blocking run leaves out, doesn't count", () => {
 		const quarantined = [{ file: FILE, test: "row 2" }];
-		expect(entry(recorded([ran("row 1"), ran("row 2", "skip")], quarantined), ROWS).passes).toBe(1);
+		expect(recorded([ran("row 1"), ran("row 2", "skip")], quarantined)).toEqual({});
+	});
+
+	test("a loop's test with a quarantined name isn't proven by its other names, but they can fail it", () => {
+		const quarantined = [{ file: FILE, test: "row 2" }];
+		const flaky = recorded([ran("row 1"), ran("row 1"), ran("row 2"), ran("row 2", "fail")]);
+		expect(entry(flaky, ROWS)).toMatchObject({ passes: 0, needed: 100, failed: true });
+		expect(recorded([...times(100, ran("row 1")), ran("row 2", "skip")], quarantined, flaky)).toEqual(flaky);
+		expect(entry(recorded([ran("row 1", "fail"), ran("row 2", "skip")], quarantined), ROWS)).toMatchObject({ passes: 0, failed: true });
 	});
 
 	test("a run on an app from $SOL_E2E_APP (the proof, the sabotage set) has no app to record for", () => {

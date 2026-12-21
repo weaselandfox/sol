@@ -134,7 +134,8 @@ type How = {
 /**
  * What the report's cases of one file say per test pattern. A test made in a loop has several names:
  * it passed as often as the name that passed least (a name `-t` left out: 0), and failed as often as
- * all together. A quarantined name doesn't count: it runs apart and never gates. A failure that is
+ * all together. A quarantined name doesn't count: it runs apart and never gates; while a loop has
+ * one, its other names can fail the test but not prove it. A failure that is
  * no test's own (a hook: setupSol launches the app in one; or `unexplained`, here: by this file) is
  * one of every selected test in the file.
  */
@@ -151,6 +152,7 @@ export function countRuns(tests: ParsedTest[], cases: JUnitTest[], quarantined: 
 		if (!skipped) count[failed ? "failures" : "passes"]++;
 		names.set(name, count);
 	}
+	const apart = quarantinedPatterns(tests, quarantined);
 	const counts = new Map<string, Count>();
 	for (const [name, own] of names) {
 		// At most one pass per time the file ran and nothing failed: two tests with the same name don't
@@ -158,11 +160,10 @@ export function countRuns(tests: ParsedTest[], cases: JUnitTest[], quarantined: 
 		const passes = Math.max(0, Math.min(own.passes, how.passes - own.failures - fileFailures));
 		for (const pattern of owners(tests, name)) {
 			const so = counts.get(pattern);
-			counts.set(pattern, { passes: Math.min(so?.passes ?? passes, passes), failures: (so?.failures ?? 0) + own.failures });
+			counts.set(pattern, { passes: apart.has(pattern) ? 0 : Math.min(so?.passes ?? passes, passes), failures: (so?.failures ?? 0) + own.failures });
 		}
 	}
 	if (fileFailures === 0 && !how.unexplained) return counts;
-	const apart = quarantinedPatterns(tests, quarantined);
 	const concerned = tests.filter((test) => !test.neverRuns && !apart.has(test.pattern) && how.selected(test));
 	for (const pattern of new Set(concerned.map((test) => test.pattern))) {
 		const { passes, failures } = counts.get(pattern) ?? { passes: 0, failures: 0 };

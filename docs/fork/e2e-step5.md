@@ -111,14 +111,16 @@ rules, `e2e-run.sh` does the recording.
   machine, bun killing the app under a whole file). Tests still being proven start again at 0;
   what was stable, or presumed so, stays that way, and nothing becomes flaky. So a check repeats at
   most its own new or changed tests and 10 failed ones per run, not the whole suite. The price: a
-  flake that takes down a file of more than 10 tests shows only as the red run, and in the nightly.
+  flake that takes down a file of more than 10 tests shows only as the red run, and in the nightly;
+  so does a stable test that flakes in the same run as such a file.
 - **A failure that is no test's own counts for every test it may concern,** and each of those counts
   towards the 10. A hook that fails (`setupSol` launches the app in one): the selected tests of its
   file. A file that doesn't load, in any pass: all its tests. A red run that shows neither: every
   test that ran.
 - **A test unchanged since the base** with no failure on record is presumed stable.
 - **A quarantined test isn't burned in or recorded.** A failure from before counts once it is out.
-  A test made in a loop isn't burned in while any of its names is quarantined.
+  A test made in a loop isn't burned in while any of its names is quarantined, and the passes of
+  its other names don't prove it.
 - **Recorded are only runs of `e2e/**/*.test.ts` on an app `test-affected.sh` built from the
   sources as they are** (`--build-only` is enough). Not with `$SOL_E2E_APP` set: the red→green
   proof and the sabotage set fail on purpose. On an app of unknown sources nothing is recorded, so
