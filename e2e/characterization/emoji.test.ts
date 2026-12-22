@@ -1,5 +1,5 @@
-// Characterization (spec 0, step 3): the emoji picker, as Sol behaves today. Spec 5 adds
-// `:shortcode` search; its PR updates the test marked "Today:".
+// Characterization (spec 0, step 3): the emoji picker, as Sol behaves today. Copying from it, and
+// `:shortcode` in the search bar: emoji-mode.test.ts.
 
 import { describe, expect, test } from "bun:test";
 import { setupSol } from "../driver";
@@ -69,12 +69,17 @@ describe("emoji picker", () => {
 		expect(shown).not.toContain("👋");
 	});
 
-	test("Today: a leading colon is ignored; there are no shortcodes (spec 5)", async () => {
+	test("searches by Slack's shortcode, with or without a leading colon (spec 5)", async () => {
 		await openPicker();
-		await sol().type(":thu");
-		await sol().waitForText("👍");
-		expect((await emojis()).slice(0, 3)).toEqual([":thu", "👍", "👎"]);
-		await sol().settled();
-		expect(await sol().tree().then((t) => t.some((n) => n.text === ":thumbsup:"))).toBe(false);
+		for (const query of [":up", "up"]) {
+			await sol().press("cmd+a");
+			await sol().type(query);
+			await sol().waitForText("👍");
+			await sol().settled();
+			// 🆙 `up`, then what starts with it, then words in a shortcode: 👍 is `thumbsup`
+			const [, ...found] = await emojis();
+			expect(found[0]).toBe("🆙");
+			expect(found.slice(0, 7)).toContain("👍");
+		}
 	});
 });
