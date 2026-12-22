@@ -14,7 +14,7 @@ How to work on a spec in parallel with other sessions: [`CLAUDE.md`](../../../CL
 | 2 | [Copy only the result](02-copy-only-the-result.md) | done | `ui.store.helpers.ts` (clipboard formatting), `keystroke.store.ts` | 1, 3 |
 | 3 | [No-results state](03-no-results-state.md) | done (2026-12-21) | `search.widget.tsx`, `ui.store.tsx` (items), `keystroke.store.ts` | 2, 4, 5 |
 | 4 | [Frecency and fuzzy ranking](04-frecency-fuzzy-ranking.md) | done (2026-12-22) | new `lib/searchRanking.ts`, `ui.store.tsx` (items, usage) | 3, 5 |
-| 5 | [Slack-style emoji in the search bar](05-emoji-shortcodes.md) | todo | `emoji.store.tsx`, `ui.store.tsx` (setQuery, items), `keystroke.store.ts` | 3, 4 |
+| 5 | [Slack-style emoji in the search bar](05-emoji-shortcodes.md) | done (2026-12-22) | new `lib/emojiSearch.ts` and `lib/slackShortcodes.ts`, `emoji.store.tsx`, `ui.store.tsx` (setQuery, items), `search.widget.tsx`, `keystroke.store.ts` | 3, 4 |
 
 **Spec 0 is done** (2026-12-21), so specs 1–5 can start: each has failing acceptance tests
 waiting in `e2e/acceptance/` to make green. Specs 1–5 can be

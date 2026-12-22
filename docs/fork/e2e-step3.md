@@ -89,7 +89,7 @@ test can't hide inside a passing run (no `test.failing`, no skips in the files).
 - Some criteria hold already; those tests pass today and guard against a regression (listed
   below).
 
-The failures at step 3 (2026-12-20), all for the missing feature. Specs 1–4 are built since
+The failures at step 3 (2026-12-20), all for the missing feature. All five specs are built since
 (2026-12-21 and 22), so their tests pass now:
 
 | Spec | Fails | Passes today | Why the failures are the right ones |
@@ -109,6 +109,8 @@ Notes:
 - Spec 4's usage data is today's `state.json` format (`frequencies`, `selectionTimestamps`),
   which the spec migrates, or openings made through the UI with the clock moved. Its unit tests
   (`src/lib/searchRanking.test.js`) hold the order rules in detail.
+- Spec 5's `:ok` no longer asserts that row 0 is 👌 or 👍: by the spec's own order 🆗 comes first,
+  whose exact shortcode is `ok`. Its unit tests (`src/lib/emojiSearch.test.js`) type every shortcode.
 - A missing row waits the full 2 s, so the acceptance run takes about 35 s while it fails.
 
 ## Timings (20× burn-in, 95 tests, Apple Silicon, 10 cores)

@@ -175,6 +175,7 @@ full run on that base (105 tests, random order). Earlier runs had the same count
 | `three-digits-read-as-decimals` | One separator before three digits is a decimal one again, so `1.000` is 1 (`findDecimalSeparator`; added with spec 1, 2026-12-21, 138 tests) | 5 | calculator: thousands separators are read…, a separator after more than three digits…; spec 1: `1.000 * 3`, `2,500 / 2`, `1.000 + 2,5` |
 | `no-results-row-missing` | A query without results shows `[ ]` again instead of the web-search row (`EmptyComponent` in `search.widget.tsx`; added with spec 3, 2026-12-21, 155 tests) | 14 | web-search row: all ten; spec 3: all four |
 | `usage-not-ranked` | How often and how recently an item was opened no longer counts in the order of the results (`rankItems` in `lib/searchRanking.ts`; added with spec 4, 2026-12-22, 161 tests) | 5 | app search: the much-used app with only the letters in order, earlier openings after a restart, prefix matches…; spec 4: `cal`, opened once yesterday against every day |
+| `emoji-mode-missing` | A `:shortcode` in the search bar no longer starts emoji mode (`isEmojiMode` in `ui.store.tsx`; added with spec 5, 2026-12-22, 200 tests) | 14 | emoji mode: all seven; spec 5: all seven |
 
 Choices the task left open:
 

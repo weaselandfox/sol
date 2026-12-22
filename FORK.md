@@ -66,6 +66,9 @@ Kept small, so upstream merges stay easy:
   build to the fork's, the old entry looks switched on but doesn't apply.
 - **Quit and restart:** ⌘Q quits Sol while its panel has the keyboard (an app menu in
   `Main.storyboard`), and *Restart Sol* (`SolNative.relaunch`) quits the app and opens it again.
+- **Emoji by shortcode** ([spec 5](docs/fork/specs/05-emoji-shortcodes.md)): `:thu` in the search
+  bar lists emoji with Slack's names. Those come from iamcal's emoji-data (MIT; its notice is in
+  `src/lib/slackShortcodes.ts`). Native key events now also say whether ⌥ is held.
 - **Small fixes the tests needed**, useful in every build: time comes from `src/lib/clock.ts`;
   the home directory comes from native instead of `/Users/<name>` (bookmarks, default search
   folders, preference panes); the scripts settings page shows the real scripts folder.

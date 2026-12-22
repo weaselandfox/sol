@@ -1,6 +1,6 @@
 # 5. Slack-style emoji in the search bar
 
-**Status:** todo
+**Status:** done (2026-12-22)
 
 ## Goal
 
@@ -8,7 +8,7 @@ Type `:thu` in Sol's search bar and get emoji suggestions the way Slack does (`�
 then press Enter to paste the emoji into the app the user was in. This is how it will mostly be used for
 emoji. Search also finds emoji by keywords and synonyms, in this mode and in the emoji picker.
 
-## Today
+## Before this spec
 
 - The emoji picker is its own screen (`src/widgets/emojis.widget.tsx`,
   `src/stores/emoji.store.tsx`): a 7-column grid, a frequently-used row, MiniSearch over
@@ -60,6 +60,19 @@ emoji. Search also finds emoji by keywords and synonyms, in this mode and in the
 - Typing `:` or `:t` shows the normal list (not emoji mode).
 - With skin tone set to medium, `:wave` pastes 👋🏽.
 - Unit tests for the shortcode matcher and ordering, run with `bun test`.
+
+## Settled while building (2026-12-22)
+
+- **Data:** `src/lib/slackShortcodes.ts` holds only the emoji whose Slack names differ from our
+  `aliases`; `scripts/slack-shortcodes.js` generates it. A row shows the Slack name that matched, or
+  Slack's main one when something else did (`:hugs` → 🤗 `:hugging_face:`).
+- **Symbols** (`lib/symbols.ts`, and ⌘ or ⎋ in `lib/emojis.ts`) have no Slack name: not in emoji
+  mode, still in the picker. There ⌥Enter says so and keeps Sol open.
+- **`:ok`** lists 🆗 first: `ok` is its exact shortcode. 👌 and 👍 follow.
+- **A word in a shortcode** also starts inside a compound, when the rest is a word of the
+  description: `:up` finds `thumbsup` ("thumbs up").
+- ⇧Enter does what Enter does. Only pasting counts as a use, not copying.
+- The picker lists these matches first, then what only its MiniSearch finds (categories, typos).
 
 ## Out of scope
 
