@@ -1,6 +1,6 @@
 # 4. Frecency ranking and fuzzy matching
 
-**Status:** done (PR #7)
+**Status:** done (2026-12-22, pushed to `main` without a PR)
 
 ## Goal
 
