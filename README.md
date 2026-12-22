@@ -1,120 +1,138 @@
-# Sol
+# Sol, the Weasel & Fox fork
 
-> **This is a personal fork** of [ospfranco/sol](https://github.com/ospfranco/sol) by Oscar Franco,
-> kept by [Weasel & Fox](https://github.com/weaselandfox). For Sol itself, use the original.
-> What this fork is and how it works: [`FORK.md`](FORK.md).
+> [!IMPORTANT]
+> **Looking for Sol? You probably want [the original](https://github.com/ospfranco/sol)** by Oscar
+> Franco: stable releases, automatic updates and a community. Install it with
+> `brew install --cask sol`.
+>
+> This is a personal fork with a few changes on top. It has no releases or downloads: you
+> [build it yourself](#install-this-fork). `brew install --cask sol` does **not** install this fork.
 
-![Header](Header.jpg)
+Sol is an open source launcher and command palette for macOS: apps, calculator, clipboard history,
+emoji, window management, custom scripts and more. This fork does everything the original does at
+version 2.1.365; see the original's [feature list](https://github.com/ospfranco/sol#features) and
+[website](https://sol.ospfranco.com).
 
-<br/>
-<div align="center">
-  <a align="center" href="https://twitter.com/ospfranco">
-    <img src="https://img.shields.io/twitter/follow/ospfranco?label=Follow%20%40ospfranco&style=social" />
-  </a>
-</div>
+## Which one to install
 
-Sol is an open source app launcher, focused on ease of use and speed. It has minimal configuration and runs natively.
+|  | [Original Sol](https://github.com/ospfranco/sol) | This fork |
+| --- | --- | --- |
+| For | Almost everyone | People who want the changes below and don't mind building an app |
+| Install | `brew install --cask sol`, or a [release](https://github.com/ospfranco/sol/releases) | From source, with Xcode |
+| Updates | Automatic | By hand: pull and build again |
+| Stability | Released versions | Whatever is on `main` |
 
-[Visit official site](https://sol.ospfranco.com)
+## What's different
 
-## Download
+- **Calculator and unit conversions read commas and dots in any mix.** `1.234,5 + 1` gives
+  `1235,5` and `1,234.5 + 1` gives `1235.5`: the answer follows the style you typed.
+  ([details](docs/fork/specs/01-calculator-separators.md))
+- **Enter copies only the result.** `2+2` copies `4`, not `4 (2+2)`.
+  ([details](docs/fork/specs/02-copy-only-the-result.md))
+- **No results? Search the web.** Instead of `[ ]` you get a row such as *Search Google for "…"*.
+  ([details](docs/fork/specs/03-no-results-state.md))
+- **Two fixes:** text you type right after reopening Sol is no longer lost, and a crash in the
+  loading bar's animation is gone.
+- **Automatic updates are off**, because they would replace the fork with the original. Crash
+  reporting is off too.
 
-Install via brew
+What's planned is in [`docs/fork/specs/`](docs/fork/specs/README.md); the technical list of changes
+is in [`FORK.md`](FORK.md#what-the-fork-changes).
 
+## Install this fork
+
+You need macOS 14 or later, [Homebrew](https://brew.sh), Xcode, and an Apple account added in Xcode
+(Settings → Accounts) to sign the app. The build takes about 6 GB of disk space, and the first one
+several minutes.
+
+1. **Install the tools.** Node must be 20.19.4 or later.
+
+   ```sh
+   brew install bun cocoapods node
+   ```
+
+2. **Remove the original, if you installed it with Homebrew.** Otherwise Homebrew still manages
+   `Sol.app` and can overwrite the fork. Your settings stay.
+
+   ```sh
+   brew uninstall --cask sol
+   ```
+
+3. **Get the code and its dependencies.** Warnings about `gitleaks` or `gh` don't matter unless you
+   want to contribute.
+
+   ```sh
+   git clone https://github.com/weaselandfox/sol.git
+   cd sol
+   ./scripts/worktree-setup.sh
+   ```
+
+4. **Sign with your own team.** The project is set to the fork's Apple team, which only works for
+   its maintainer.
+
+   ```sh
+   open macos/sol.xcworkspace
+   ```
+
+   In Xcode, select the `sol` project, then the `macOS` target → **Signing & Capabilities** →
+   **Release**, and choose your team.
+
+5. **Build and install.**
+
+   ```sh
+   ./scripts/install-local.sh
+   ```
+
+   This builds the app, moves any existing `/Applications/Sol.app` to the Trash, and installs and
+   opens the fork. macOS then asks for Accessibility and other permissions, also if you had
+   already given them to the original.
+
+The fork uses the same app name, bundle ID and settings folder (`~/.config/sol/`) as the original.
+Your settings carry over, but you can't use the two side by side.
+
+### Update
+
+In the `sol` folder:
+
+```sh
+git pull --rebase --autostash
+./scripts/worktree-setup.sh
+./scripts/install-local.sh
 ```
+
+*Check for updates* inside the app only tells you that updates are off.
+
+### Go back to the original
+
+Quit Sol, move `/Applications/Sol.app` to the Trash, then:
+
+```sh
 brew install --cask sol
 ```
 
-Or manually download the latest [release](https://github.com/ospfranco/sol/tree/main/releases).
+## Problems
 
-## Discord
+If something goes wrong in this fork, check whether the original does it too before you
+[report it there](https://github.com/ospfranco/sol/issues). Please don't report problems that only
+this fork has to the original project; a [pull request](https://github.com/weaselandfox/sol/pulls)
+here is welcome.
 
-Join the Discord
+## Development
 
-https://discord.gg/W9XmqCQCKP
+- [`CLAUDE.md`](CLAUDE.md): building, running and testing, and the rules for changes.
+- [`FORK.md`](FORK.md): how the fork relates to the original, and syncing with it.
+- [`docs/fork/analysis.md`](docs/fork/analysis.md): the architecture.
 
-## Features
+Skip the original's `mise install`, `bun pods`, `bun dev` and `bun release`: they delete the
+`Podfile.lock`, don't work, or belong to the original's release process.
 
-- App search
-- Custom shortcuts
-- Google translate
-- Calendar
-- Show upcoming appointement in Menu Bar
-- Custom AppleScript commands
-- Custom links
-- Imports browser bookmarks
-- Window Manager
-- Emoji picker with emoji through [Emoji 17.0](https://unicode.org/Public/17.0.0/emoji/emoji-test.txt), macOS compatibility filtering, and a preferred skin tone
-- Clipboard manager
-- Notes Scratchpad
-- Retrieve Wi-Fi password
-- Show IP address
-- Start a google meet
-- Switch OS theme
-- Process killer
-- Generate NanoID
-- Generate UUID
-- Generate lorem ipsum
-- Format and paste JSON
-- Forward media keys to Spotify/Apple Music
-- Blacken Menu Bar
-- Quickly evaluate math operations
-- Script Runner
-- Symbolic Link Support
+A change that would help every Sol user is better sent to
+[the original](https://github.com/ospfranco/sol).
 
-## Emoji compatibility
+## Credits and license
 
-Sol keeps its macOS 14.0 minimum and shows only emoji supported by the installed macOS version.
-Newer entries carry a minimum macOS version in the bundled catalog:
+Sol is made by [Oscar Franco](https://github.com/ospfranco) and its
+[contributors](https://github.com/ospfranco/sol/graphs/contributors). This fork is kept by
+[Weasel & Fox](https://github.com/weaselandfox) and isn't affiliated with the original project.
 
-| Emoji additions | Minimum macOS |
-| --- | --- |
-| Through Emoji 15.0 | 14.0 (Sol's minimum) |
-| Emoji 15.1 | [14.4](https://support.apple.com/en-us/109035) |
-| Emoji 16.0 | [15.4](https://support.apple.com/en-us/120283) |
-| Emoji 17.0 | [26.4](https://support.apple.com/en-us/122868) |
-
-Version checks compare numeric components and accept later releases automatically; no annual compatibility update is required for existing entries.
-Unsupported emoji are excluded from browsing, search, and the seven-entry favorites row, but their saved usage counts are retained.
-When those emoji become supported after an OS upgrade, they participate in the normal top-seven favorites ranking.
-
-### Preferred skin tone
-
-Set the preferred skin tone under Settings → General → Emoji Skin Tone.
-Choose default yellow or one of five skin tones; the preference is saved as `emojiSkinTone` in `~/.config/sol/config.json`.
-
-Browsing, search, favorites, and insertion use the selected tone wherever Unicode defines a matching variant.
-Emoji without tone variants remain unchanged.
-Changing the preference preserves favorites and usage counts, which remain associated with the original default emoji.
-For multi-person emoji, the global preference applies the same tone to everyone where Unicode defines that variant; mixed tones and one-off overrides are not included.
-
-Tone variants follow their own minimum macOS version, which can be newer than the default emoji.
-For example, bunny-ear and wrestling emoji gained tones in Emoji 17.0 and require macOS 26.4 for those variants.
-When the preferred variant is unsupported, Sol keeps the supported default emoji available.
-
-## Contributing
-
-You need to set up your machine for macOS development with React Native. Basically you need to install:
-
-- Mise (https://mise.jdx.dev/)
-- Xcode
-- Cocoapods
-
-Follow any of the online tutorials to set up your machine for iOS/MacOS React Native development.
-
-Once you have everything installed run the following commands
-
-```sh
-mise plugin add cocoapods
-# To enable hooks
-mise settings experimental=true
-# Will install all bun, ruby and run the installation of dependencies
-mise install
-
-# You can then run the app with
-bun macos
-```
-
-## License
-
-MIT License
+[MIT License](LICENSE), like the original.
