@@ -51,7 +51,7 @@ Kept small, so upstream merges stay easy:
   - `WindowManager.sharedInstance`, `NotchHelper`, `ShellHelper`, `DoNotDisturb`,
     `AccessibilityElement`, `ApplicationSearcher`, `BookmarkHelper`,
     `KeyboardShortcutRecorder`, `JSIBindings.mm` (`killProcess`, `getWifiPassword`,
-    `getWifiInfo`): recorded instead of performed, or read from the fixture;
+    `getWifiInfo`, `requestCalendarAccess`): recorded instead of performed, or read from the fixture;
   - `index.js` (imports `src/testing/install`), `src/config.ts`
     (no Sentry in E2E), the config root in `src/stores/` (`config.ts`, `scripts.store.tsx`,
     `clipboard.store.tsx`), the `testID`s in `search.widget.tsx`, `MainInput.tsx` and

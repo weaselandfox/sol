@@ -27,7 +27,8 @@
   };
 
 #ifdef SOL_E2E
-  // Fork: the E2E build never shows the system permission prompt; it answers "denied".
+  // Fork: a safety net: the E2E build never shows the system permission prompt
+  // (JSIBindings.mm records the request before it gets here).
   completion(NO, nil);
 #else
   if (@available(macOS 14.0, *)) {
@@ -115,7 +116,7 @@
 #ifdef SOL_E2E
   // Fork: the real answer depends on the machine (a child process inherits it from its terminal).
   return @"notDetermined";
-#endif
+#else
   EKAuthorizationStatus status =
       [EKEventStore authorizationStatusForEntityType:EKEntityTypeEvent];
   switch (status) {
@@ -132,6 +133,7 @@
   default:
     return @"notDetermined";
   }
+#endif
 }
 
 - (void)focusDate:(NSString *)dateISO {
