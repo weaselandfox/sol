@@ -15,7 +15,7 @@ export interface UsageData {
 	frequencies: Record<string, number>;
 	/** The last opening. */
 	selectionTimestamps: Record<string, number>;
-	/** The last openings, oldest first. Absent for items not opened since before the fork kept them. */
+	/** The last 10 openings, oldest first. Absent for an item not opened since spec 4. */
 	openingTimestamps: Record<string, number[]>;
 }
 
@@ -153,7 +153,10 @@ function matchField(field: SearchField, query: SearchField) {
 	return LOOSE + shortestSpan(field.letters, query.letters);
 }
 
-/** The usage of an item. What was opened before the last openings were kept counts as opened at its last opening. */
+/**
+ * An item's usage. Openings from before their times were kept (spec 4) all count as made at the
+ * last one.
+ */
 export function getUsage(
 	{ id, name }: Pick<Item, "id" | "name">,
 	{ frequencies, selectionTimestamps, openingTimestamps }: UsageData,
