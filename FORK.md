@@ -59,11 +59,11 @@ Kept small, so upstream merges stay easy:
     `createItem.widget.tsx` (`Input.tsx` passes `testID` on), and `hydrate` exposed on the UI
     and emoji stores.
 - **Access in one place:** the empty search shows one bar while Sol lacks access it needs
-  (Accessibility, and Calendar when a calendar feature is on). It opens Settings → Access
-  (`settings/access.tsx`), which lists all access and asks for it. Everything is read again on
-  every show. Asking for Accessibility first removes Sol's own entry when macOS doesn't accept it
-  (`tccutil`): after a change of signature, such as from upstream's build to the fork's, the old
-  entry looks switched on but doesn't apply.
+  (Accessibility, and Calendar while the in-app calendar is on). It opens Settings → Access
+  (`settings/access.tsx`), which lists all access and asks for it. Statuses are read again on
+  every show, Location when the page opens. Asking for Accessibility first removes Sol's own entry
+  when macOS doesn't accept it (`tccutil`): after a change of signature, such as from upstream's
+  build to the fork's, the old entry looks switched on but doesn't apply.
 - **Quit and restart:** ⌘Q quits Sol while its panel has the keyboard (an app menu in
   `Main.storyboard`), and *Restart Sol* (`SolNative.relaunch`) quits the app and opens it again.
 - **Small fixes the tests needed**, useful in every build: time comes from `src/lib/clock.ts`;

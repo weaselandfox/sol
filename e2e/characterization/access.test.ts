@@ -44,9 +44,11 @@ describe("access bar", () => {
 			{ permissions: { accessibility: "denied" }, bar: true },
 			{ permissions: { accessibility: "denied", calendar: "authorized" }, config: { calendarEnabled: true }, bar: true },
 			{ permissions: { calendar: "notDetermined" }, config: { calendarEnabled: true }, bar: true },
-			{ permissions: { calendar: "denied" }, config: { showUpcomingEvent: true }, bar: true },
+			{ permissions: { calendar: "denied" }, config: { calendarEnabled: true, showUpcomingEvent: true }, bar: true },
+			// The menu bar's upcoming event doesn't run while the in-app calendar is off.
+			{ permissions: { calendar: "denied" }, config: { showUpcomingEvent: true }, bar: false },
 			{ permissions: { calendar: "authorized" }, config: { calendarEnabled: true, showUpcomingEvent: true }, bar: false },
-			// Calendar features off; Location and Full Disk Access are always optional.
+			// The calendar off; Location and Full Disk Access are always optional.
 			{ permissions: { calendar: "denied", location: "denied" }, bar: false },
 		];
 		for (const { permissions, config, bar } of cases) {
@@ -131,7 +133,10 @@ describe("Access page", () => {
 	}
 
 	test("lists what is granted, what isn't and what is optional", async () => {
-		await sol().reset({ files: files({ accessibility: "denied", calendar: "denied" }) });
+		await sol().reset({
+			config: { calendarEnabled: false, showUpcomingEvent: true },
+			files: files({ accessibility: "denied", calendar: "denied" }),
+		});
 		await openAccess();
 		await sol().expectElement("access-accessibility", { text: "Not granted" });
 		await sol().expectElement("access-calendar", { text: "Not granted" });
@@ -139,7 +144,7 @@ describe("Access page", () => {
 		await sol().expectElement("access-location", { text: "Not granted" });
 		expect(await sol().textsOf("access-accessibility")).not.toContain("Optional");
 		for (const id of ["access-calendar", "access-full-disk-access", "access-location"]) {
-			await sol().expectElement(id, { text: "Optional" }); // the calendar: its features are off
+			await sol().expectElement(id, { text: "Optional" }); // the calendar: it is off
 		}
 
 		await sol().reset({

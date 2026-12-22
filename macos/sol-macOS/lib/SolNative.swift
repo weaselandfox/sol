@@ -461,7 +461,8 @@ class SolNative: RCTEventEmitter {
   /// again whenever it does. The pid and the path are arguments, never part of the script.
   @objc func relaunch() {
     DispatchQueue.main.async {
-      if E2E.intercept("relaunch") { return }
+      let bundlePath = Bundle.main.bundlePath
+      if E2E.intercept("relaunch", ["path": bundlePath]) { return }
       let script = """
         n=0
         while /bin/kill -0 "$1" 2>/dev/null; do
@@ -473,8 +474,7 @@ class SolNative: RCTEventEmitter {
       let waiter = Process()
       waiter.executableURL = URL(fileURLWithPath: "/bin/sh")
       waiter.arguments = [
-        "-c", script, "sol-relaunch", String(ProcessInfo.processInfo.processIdentifier),
-        Bundle.main.bundlePath,
+        "-c", script, "sol-relaunch", String(ProcessInfo.processInfo.processIdentifier), bundlePath,
       ]
       do {
         try waiter.run()

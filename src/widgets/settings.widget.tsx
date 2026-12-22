@@ -19,11 +19,12 @@ type ITEM =
 	| "ITEMS"
 	| "SCRIPTS"
 	| "CALENDARS"
-	| "ACCESS";
+	| "ACCESS"; // Fork
 
 export const SettingsWidget: FC = observer(() => {
 	const store = useStore();
 	const showKeyboardRecorder = store.ui.showKeyboardRecorder;
+	// Fork: the access bar opens Settings on Access
 	const [selected, setSelected] = useState<ITEM>(store.ui.settingsPage);
 	return (
 		<View className="flex-1 flex-row">

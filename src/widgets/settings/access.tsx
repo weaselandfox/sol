@@ -2,7 +2,7 @@
 
 import { solNative } from "lib/SolNative";
 import { observer } from "mobx-react-lite";
-import type { FC } from "react";
+import { type FC, useEffect } from "react";
 import { Linking, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useStore } from "store";
 
@@ -70,6 +70,9 @@ export const Access: FC = observer(() => {
 	const calendar = store.calendar.calendarAuthorizationStatus;
 	const location = store.ui.locationAuthorizationStatus;
 
+	// Hiding Sol closes Settings, so each show of this page mounts it anew.
+	useEffect(() => store.ui.getLocationAccess(), [store]);
+
 	return (
 		<ScrollView
 			showsVerticalScrollIndicator={false}
@@ -96,7 +99,7 @@ export const Access: FC = observer(() => {
 				title="Calendar"
 				use="Shows your upcoming events."
 				granted={calendar === "authorized"}
-				optional={!store.ui.usesCalendar}
+				optional={!store.ui.calendarEnabled}
 				action={
 					calendar === "notDetermined"
 						? "Grant calendar access"
@@ -142,7 +145,7 @@ export const Access: FC = observer(() => {
 					onceHidden(() => {
 						void solNative
 							.requestLocationAccess()
-							.finally(store.ui.readPermissions);
+							.finally(store.ui.getLocationAccess);
 					});
 				}}
 			/>

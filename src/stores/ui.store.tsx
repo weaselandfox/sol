@@ -492,15 +492,12 @@ export const createUIStore = (root: IRootStore) => {
 		get searchItems(): Item[] {
 			return store.items.filter((item) => !store.isItemDisabled(item.id));
 		},
-		// Fork: calendar access matters only while a calendar feature is on.
-		get usesCalendar(): boolean {
-			return store.calendarEnabled || store.showUpcomingEvent;
-		},
-		// Fork: whether Sol lacks access that what is switched on can't do without.
+		// Fork: whether Sol lacks access it needs. The calendar counts only while the in-app calendar
+		// is on; the menu bar's upcoming event doesn't run without that either.
 		get isMissingAccess(): boolean {
 			return (
 				!store.isAccessibilityTrusted ||
-				(store.usesCalendar &&
+				(store.calendarEnabled &&
 					root.calendar.calendarAuthorizationStatus !== "authorized")
 			);
 		},
@@ -840,12 +837,15 @@ export const createUIStore = (root: IRootStore) => {
 		// Fork: what macOS allows now, whether it was granted before or not.
 		readPermissions: async () => {
 			root.calendar.getCalendarAccess();
-			store.locationAuthorizationStatus =
-				solNative.getLocationAuthorizationStatus();
 			await Promise.all([
 				store.getAccessibilityStatus(),
 				store.getFullDiskAccessStatus(),
 			]);
+		},
+		// Fork: only the Access page shows this, so it asks; not on every show.
+		getLocationAccess: () => {
+			store.locationAuthorizationStatus =
+				solNative.getLocationAuthorizationStatus();
 		},
 		onHide: () => {
 			store.isVisible = false;

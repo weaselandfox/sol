@@ -282,7 +282,7 @@ them (`expectErrors`):
 | `requestCalendarAccess` | | The Calendar prompt |
 | `requestLocationAccess` | | The Location prompt |
 | `quit` | | Quitting (the app keeps running) |
-| `relaunch` | | Quitting and opening the app again |
+| `relaunch` | `path` | Quitting and opening the app again; `path` is the bundle it would open, its own |
 | `setGlobalShortcut` | `key` | Registering the global shortcut |
 | `setLaunchAtLogin` | `enabled` | Adding a login item |
 | `setHyperKeyEnabled` | `enabled` | Remapping Caps Lock |

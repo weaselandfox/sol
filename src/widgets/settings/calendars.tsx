@@ -57,8 +57,8 @@ export const Calendars = observer(() => {
 							" Enable calendar access in system settings to manage sources."}
 					</Text>
 				)}
-				{/* Fork: the only place that asks for access. The panel hides, or it would cover the
-				    macOS prompt. */}
+				{/* Fork: asks for access, as Settings → Access does. The panel hides, or it would cover
+				    the macOS prompt. */}
 				{store.calendar.calendarAuthorizationStatus === "notDetermined" && (
 					<TouchableOpacity
 						className="self-start"

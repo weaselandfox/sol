@@ -4,6 +4,9 @@
 import { describe, test } from "bun:test";
 import { setupSol } from "../driver";
 
+// It opens the bundle that runs, wherever that is.
+const RELAUNCH = { kind: "relaunch", path: /^\/.*\/sol-e2e\.app$/ };
+
 // An app of its own: a build that doesn't record quitting is gone after this test.
 describe("quit command", () => {
 	const sol = setupSol();
@@ -54,7 +57,7 @@ describe("quit and restart", () => {
 			await sol().type(query);
 			await sol().expectRow(0, { text: "Restart Sol" });
 			await sol().press("enter");
-			await sol().expectEffects([{ kind: "hide" }, { kind: "relaunch" }]);
+			await sol().expectEffects([{ kind: "hide" }, RELAUNCH]);
 		}
 	});
 
@@ -63,7 +66,7 @@ describe("quit and restart", () => {
 		await sol().click({ text: "Access" });
 		await sol().expectElement("access-location");
 		await sol().click({ text: "Restart Sol" });
-		await sol().expectEffects([{ kind: "relaunch" }]);
+		await sol().expectEffects([RELAUNCH]);
 		await sol().click({ text: "Quit Sol" });
 		await sol().expectEffects([{ kind: "quit" }]);
 	});
