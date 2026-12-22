@@ -385,6 +385,7 @@ export const createUIStore = (root: IRootStore) => {
 		isDarkMode: Appearance.getColorScheme() === "dark",
 		history: [] as string[],
 		historyPointer: 0,
+		recalledQuery: null as string | null, // Fork: what Up last put in the search
 		showUpcomingEvent: true,
 		scratchPadColor: ScratchPadColor.SYSTEM,
 		searchFolders: [] as string[],
@@ -654,6 +655,10 @@ export const createUIStore = (root: IRootStore) => {
 			store.query = query.replace("\n", " ");
 			store.selectedIndex = 0;
 			store.temporaryResult = null;
+			// Fork: once edited, a recalled query is the user's own text
+			if (store.query !== store.recalledQuery) {
+				store.recalledQuery = null;
+			}
 
 			if (store.query === "") {
 				return;

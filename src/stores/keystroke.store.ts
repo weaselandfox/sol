@@ -647,13 +647,17 @@ export const createKeystrokeStore = (root: IRootStore) => {
 							if (
 								root.ui.focusedWidget === Widget.SEARCH &&
 								root.ui.selectedIndex === 0 &&
-								root.ui.history.length > 0
+								root.ui.history.length > 0 &&
+								// Fork: never over typed text; again Up goes on to older queries
+								(root.ui.query === "" ||
+									root.ui.query === root.ui.recalledQuery)
 							) {
 								root.ui.setQuery(
 									root.ui.history[
 										root.ui.history.length - 1 - root.ui.historyPointer
 									],
 								);
+								root.ui.recalledQuery = root.ui.query; // Fork
 
 								root.ui.setHistoryPointer(
 									Math.min(root.ui.history.length, root.ui.historyPointer + 1),

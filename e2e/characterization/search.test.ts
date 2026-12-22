@@ -177,6 +177,28 @@ describe("keyboard navigation", () => {
 		await sol().expectElement("search-input", { text: "qwxzv" });
 	});
 
+	test("Up on the first row leaves typed text alone", async () => {
+		await sol().reset({ state: { history: ["older query", "safari"] } });
+		await sol().type("note");
+		await sol().expectRow(0, { text: "Notes" });
+		await sol().press("up");
+		await sol().settled();
+		expect(await sol().textsOf("search-input")).toContain("note");
+		await sol().expectRow(0, { text: "Notes" });
+	});
+
+	test("Up again recalls older queries, until the recalled text is edited", async () => {
+		await sol().reset({ state: { history: ["note", "safari"] } });
+		await sol().press("up");
+		await sol().expectElement("search-input", { text: "safari" });
+		await sol().press("up");
+		await sol().expectElement("search-input", { text: "note" });
+		await sol().type("s");
+		await sol().press("up");
+		await sol().settled();
+		expect(await sol().textsOf("search-input")).toContain("notes");
+	});
+
 	test("Today: ⌘1–⌘9 do nothing (swallowed, no action, no digit typed)", async () => {
 		await sol().type("note");
 		await sol().expectRow(0, { text: "Notes" });
