@@ -11,6 +11,19 @@
                 <application id="hnw-xV-0zn" sceneMemberID="viewController">
                     <menu key="mainMenu" title="Main Menu" systemMenu="main" id="AYu-sK-qS6">
                         <items>
+                            <!--Fork: the app menu, for ⌘Q-->
+                            <menuItem title="Sol" id="sFk-ap-m01">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <menu key="submenu" title="Sol" systemMenu="apple" id="sFk-ap-m02">
+                                    <items>
+                                        <menuItem title="Quit Sol" keyEquivalent="q" id="sFk-ap-m03">
+                                            <connections>
+                                                <action selector="terminate:" target="hnw-xV-0zn" id="sFk-ap-m04"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
                             <menuItem title="Edit" id="5QF-Oa-p0T">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <menu key="submenu" title="Edit" id="W48-6f-4Dl">

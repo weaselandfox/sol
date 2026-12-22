@@ -65,15 +65,15 @@ In test mode the app must:
   (see *Effects*): opening URLs, files and apps, running scripts and AppleScript,
   window-manager commands, *Hide/Restore Notch*, Do Not Disturb, killing processes, pasting
   or typing into the frontmost app, toasts, modal alerts and file panels, recording a shortcut (a
-  session-wide key tap), reloading or restarting itself, the Accessibility prompt
-  (reported as granted), the Calendar prompt (access is always reported as not determined; the
-  location prompt is never reached);
+  session-wide key tap), reloading or restarting itself, quitting (the app keeps running; only
+  the `quit` command ends it), and the Accessibility, Calendar and Location prompts;
 - never contact a development server (Metro, its `/status` probe, the inspector), even
   one the user runs;
 - keep its files under the config root (config, state, scripts, clipboard images and the
   file index), and secrets in memory instead of the Keychain;
 - read its inputs from the fixture, never the machine: the app list, browser bookmarks
-  (under the fixture's home directory), the clock (from launch on), network responses (an
+  (under the fixture's home directory), what macOS allows it (`e2e/permissions.json`), the
+  calendars (always none), the clock (from launch on), network responses (an
   HTTP request without a recording fails and is reported as a test error), the OS version
   and appearance; the IP address it shows is always `192.0.2.1`;
 - report no crashes or analytics (Sentry is off), never forward media keys, never check for
@@ -278,7 +278,11 @@ them (`expectErrors`):
 | `insert` | `text` | Typing into the frontmost app |
 | `toast` | `text`, `variant` | Showing a toast |
 | `requestAccessibilityAccess` | | The Accessibility prompt |
+| `clearAccessibilityEntry` | `bundleId` | Removing the app's own Accessibility entry from macOS's list, before the prompt and only while access isn't granted |
 | `requestCalendarAccess` | | The Calendar prompt |
+| `requestLocationAccess` | | The Location prompt |
+| `quit` | | Quitting (the app keeps running) |
+| `relaunch` | | Quitting and opening the app again |
 | `setGlobalShortcut` | `key` | Registering the global shortcut |
 | `setLaunchAtLogin` | `enabled` | Adding a login item |
 | `setHyperKeyEnabled` | `enabled` | Remapping Caps Lock |
@@ -298,6 +302,7 @@ write single files over it (`reset`'s `files`).
 | `e2e/apps.json` | The installed apps, instead of scanning `/Applications`: `[{"name": string, "path": string, "localizedName"?: string, "isRunning"?: bool}]`. |
 | `e2e/clock.json` | `{"now": ISO 8601}`: the time the clock is frozen at from launch on, and again after each reset. Absent or `{}`: the real clock. |
 | `e2e/network.json` | Recorded HTTP responses, first match wins, each usable any number of times: `[{"method"?: string, "url"?: string, "urlRegex"?: string, "bodyRegex"?: string, "status"?: n, "headers"?: {}, "body"?: string, "bodyBase64"?: string}]`. `url` (exact) or `urlRegex` is required; the status defaults to 200; without a `Content-Type` header one is chosen from the body (JSON, HTML or plain text). |
+| `e2e/permissions.json` | What macOS allows the app, read again at every check: `{"accessibility"?: status, "calendar"?: status, "location"?: status}`, a status being `authorized`, `denied`, `restricted` or `notDetermined`. Left out: Accessibility is `authorized`, the others `notDetermined`. A test may rewrite the file while the app runs, as a user changes System Settings. Full Disk Access follows from `Library/Safari/Bookmarks.plist` in `e2e/home/`: granted when it can be read. |
 | `e2e/home/` | The user's home directory: browser bookmarks (`Library/Application Support/Google/Chrome/Default/Bookmarks` and the other Chromium browsers, `Library/Safari/Bookmarks.plist`), preference panes (`Library/PreferencePanes`) and the default search folders. |
 
 ## Element identifiers
@@ -311,6 +316,8 @@ Stable identifiers, the `id` in `tree`. Rows count from 0 at the top of the list
 | `search-temporary-result` | The calculator, conversion, timezone or flight result inside its row |
 | `search-footer` | The footer with the actions for the selected row |
 | `quick-link-name`, `quick-link-link` | The Name and Link fields of the Create Quick Link form (also when editing one) |
+| `access-bar` | The bar on the empty search when access is missing |
+| `access-accessibility`, `access-calendar`, `access-full-disk-access`, `access-location` | The rows in Settings → Access |
 
 ### Key codes used by the tests
 

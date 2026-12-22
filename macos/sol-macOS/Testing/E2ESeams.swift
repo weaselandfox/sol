@@ -17,6 +17,7 @@
       E2EFilePanels.install()
       E2EDevServer.install()
       E2EProcessSignals.install()
+      E2ETermination.install()
     }
 
     /// Light (Aqua) unless `-SolAppearance dark`. A pinned app appearance also means the
@@ -193,6 +194,24 @@
     }
   }
 
+  // MARK: - Quitting
+
+  /// Every way to quit Sol (the command, the Access page, ⌘Q in the main menu) ends in
+  /// `-[NSApplication terminate:]`: it is recorded, and the app keeps running. The bridge's own
+  /// `quit` exits with `E2EProcess.exit`, so it still works.
+  enum E2ETermination {
+    static func install() {
+      E2ESeams.exchange(
+        NSApplication.self, "terminate:", #selector(NSApplication.e2e_terminate(_:)))
+    }
+  }
+
+  extension NSApplication {
+    @objc func e2e_terminate(_ sender: Any?) {
+      E2E.record("quit")
+    }
+  }
+
   // MARK: - File panels
 
   /// An open or save panel run modally would also put a window on the user's screen and
@@ -285,6 +304,14 @@
           "isRunning": app["isRunning"] as? Bool ?? false,
         ]
       }
+    }
+
+    /// `e2e/permissions.json`: `{"accessibility"?, "calendar"?, "location"?}`, each `authorized`,
+    /// `denied`, `restricted` or `notDetermined`. Left out: Accessibility is granted, the others
+    /// were never asked for.
+    static func permission(_ name: String) -> String {
+      let statuses = json("permissions.json") as? [String: Any]
+      return statuses?[name] as? String ?? (name == "accessibility" ? "authorized" : "notDetermined")
     }
 
     /// `e2e/clock.json`: `{"now": "<ISO 8601>"}`, or nil for the real clock.

@@ -196,20 +196,47 @@ class SolNative: RCTEventEmitter {
     _ resolve: @escaping RCTPromiseResolveBlock,
     rejecter _: RCTPromiseRejectBlock
   ) {
-    resolve(E2E.pinned(true, else: { AXIsProcessTrusted() }))  // Fork: pinned in E2E
+    resolve(SolNative.isAccessibilityTrusted)
+  }
+
+  // Fork: the fixture's answer in the E2E build (Testing/E2E.swift).
+  private static var isAccessibilityTrusted: Bool {
+    E2E.fixturePermission("accessibility").map { $0 == "authorized" } ?? AXIsProcessTrusted()
+  }
+
+  /// Fork: removes Sol's own Accessibility entry when macOS doesn't accept it. An entry made for a
+  /// build with another signature looks switched on in System Settings but never applies, and it
+  /// keeps macOS from asking again. Waits for tccutil, so never on the main thread.
+  private static func clearStaleAccessibilityEntry() {
+    guard !isAccessibilityTrusted, let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty
+    else { return }
+    if E2E.intercept("clearAccessibilityEntry", ["bundleId": bundleId]) { return }
+    let tccutil = Process()
+    tccutil.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+    tccutil.arguments = ["reset", "Accessibility", bundleId]
+    do {
+      try tccutil.run()
+      tccutil.waitUntilExit()
+    } catch {
+      NSLog("Could not clear the Accessibility entry: \(error)")
+    }
   }
 
   @objc func requestAccessibilityAccess(
     _ resolve: @escaping RCTPromiseResolveBlock,
     rejecter _: RCTPromiseRejectBlock
   ) {
-    // Fork: the E2E build never shows the system permission prompt.
-    if E2E.intercept("requestAccessibilityAccess") { resolve(false); return }
-    let options: NSDictionary = [
-      kAXTrustedCheckOptionPrompt.takeRetainedValue() as NSString: true
-    ]
-    let accessibilityEnabled = AXIsProcessTrustedWithOptions(options)
-    resolve(accessibilityEnabled)
+    // Fork: a stale entry goes first, off the main thread; the prompt comes whether or not that works.
+    DispatchQueue.global(qos: .userInitiated).async {
+      SolNative.clearStaleAccessibilityEntry()
+      // Fork: the E2E build never shows the system permission prompt.
+      if E2E.intercept("requestAccessibilityAccess") { resolve(false); return }
+      let options: NSDictionary = [
+        kAXTrustedCheckOptionPrompt.takeUnretainedValue() as NSString: true
+      ]
+      let accessibilityEnabled = AXIsProcessTrustedWithOptions(options)
+      resolve(accessibilityEnabled)
+    }
   }
 
   @objc func setLaunchAtLogin(_ enabled: Bool) {
@@ -425,6 +452,36 @@ class SolNative: RCTEventEmitter {
 
   @objc func quit() {
     DispatchQueue.main.async {
+      NSApplication.shared.terminate(self)
+    }
+  }
+
+  /// Fork: quits Sol and opens it again from its own bundle. A shell waits until this process is
+  /// gone, so two never run at once, and gives up after 10 s, so a Sol that didn't quit isn't opened
+  /// again whenever it does. The pid and the path are arguments, never part of the script.
+  @objc func relaunch() {
+    DispatchQueue.main.async {
+      if E2E.intercept("relaunch") { return }
+      let script = """
+        n=0
+        while /bin/kill -0 "$1" 2>/dev/null; do
+          n=$((n + 1)); [ "$n" -gt 100 ] && exit 1
+          /bin/sleep 0.1
+        done
+        exec /usr/bin/open "$2"
+        """
+      let waiter = Process()
+      waiter.executableURL = URL(fileURLWithPath: "/bin/sh")
+      waiter.arguments = [
+        "-c", script, "sol-relaunch", String(ProcessInfo.processInfo.processIdentifier),
+        Bundle.main.bundlePath,
+      ]
+      do {
+        try waiter.run()
+      } catch {
+        self.showToast("Could not restart Sol: \(error.localizedDescription)", variant: "error", timeout: 4)
+        return
+      }
       NSApplication.shared.terminate(self)
     }
   }

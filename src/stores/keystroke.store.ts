@@ -259,10 +259,9 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						}
 
 						case Widget.SEARCH: {
-							// Fork: Enter doesn't ask for calendar access (Settings → Calendars does).
-							if (!root.ui.query && !root.ui.isAccessibilityTrusted) {
-								solNative.requestAccessibilityAccess();
-								solNative.hideWindow();
+							// Fork: Enter asks for nothing itself; the Access page does (PermissionsBar).
+							if (!root.ui.query && root.ui.isMissingAccess) {
+								root.ui.showAccess();
 								return;
 							}
 

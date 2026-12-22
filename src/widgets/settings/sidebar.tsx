@@ -58,6 +58,13 @@ export const Sidebar = ({
 				onPress={() => setSelected("CALENDARS")}
 				title="Calendars"
 			/>
+			{/* Fork */}
+			<SelectableButton
+				icon={Assets.LockIcon}
+				selected={selected === "ACCESS"}
+				onPress={() => setSelected("ACCESS")}
+				title="Access"
+			/>
 		</View>
 	);
 };

@@ -71,7 +71,7 @@ All key logic lives in one large switch in `src/stores/keystroke.store.ts` (862 
 
 ### 1.6 Widget / screen model (`src/widgets`)
 
-There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) selects one subtree in `src/containers/root.container.tsx:20-109`. Values: `SEARCH` (default, plus an inline `FullCalendar` when the query is empty), `FILE_SEARCH`, `CLIPBOARD`, `EMOJIS`, `SCRATCHPAD`, `CREATE_ITEM`, `ONBOARDING`, `TRANSLATION`, `SETTINGS`, `PROCESSES`. `CALENDAR` and `GOOGLE_MAP` are referenced in keystroke code but have no rendered widget (`widgets/calendar.widget.tsx` exists but is imported nowhere). Settings is a sidebar plus pages in `widgets/settings/` (general, items, translate, scripts, calendars, about). The confirm dialog is an overlay in the root container driven by `ui.confirm(...)`.
+There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) selects one subtree in `src/containers/root.container.tsx:20-109`. Values: `SEARCH` (default, plus an inline `FullCalendar` when the query is empty), `FILE_SEARCH`, `CLIPBOARD`, `EMOJIS`, `SCRATCHPAD`, `CREATE_ITEM`, `ONBOARDING`, `TRANSLATION`, `SETTINGS`, `PROCESSES`. `CALENDAR` and `GOOGLE_MAP` are referenced in keystroke code but have no rendered widget (`widgets/calendar.widget.tsx` exists but is imported nowhere). Settings is a sidebar plus pages in `widgets/settings/` (general, items, translate, scripts, calendars, access, about). The confirm dialog is an overlay in the root container driven by `ui.confirm(...)`.
 
 ### 1.7 The search pipeline
 
@@ -82,7 +82,7 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
    - With an empty query it returns everything, most used first (frecency), then alphabetically.
    - Otherwise `rankItems` (`lib/searchRanking.ts`, fork spec 4) matches name, localizedName and alias and sorts: strong matches (exact, prefix, word start, initials) before loose ones (letters in order), then frecency, kind of match, name. The items' normalized text is prepared once per list (`ui.searchEntries`). It then prepends an "Open URL" pseudo item (when the query looks like a URL) and the temporary result row.
 3. `ui.searchItems` filters out `disabledItemIds`. `SearchWidget` renders it with `LegendList`.
-4. Enter (`keystroke.store.ts:121-430`, SEARCH branch ~252-428): empty query -> permission prompts / getting-started page / join the upcoming meeting. Shift+Enter -> translate. Cmd+Enter or no results -> web search (`lib/searchEngines.ts`); without results the list shows a row for it (`ui.webSearchItem`, fork spec 3). Temporary result -> copy. Otherwise record the selection, hide (unless `preventClose`), then `metaCallback` | `callback` | `openFile(url)` | custom item (AppleScript or URL).
+4. Enter (`keystroke.store.ts:121-430`, SEARCH branch ~252-428): empty query -> Settings → Access when needed access is missing (fork) / getting-started page / join the upcoming meeting. Shift+Enter -> translate. Cmd+Enter or no results -> web search (`lib/searchEngines.ts`); without results the list shows a row for it (`ui.webSearchItem`, fork spec 3). Temporary result -> copy. Otherwise record the selection, hide (unless `preventClose`), then `metaCallback` | `callback` | `openFile(url)` | custom item (AppleScript or URL).
 5. Other sources live in separate widgets, not in the main list: **files** (`FILE_SEARCH` widget -> JSI `searchFilesIndexed` -> SQLite, see 8), **clipboard** (own MiniSearch with a recency boost, `clipboard.store.tsx:184-218`), **emoji** (own MiniSearch), **processes** (Fuse).
 6. **Apps.** JSI `getApplications` -> `ApplicationSearcher.getAllApplications` (`ApplicationSearcher.swift:264-338`) walks `/Applications`, `/System/Applications`, `~/Applications` (plus a few fixed CoreServices apps), resolves aliases and symlinks, and reads `kMDItemDisplayName` for the localized name. It is called at hydrate **and on every `onShow`** (`ui.store.tsx:878`). The last app list is cached in state.json (`apps` key) for instant search after login.
 
@@ -125,7 +125,8 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
 | Media key forwarding to Spotify/Apple Music | `MediaKeyForwarder.m`, `SpotifyApplication.h`, `ITunesApplicationApplication.h` |
 | Hyper key (Caps Lock -> Cmd+Ctrl+Opt+Shift) | `HotKeyManager.swift:245-363`, settings |
 | Launch at login | `LaunchAtLogin` SPM (Legacy), `SolNative.swift:203-207` |
-| Onboarding (choose Opt/Ctrl/Cmd+Space) and permissions bar (Accessibility; the fork asks for Calendar in Settings → Calendars) | `widgets/onboarding.widget.tsx`, `components/PermissionsBar.tsx` |
+| Onboarding (choose Opt/Ctrl/Cmd+Space) and permissions bar (the fork: one bar for all needed access, `ui.isMissingAccess`, which opens Settings → Access) | `widgets/onboarding.widget.tsx`, `components/PermissionsBar.tsx`, `settings/access.tsx` |
+| Quit (command, ⌘Q) and restart Sol (fork) | `items.tsx`, `Main.storyboard`, `SolNative.swift` (`quit`, `relaunch`) |
 | Auto update (Sparkle) and "Check for Sol updates" | `AppDelegate.swift:25-32,86-89`, `items.tsx:445-452` |
 | Toasts | `ToastManager.swift`, `ToastView.swift` |
 | Reload config from disk | `settings/general.tsx:250-256` -> `ui.reloadJsonConfig` |

@@ -51,12 +51,21 @@ Kept small, so upstream merges stay easy:
   - `WindowManager.sharedInstance`, `NotchHelper`, `ShellHelper`, `DoNotDisturb`,
     `AccessibilityElement`, `ApplicationSearcher`, `BookmarkHelper`,
     `KeyboardShortcutRecorder`, `JSIBindings.mm` (`killProcess`, `getWifiPassword`,
-    `getWifiInfo`, `requestCalendarAccess`): recorded instead of performed, or read from the fixture;
+    `getWifiInfo`, the calendar and location access): recorded instead of performed, or read from
+    the fixture;
   - `index.js` (imports `src/testing/install`), `src/config.ts`
     (no Sentry in E2E), the config root in `src/stores/` (`config.ts`, `scripts.store.tsx`,
     `clipboard.store.tsx`), the `testID`s in `search.widget.tsx`, `MainInput.tsx` and
     `createItem.widget.tsx` (`Input.tsx` passes `testID` on), and `hydrate` exposed on the UI
     and emoji stores.
+- **Access in one place:** the empty search shows one bar while Sol lacks access it needs
+  (Accessibility, and Calendar when a calendar feature is on). It opens Settings → Access
+  (`settings/access.tsx`), which lists all access and asks for it. Everything is read again on
+  every show. Asking for Accessibility first removes Sol's own entry when macOS doesn't accept it
+  (`tccutil`): after a change of signature, such as from upstream's build to the fork's, the old
+  entry looks switched on but doesn't apply.
+- **Quit and restart:** ⌘Q quits Sol while its panel has the keyboard (an app menu in
+  `Main.storyboard`), and *Restart Sol* (`SolNative.relaunch`) quits the app and opens it again.
 - **Small fixes the tests needed**, useful in every build: time comes from `src/lib/clock.ts`;
   the home directory comes from native instead of `/Users/<name>` (bookmarks, default search
   folders, preference panes); the scripts settings page shows the real scripts folder.

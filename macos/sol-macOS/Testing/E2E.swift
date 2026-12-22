@@ -150,14 +150,14 @@ enum E2E {
     #endif
   }
 
-  /// In the E2E build: `pinned`, for a permission check whose real answer depends on the
-  /// machine (Accessibility, which a child process inherits from its terminal). Elsewhere
-  /// `real()`.
-  static func pinned(_ pinned: Bool, else real: () -> Bool) -> Bool {
+  /// In the E2E build: the fixture's answer (`<configRoot>/e2e/permissions.json`, read again at
+  /// every check) for a permission whose real one depends on the machine (a child process
+  /// inherits it from its terminal). Elsewhere nil, and the caller asks macOS.
+  static func fixturePermission(_ name: String) -> String? {
     #if SOL_E2E
-      return pinned
+      return E2EFixtures.permission(name)
     #else
-      return real()
+      return nil
     #endif
   }
 
@@ -237,6 +237,10 @@ enum E2E {
 
   @objc static func intercept(_ kind: String, payload: [String: Any]) -> Bool {
     E2E.intercept(kind, payload)
+  }
+
+  @objc static func fixturePermission(_ name: String) -> String? {
+    E2E.fixturePermission(name)
   }
 }
 

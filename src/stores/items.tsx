@@ -656,6 +656,17 @@ export function createBaseItems(store: IRootStore) {
 				solNative.quit();
 			},
 		},
+		// Fork: the whole app, not just its JS
+		{
+			id: "relaunch_sol",
+			icon: "🔄",
+			name: "Restart Sol",
+			alias: "relaunch",
+			type: ItemType.CONFIGURATION,
+			callback: async () => {
+				solNative.relaunch();
+			},
+		},
 		{
 			id: "paste_as_json",
 			icon: "📟",

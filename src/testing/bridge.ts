@@ -168,8 +168,7 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 			solNative.hasIndexedContent();
 		}
 		ui.updateApps(await solNative.getApplications());
-		ui.getAccessibilityStatus();
-		await ui.getFullDiskAccessStatus();
+		await ui.readPermissions(); // e2e/permissions.json
 		await ui.getBookmarks();
 		ui.setQuery("");
 		await settle();

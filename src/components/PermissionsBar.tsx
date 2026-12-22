@@ -1,6 +1,6 @@
 import { observer } from "mobx-react-lite";
 import type { FC } from "react";
-import { Text, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { useStore } from "store";
 import { Widget } from "stores/ui.store";
 import { Key } from "./Key";
@@ -12,15 +12,17 @@ export const PermissionsBar: FC = observer(() => {
 		return null;
 	}
 
-	// Fork: no calendar prompt here; Settings → Calendars asks for access.
-	if (!store.ui.isAccessibilityTrusted) {
+	// Fork: one bar for all missing access; it opens the page that asks for each.
+	if (store.ui.isMissingAccess) {
 		return (
-			<View className="subBg flex-row items-center justify-end gap-1 py-2 px-4">
-				<Text className={"text-xs darker-text mr-1"}>
-					Grant accessibility access
-				</Text>
-				<Key symbol={"⏎"} />
-			</View>
+			<TouchableOpacity onPress={store.ui.showAccess} testID="access-bar">
+				<View className="subBg flex-row items-center justify-end gap-1 py-2 px-4">
+					<Text className={"text-xs darker-text mr-1"}>
+						Sol needs access to work fully
+					</Text>
+					<Key symbol={"⏎"} />
+				</View>
+			</TouchableOpacity>
 		);
 	}
 

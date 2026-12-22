@@ -345,6 +345,8 @@ export const createUIStore = (root: IRootStore) => {
 		note: "",
 		isAccessibilityTrusted: false,
 		calendarAuthorizationStatus: null as CalendarAuthorizationStatus | null,
+		locationAuthorizationStatus: "notDetermined" as CalendarAuthorizationStatus, // Fork
+		settingsPage: "GENERAL" as "GENERAL" | "ACCESS", // Fork: what Settings opens on
 		onboardingStep: "v1_start" as OnboardingStep,
 		searchEngine: "google" as SearchEngine,
 		emojiSkinTone: normalizeEmojiSkinTone(undefined),
@@ -490,6 +492,18 @@ export const createUIStore = (root: IRootStore) => {
 		get searchItems(): Item[] {
 			return store.items.filter((item) => !store.isItemDisabled(item.id));
 		},
+		// Fork: calendar access matters only while a calendar feature is on.
+		get usesCalendar(): boolean {
+			return store.calendarEnabled || store.showUpcomingEvent;
+		},
+		// Fork: whether Sol lacks access that what is switched on can't do without.
+		get isMissingAccess(): boolean {
+			return (
+				!store.isAccessibilityTrusted ||
+				(store.usesCalendar &&
+					root.calendar.calendarAuthorizationStatus !== "authorized")
+			);
+		},
 		get currentItem(): Item | undefined {
 			return store.searchItems[store.selectedIndex];
 		},
@@ -554,6 +568,11 @@ export const createUIStore = (root: IRootStore) => {
 		showSettings: () => {
 			store.setQuery("");
 			store.focusWidget(Widget.SETTINGS);
+		},
+		// Fork: Settings on its Access page
+		showAccess: () => {
+			store.showSettings();
+			store.settingsPage = "ACCESS";
 		},
 		setSelectedIndex: (idx: number) => {
 			store.selectedIndex = idx;
@@ -647,6 +666,7 @@ export const createUIStore = (root: IRootStore) => {
 		focusWidget: (widget: Widget) => {
 			store.selectedIndex = 0;
 			store.focusedWidget = widget;
+			store.settingsPage = "GENERAL"; // Fork
 		},
 		setFocus: (widget: Widget) => {
 			store.focusedWidget = widget;
@@ -793,6 +813,7 @@ export const createUIStore = (root: IRootStore) => {
 		onShow: ({ target }: { target?: string }) => {
 			store.getApps();
 			store.isVisible = true;
+			setImmediate(store.readPermissions); // Fork: on every show, also with a target
 			if (target != null) {
 				switch (target) {
 					case Widget.CLIPBOARD:
@@ -815,16 +836,16 @@ export const createUIStore = (root: IRootStore) => {
 			}
 
 			// store.getApps()
-
-			setImmediate(() => {
-				if (!store.isAccessibilityTrusted) {
-					store.getAccessibilityStatus();
-				}
-
-				if (!store.hasFullDiskAccess) {
-					store.getFullDiskAccessStatus();
-				}
-			});
+		},
+		// Fork: what macOS allows now, whether it was granted before or not.
+		readPermissions: async () => {
+			root.calendar.getCalendarAccess();
+			store.locationAuthorizationStatus =
+				solNative.getLocationAuthorizationStatus();
+			await Promise.all([
+				store.getAccessibilityStatus(),
+				store.getFullDiskAccessStatus(),
+			]);
 		},
 		onHide: () => {
 			store.isVisible = false;
@@ -866,7 +887,7 @@ export const createUIStore = (root: IRootStore) => {
 				solNative.getCalendarAuthorizationStatus();
 		},
 		getAccessibilityStatus: () => {
-			solNative.getAccessibilityStatus().then((v) => {
+			return solNative.getAccessibilityStatus().then((v) => {
 				runInAction(() => {
 					store.isAccessibilityTrusted = v;
 				});
@@ -910,11 +931,13 @@ export const createUIStore = (root: IRootStore) => {
 			solNative.setLaunchAtLogin(v);
 		},
 		getFullDiskAccessStatus: async () => {
+			const hadAccess = store.hasFullDiskAccess;
 			const hasAccess = await solNative.hasFullDiskAccess();
 			runInAction(() => {
 				store.hasFullDiskAccess = hasAccess;
 			});
-			store.getBookmarks();
+			// Fork: asked on every show, but with access the bookmarks are read once, as before
+			if (!hadAccess || !hasAccess) store.getBookmarks();
 		},
 		getBookmarks: async () => {
 			// Fetch all bookmarks and deduplicate by id
@@ -1283,8 +1306,7 @@ export const createUIStore = (root: IRootStore) => {
 			persistToJson();
 		});
 		store.getCalendarAccess();
-		store.getAccessibilityStatus();
-		store.getFullDiskAccessStatus();
+		store.readPermissions(); // Fork
 		solNative.setUpcomingEventEnabled(
 			store.showUpcomingEvent && store.calendarEnabled,
 		);

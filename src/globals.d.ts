@@ -60,6 +60,9 @@ declare const global: {
 		clearIndex: () => void;
 		requestCalendarAccess: () => Promise<void>;
 		getCalendarAuthorizationStatus: () => CalendarAuthorizationStatus;
+		// Fork: location has the same statuses
+		getLocationAuthorizationStatus: () => CalendarAuthorizationStatus;
+		requestLocationAccess: () => Promise<void>;
 		getEvents: (calendarIds?: string[]) => Promise<INativeEvent[]>;
 		getCalendars: () => Promise<INativeCalendar[]>;
 		ls: (path: string) => string[];

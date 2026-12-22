@@ -45,6 +45,9 @@
 
 - (NSArray<EKEvent *> *)getEventsForCalendarIdentifiers:
     (NSArray<NSString *> *_Nullable)calendarIdentifiers {
+#ifdef SOL_E2E
+  return @[]; // Fork: the E2E build never reads the machine's calendars.
+#endif
   @try {
     NSArray<EKCalendar *> *calendars =
         [_store calendarsForEntityType:EKEntityTypeEvent];
@@ -85,6 +88,9 @@
 }
 
 - (NSArray<NSDictionary<NSString *, NSString *> *> *)getCalendars {
+#ifdef SOL_E2E
+  return @[]; // Fork: the E2E build never reads the machine's calendars.
+#endif
   @try {
     NSArray<EKCalendar *> *eventCalendars =
         [_store calendarsForEntityType:EKEntityTypeEvent];
@@ -114,7 +120,8 @@
 
 - (NSString *)getCalendarAuthorizationStatus {
 #ifdef SOL_E2E
-  // Fork: the real answer depends on the machine (a child process inherits it from its terminal).
+  // Fork: never the machine's answer (a child process inherits it from its terminal). JS gets the
+  // fixture's (JSIBindings.mm).
   return @"notDetermined";
 #else
   EKAuthorizationStatus status =

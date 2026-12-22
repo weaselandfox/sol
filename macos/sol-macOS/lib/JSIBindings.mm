@@ -23,6 +23,31 @@ extern "C" {
 #import <ifaddrs.h>
 }
 
+// Fork: tells when the user has answered the location prompt. Main thread only.
+@interface SolLocationObserver : NSObject <CLLocationManagerDelegate>
+@property(nonatomic, strong) NSMutableArray<void (^)(void)> *waiting;
+@end
+
+@implementation SolLocationObserver
+- (instancetype)init {
+  if (self = [super init]) {
+    _waiting = [NSMutableArray array];
+  }
+  return self;
+}
+
+- (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
+  if (manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) {
+    return;
+  }
+  NSArray<void (^)(void)> *answered = [self.waiting copy];
+  [self.waiting removeAllObjects];
+  for (void (^done)(void) in answered) {
+    done();
+  }
+}
+@end
+
 namespace sol {
 
 namespace jsi = facebook::jsi;
@@ -43,10 +68,20 @@ static CLAuthorizationStatus getLocationAuthorizationStatus() {
   return [[[CLLocationManager alloc] init] authorizationStatus];
 }
 
-static void requestLocationAuthorization() {
+// Fork: `answered` runs once the user has answered.
+static void requestLocationAuthorization(void (^answered)(void) = nil) {
   dispatch_async(dispatch_get_main_queue(), ^{
+    static SolLocationObserver *observer = [[SolLocationObserver alloc] init];
     if (!locationManager) {
       locationManager = [[CLLocationManager alloc] init];
+      locationManager.delegate = observer; // Fork
+    }
+    if (answered) {
+      if (locationManager.authorizationStatus != kCLAuthorizationStatusNotDetermined) {
+        answered();
+        return;
+      }
+      [observer.waiting addObject:answered];
     }
     [locationManager requestAlwaysAuthorization];
   });
@@ -207,6 +242,39 @@ void install(jsi::Runtime &rt,
       res.setProperty(rt, "ip", NSStringToJsiValue(rt, address));
     }
     return res;
+  });
+
+  // Fork: for Settings → Access
+  auto getLocationAuthorizationStatus = HOSTFN("getLocationAuthorizationStatus", []) {
+    NSString *status = [SolE2E fixturePermission:@"location"]; // the fixture's in the E2E build
+    if (!status) {
+      switch (sol::getLocationAuthorizationStatus()) {
+      case kCLAuthorizationStatusNotDetermined:
+        status = @"notDetermined";
+        break;
+      case kCLAuthorizationStatusRestricted:
+        status = @"restricted";
+        break;
+      case kCLAuthorizationStatusDenied:
+        status = @"denied";
+        break;
+      default:
+        status = @"authorized";
+      }
+    }
+    return NSStringToJsiValue(rt, status);
+  });
+
+  auto requestLocationAccess = HOSTFN("requestLocationAccess", [callInvoker]) {
+    return makePromise(rt, callInvoker, [](Deferred deferred) {
+      if ([SolE2E intercept:@"requestLocationAccess" payload:@{}]) { // recorded in E2E
+        deferred.resolve();
+        return;
+      }
+      requestLocationAuthorization(^{
+        deferred.resolve();
+      });
+    });
   });
 
   auto hasIndexedContent = HOSTFN("hasIndexedContent", []) {
@@ -374,7 +442,9 @@ void install(jsi::Runtime &rt,
 
   auto getCalendarAuthorizationStatus =
       HOSTFN("getCalendarAuthorizationStatus", []) {
-    NSString *status = [calendarHelper getCalendarAuthorizationStatus];
+    // Fork: the fixture's in the E2E build
+    NSString *status = [SolE2E fixturePermission:@"calendar"]
+        ?: [calendarHelper getCalendarAuthorizationStatus];
     std::string statusStd = std::string([status UTF8String]);
     return jsi::String::createFromUtf8(rt, statusStd);
   });
@@ -836,6 +906,10 @@ void install(jsi::Runtime &rt,
   module.setProperty(rt, "killProcess", std::move(killProcess));
   module.setProperty(rt, "getWifiPassword", std::move(getWifiPassword));
   module.setProperty(rt, "getWifiInfo", std::move(getWifiInfo));
+  module.setProperty(rt, "getLocationAuthorizationStatus",
+                     std::move(getLocationAuthorizationStatus));
+  module.setProperty(rt, "requestLocationAccess",
+                     std::move(requestLocationAccess));
   module.setProperty(rt, "log", std::move(log));
   module.setProperty(rt, "getApplications", std::move(getApplications));
   module.setProperty(rt, "mkdir", std::move(mkdir));

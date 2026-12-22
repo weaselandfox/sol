@@ -4,6 +4,7 @@ import { type FC, useState } from "react";
 import { View } from "react-native";
 import { useStore } from "store";
 import { About } from "./settings/about";
+import { Access } from "./settings/access";
 import { Calendars } from "./settings/calendars";
 import { General } from "./settings/general";
 import { Items } from "./settings/items";
@@ -17,12 +18,13 @@ type ITEM =
 	| "TRANSLATE"
 	| "ITEMS"
 	| "SCRIPTS"
-	| "CALENDARS";
+	| "CALENDARS"
+	| "ACCESS";
 
 export const SettingsWidget: FC = observer(() => {
 	const store = useStore();
 	const showKeyboardRecorder = store.ui.showKeyboardRecorder;
-	const [selected, setSelected] = useState<ITEM>("GENERAL");
+	const [selected, setSelected] = useState<ITEM>(store.ui.settingsPage);
 	return (
 		<View className="flex-1 flex-row">
 			<Sidebar setSelected={setSelected as any} selected={selected} />
@@ -32,6 +34,7 @@ export const SettingsWidget: FC = observer(() => {
 				{selected === "TRANSLATE" && <Translate />}
 				{selected === "SCRIPTS" && <Scripts />}
 				{selected === "CALENDARS" && <Calendars />}
+				{selected === "ACCESS" && <Access />}
 				{selected === "ABOUT" && <About />}
 			</View>
 			{showKeyboardRecorder && (

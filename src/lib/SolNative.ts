@@ -94,6 +94,9 @@ class SolNative extends NativeEventEmitter {
 	hasFullDiskAccess: () => Promise<boolean>;
 	getSafariBookmarks: () => Promise<any>;
 	quit: () => void;
+	relaunch: () => void; // Fork: quits and opens the app again
+	getLocationAuthorizationStatus: typeof global.__SolProxy.getLocationAuthorizationStatus;
+	requestLocationAccess: typeof global.__SolProxy.requestLocationAccess;
 	setStatusBarItemTitle: (title: string) => void;
 	setMediaKeyForwardingEnabled: (enabled: boolean) => Promise<void>;
 	getWifiPassword: typeof global.__SolProxy.getWifiPassword;
@@ -227,6 +230,10 @@ class SolNative extends NativeEventEmitter {
 		this.getSafariBookmarks = module.getSafariBookmarks;
 
 		this.quit = module.quit;
+		this.relaunch = module.relaunch;
+		this.getLocationAuthorizationStatus =
+			global.__SolProxy.getLocationAuthorizationStatus;
+		this.requestLocationAccess = global.__SolProxy.requestLocationAccess;
 
 		this.setStatusBarItemTitle = module.setStatusBarItemTitle;
 		this.setMediaKeyForwardingEnabled = module.setMediaKeyForwardingEnabled;
