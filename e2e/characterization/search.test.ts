@@ -67,6 +67,20 @@ describe("app search and launch", () => {
 		await sol().expectRow(1, { text: "Calculator" });
 	});
 
+	test("a row that moves up while typing is known by its new place, and a click runs it", async () => {
+		await sol().reset(CALENDAR_APPS);
+		await sol().type("c"); // commands with a C are listed too, above Notion Calendar
+		await sol().settled();
+		await sol().type("al");
+		await sol().expectRow(0, { text: "Calculator" });
+		await sol().expectRow(1, { text: "Calendar" });
+		await sol().expectRow(2, { text: "Notion Calendar" });
+		await sol().click({ text: "Notion Calendar" });
+		await sol().expectEffects([
+			{ kind: "openFile", path: /^\/Applications\/Notion Calendar\.app\/?$/ },
+		]);
+	});
+
 	test("a much-used app that only has the letters in order ranks below a word start", async () => {
 		const tropical = "file:///Applications/Tropical.app/";
 		await sol().reset({

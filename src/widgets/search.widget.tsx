@@ -306,6 +306,10 @@ export const SearchWidget: FC = observer(() => {
 						contentContainerStyle={STYLES.contentContainer}
 						ref={listRef}
 						data={items}
+						// Fork: an item keeps its identity between searches, and the list only draws a
+						// row again for a new item or new extraData: without this a moved row keeps
+						// its old index (two rows selected, a click runs another item).
+						extraData={items}
 						keyExtractor={(item) => item.id}
 						renderItem={ItemRow}
 						showsVerticalScrollIndicator={false}
