@@ -72,6 +72,8 @@ emoji. Search also finds emoji by keywords and synonyms, in this mode and in the
 - **A word in a shortcode** also starts inside a compound, when the rest is a word of the
   description: `:up` finds `thumbsup` ("thumbs up").
 - ⇧Enter does what Enter does. Only pasting counts as a use, not copying.
+- "Most used" knows the seven emoji the picker's frequently-used row keeps, not every emoji ever
+  used.
 - The picker lists these matches first, then what only its MiniSearch finds (categories, typos).
 
 ## Out of scope
