@@ -81,6 +81,9 @@ means green affected e2e tests and, for features, the red→green proof (*Tests*
   spec's **Status** says `done (PR #n)` in the same PR.
 - **PRs** go to `weaselandfox/sol` `main` (`gh repo set-default` is set to it; never open a PR
   on `ospfranco/sol`). One spec per PR; rebase on `main` before opening it.
+- **e2e tests** can run in several sessions at once: `./scripts/check.sh`, with or without
+  `--prove`, needs no lock, so don't wait for another session (runs just get slower). Only the
+  full burn-in (`e2e-burnin.sh`) and `sabotage.sh` take the shared lock, by themselves.
 - **Running the app** is one session at a time: `./scripts/run-debug.sh` builds with the JS
   bundled in and quits any other running Sol first. Don't start Metro (`bun start`) in parallel
   sessions: every debug build loads JS from whatever Metro runs on port 8081.
