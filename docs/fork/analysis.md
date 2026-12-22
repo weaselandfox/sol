@@ -94,7 +94,7 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
 |---|---|
 | App launcher (localized names, running state, initials alias) | `ApplicationSearcher.swift`, `ui.store.tsx:809-876`, `widgets/search.widget.tsx` |
 | Ranking by match and frecency (fork spec 4) | `lib/searchRanking.ts`, `ui.store.tsx` (`searchEntries`, `items`, `recordItemSelection`) |
-| Query history (Up in an empty field, again for older ones; in upstream, Up on the first row also replaces typed text) | `keystroke.store.ts` up-key default branch, `ui.store.tsx:1129-1138` |
+| Query history (Up in an empty field, again for older ones; in upstream, Up on the first row also replaces typed text) | `keystroke.store.ts` up-key default branch, `ui.store.tsx` (`addToHistory`, `setHistoryPointer`, `recalledQuery`) |
 | Calculator (expr-eval, EU decimal commas) | `ui.store.tsx:785-799`, `ui.store.helpers.ts` `normalizeCalculatorQuery`/`formatExpressionResult` |
 | Unit conversion (convert-units) | `ui.store.helpers.ts` `parseUnitConversion` |
 | Timezone conversion (chrono/luxon) | `ui.store.helpers.ts` `parseTimezoneConversion` |

@@ -652,6 +652,10 @@ export const createKeystrokeStore = (root: IRootStore) => {
 								(root.ui.query === "" ||
 									root.ui.query === root.ui.recalledQuery)
 							) {
+								// Fork: from an emptied field, the last query again
+								if (root.ui.query !== root.ui.recalledQuery) {
+									root.ui.historyPointer = 0;
+								}
 								root.ui.setQuery(
 									root.ui.history[
 										root.ui.history.length - 1 - root.ui.historyPointer

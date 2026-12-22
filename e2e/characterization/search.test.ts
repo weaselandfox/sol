@@ -197,6 +197,25 @@ describe("keyboard navigation", () => {
 		await sol().press("up");
 		await sol().settled();
 		expect(await sol().textsOf("search-input")).toContain("notes");
+		// Emptied: from the last query again.
+		await sol().press("cmd+a");
+		await sol().press("delete");
+		await sol().expectElement("search-input", { text: "" });
+		await sol().press("up");
+		await sol().expectElement("search-input", { text: "safari" });
+	});
+
+	test("Up leaves a recalled calculation alone once Sol was hidden", async () => {
+		await sol().reset({ state: { history: ["2+2", "safari"] } });
+		await sol().press("up");
+		await sol().press("up");
+		await sol().expectElement("search-temporary-result", { text: "4" });
+		await sol().hide();
+		await sol().show();
+		await sol().expectElement("search-input", { text: "2+2" });
+		await sol().press("up");
+		await sol().settled();
+		expect(await sol().textsOf("search-input")).toContain("2+2");
 	});
 
 	test("Today: ⌘1–⌘9 do nothing (swallowed, no action, no digit typed)", async () => {

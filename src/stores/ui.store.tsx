@@ -837,6 +837,7 @@ export const createUIStore = (root: IRootStore) => {
 			store.selectedIndex = 0;
 			store.translationResults = [];
 			store.historyPointer = 0;
+			store.recalledQuery = null; // Fork: a kept calculation is left alone
 		},
 		// Fork: the panel was hidden. This can run after text typed in the search once Sol was
 		// shown again: that text stays (docs/fork/e2e-step5.md, "The app's guard").
