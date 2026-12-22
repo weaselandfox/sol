@@ -11,7 +11,7 @@ export type SearchableItem = Pick<
 
 /** What is persisted about openings, by item id. */
 export interface UsageData {
-	/** Openings in total. Very old data has item names as keys. */
+	/** Openings in total, scaled down at times (rescaleCounts). Very old data has item names as keys. */
 	frequencies: Record<string, number>;
 	/** The last opening. */
 	selectionTimestamps: Record<string, number>;
@@ -67,13 +67,19 @@ const NO_MATCH = Number.POSITIVE_INFINITY;
 const isNumber = (value: unknown): value is number =>
 	typeof value === "number" && Number.isFinite(value);
 
+// Left out of words without splitting them: accents (after NFD), apostrophes and invisible marks.
+const IGNORED =
+	/[\u0300-\u036f'‘’ʼ\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+// Between words. Not `+` (C++), and `#` only where it doesn't end a word (C#).
+const SEPARATORS = /(?:[\s.\-–—/\\|()[\]{}<>_&:;,!?¡¿@·•…"“”„«»‹›`]|(?<![a-z0-9])#)+/;
+
 /** Lower-case words without accents. */
 function toWords(value: string) {
 	return value
 		.toLowerCase()
 		.normalize("NFD")
-		.replace(/[\u0300-\u036f]/g, "")
-		.split(/[\s.\-/()[\]_&:,]+/)
+		.replace(IGNORED, "")
+		.split(SEPARATORS)
 		.filter(Boolean);
 }
 
@@ -165,14 +171,16 @@ export function getUsage(
 	const last = selectionTimestamps[id];
 	const hasKept = Array.isArray(kept) && kept.length > 0;
 
-	let count = [frequencies[id], frequencies[name]].find(isNumber) ?? 0;
-	// Counts used to be rounded down to 0 (see rescaleCounts), but this item was opened.
-	if (count < 1) count = hasKept ? kept.length : isNumber(last) ? 1 : 0;
+	// Never fewer than the openings known by their time: scaling makes counts smaller, and used
+	// to round them down, to 0 at worst.
+	const known = hasKept ? kept.length : isNumber(last) ? 1 : 0;
+	const stored = [frequencies[id], frequencies[name]].find(isNumber) ?? 0;
+	const count = Math.max(stored, known);
 
 	if (hasKept) return { count, openings: kept };
 	return {
 		count,
-		openings: Array(Math.min(Math.floor(count), KEPT_OPENINGS)).fill(
+		openings: Array(Math.min(Math.ceil(count), KEPT_OPENINGS)).fill(
 			isNumber(last) ? last : 0, // unknown: long ago
 		),
 	};
@@ -232,7 +240,10 @@ export function rankItems<T extends SearchableItem>(
 		.map(({ entry }) => entry.item);
 }
 
-/** Persisted counts, scaled down to at most 100. An opened item keeps at least 1. */
+/**
+ * Persisted counts, scaled down to at most 100. Not rounded: this runs at every launch, and
+ * rounding down each time would keep a small count from ever growing.
+ */
 export function rescaleCounts(counts: Record<string, number>) {
 	const max = Math.max(...Object.values(counts).filter(isNumber));
 	if (max <= MAX_COUNT) return counts;
@@ -240,9 +251,7 @@ export function rescaleCounts(counts: Record<string, number>) {
 	return Object.fromEntries(
 		Object.entries(counts).map(([key, count]) => [
 			key,
-			count > 0
-				? Math.max(1, Math.floor((count / max) * MAX_COUNT))
-				: count,
+			isNumber(count) ? (count / max) * MAX_COUNT : count,
 		]),
 	);
 }

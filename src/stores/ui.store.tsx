@@ -167,7 +167,7 @@ export const createUIStore = (root: IRootStore) => {
 			if (Object.keys(src).length > 0) {
 				runInAction(() => {
 					if (src.frequencies) {
-						store.frequencies = rescaleCounts(src.frequencies); // Fork: never down to 0
+						store.frequencies = rescaleCounts(src.frequencies); // Fork: without rounding
 					}
 					if (src.selectionTimestamps) {
 						store.selectionTimestamps = src.selectionTimestamps;

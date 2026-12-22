@@ -143,7 +143,7 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
 ### 3.2 New search source merged into the main list (e.g. Raycast-style "projects", SSH hosts, Notion pages)
 1. Add a new `ItemType` value (`ui.store.tsx:85-94`), or reuse `CUSTOM`/`BOOKMARK` and their rendering.
 2. Own the data in a store. Either add a field to `ui` (like `bookmarks`) or create a new store (see 3.4) exposing `items: Item[]`.
-3. Add it to the concatenation in **both** `get items()` (`ui.store.tsx:525-531`) **and** `onHotKey` (`ui.store.tsx:1186-1192`), which duplicates that list.
+3. Add it to the concatenation in **both** `get searchEntries()` **and** `onHotKey` (`ui.store.tsx`), which duplicates that list.
 4. No index to update: `ui.searchEntries` is a MobX computed over the items, so a change to a source shows in the next search (since fork spec 4).
 5. Rendering per type: `widgets/search.widget.tsx` `ItemRow` (lines ~100-270) switches on `item.type` for icons and subtitles.
 6. Enter behavior: generic (`callback`/`url`) through `keystroke.store.ts` SEARCH branch. Type-specific handling goes in the same place.

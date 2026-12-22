@@ -59,6 +59,9 @@ describe("matching", () => {
 		["wifi", "Wi-Fi"],
 		["agenda", { name: "Calendar", localizedName: "Agenda" }],
 		["exit", { name: "Quit Sol", alias: "exit" }],
+		["c++", "Learn C++"],
+		["what's", "See what's new"],
+		["whats", "See what’s new"],
 	]) {
 		test(`"${query}" finds ${JSON.stringify(item)}`, () => {
 			expect(find(query, [item])).toEqual([toItem(item).name]);
@@ -77,6 +80,33 @@ describe("matching", () => {
 			expect(find(query, [item])).toEqual([]);
 		});
 	}
+
+	// Among items whose letters are only in order, however much used those are.
+	for (const [query, item, loose] of [
+		["rank", "Sol|Ranking", "Frank"],
+		["rank", 'Sol "Ranking" notes', "Frank"],
+		["rank", "Sol “Ranking” notes", "Frank"],
+		["rank", "Sol 'Ranking' notes", "Frank"],
+		["rank", "Sol — Ranking", "Frank"],
+		["rank", "Sol·Ranking", "Frank"],
+		["rank", "#ranking", "Frank"],
+		["rank", "Sol @ranking", "Frank"],
+		["rank", "\u200eRanking", "Frank"],
+		["ranking", "Sol Rank\u200bing", "Frankings"],
+		["gh", "GitHub | Home", "Laugh"],
+		["c++", "Learn C++", "Abc++"],
+		["c#", "Learn C#", "Abc#"],
+		["what's", "See what's new", "Somewhat's"],
+	]) {
+		test(`"${query}" is a strong match for ${JSON.stringify(item)}`, () => {
+			const usage = openedDaysAgo({ [loose]: [1, 0] });
+			expect(find(query, [loose, item], usage)).toEqual([item, loose]);
+		});
+	}
+
+	test("an apostrophe doesn't start a word", () => {
+		expect(find("s", ["What's", "Alas Smith"])).toEqual(["Alas Smith", "What's"]);
+	});
 
 	test("an item without a name doesn't break the search", () => {
 		expect(find("a", [{ id: "1", name: undefined }, "a"])).toEqual(["a"]);
@@ -235,6 +265,13 @@ describe("usage from before the last openings were kept", () => {
 		}
 	});
 
+	test("a scaled count below 1 is still an opening", () => {
+		expect(usageOf({ frequencies: { id: 0.4 } })).toEqual({
+			count: 0.4,
+			openings: [0],
+		});
+	});
+
 	test("a count once rounded down to 0 is one opening", () => {
 		expect(
 			usageOf({ frequencies: { id: 0 }, selectionTimestamps: { id: last } }),
@@ -250,6 +287,13 @@ describe("usage from before the last openings were kept", () => {
 			count: 21,
 			openings: [...Array(9).fill(last), NOW],
 		});
+	});
+
+	test("the count is never below the number of kept openings", () => {
+		const openingTimestamps = { id: [1, 2, 3] };
+		for (const frequencies of [{}, { id: 0 }, { id: 1.5 }]) {
+			expect(usageOf({ frequencies, openingTimestamps }).count).toBe(3);
+		}
 	});
 
 	test("kept openings win over the last one", () => {
@@ -274,13 +318,36 @@ describe("usage from before the last openings were kept", () => {
 });
 
 describe("reading the persisted usage", () => {
-	test("counts above 100 are scaled down; an opened item keeps at least 1", () => {
-		expect(rescaleCounts({ a: 400, b: 200, c: 1, d: 0 })).toEqual({
+	test("counts above 100 are scaled down in proportion, without rounding", () => {
+		expect(rescaleCounts({ a: 400, b: 200, c: 1, d: 0, e: "x" })).toEqual({
 			a: 100,
 			b: 50,
-			c: 1,
+			c: 0.25,
 			d: 0,
+			e: "x",
 		});
+	});
+
+	test("a daily app keeps its lead when a much-used one has the counts scaled at every launch", () => {
+		const names = ["Notes Max", "Notes Pro", "Top"];
+		const usage = structuredClone(NEVER);
+		usage.frequencies.Top = 100;
+		const open = (id, time) => {
+			const { count, openings } = addOpening(getUsage(toItem(id), usage), time);
+			usage.frequencies[id] = count;
+			usage.selectionTimestamps[id] = time;
+			usage.openingTimestamps[id] = openings;
+		};
+		for (let day = 30; day >= 1; day--) {
+			const time = NOW - day * DAY;
+			open("Top", time);
+			open("Top", time);
+			open("Notes Pro", time);
+			if (day === 1) open("Notes Max", time);
+			usage.frequencies = rescaleCounts(usage.frequencies); // the launch
+		}
+		expect(usage.frequencies["Notes Pro"]).toBeGreaterThan(20); // of 30
+		expect(find("notes", names, usage)).toEqual(["Notes Pro", "Notes Max"]);
 	});
 
 	test("counts up to 100 stay as they are, malformed ones too", () => {
