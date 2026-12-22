@@ -1,6 +1,6 @@
 # 4. Frecency ranking and fuzzy matching
 
-**Status:** todo
+**Status:** done (PR #7)
 
 ## Goal
 
@@ -8,7 +8,7 @@ The main list puts what the user actually uses on top, and finds items by word s
 letters in order. Today typing `cal` should put **Notion Calendar** first for the maintainer (who opens it
 far more than Calendar or Calculator), and it doesn't.
 
-## Today
+## Before this spec
 
 - `ui.items` (`src/stores/ui.store.tsx:524-588`) searches a MiniSearch index (`ui.store.tsx:102-132`:
   fields name, localizedName, alias, type; prefix + fuzzy/typo matching).
@@ -49,8 +49,8 @@ far more than Calendar or Calculator), and it doesn't.
   count as openings at the last-selection time, capped at 10 kept), so the current favourites
   stay on top right after the update. Old keys can stay readable for a while; never wipe them
   without a migration.
-- Opening an item from a global shortcut counts as an opening too (it already calls
-  `recordItemSelection`; keep that).
+- Opening an item from a global shortcut counts as an opening too. (It didn't before: `onHotKey`
+  never called `recordItemSelection`.)
 
 ## Acceptance criteria
 

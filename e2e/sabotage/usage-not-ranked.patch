@@ -1,0 +1,10 @@
+Sabotage: how often and how recently an item was opened no longer counts in the order of the results (spec 4).
+
+diff --git a/src/lib/searchRanking.ts b/src/lib/searchRanking.ts
+index 0e447e1..fe2b999 100644
+--- a/src/lib/searchRanking.ts
++++ b/src/lib/searchRanking.ts
+@@ -224,3 +224,2 @@ export function rankItems<T extends SearchableItem>(
+ 				Number(left.match >= LOOSE) - Number(right.match >= LOOSE) ||
+-				right.frecency - left.frecency ||
+ 				left.match - right.match ||

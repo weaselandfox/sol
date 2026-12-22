@@ -79,12 +79,12 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
    - resets the selection and the temporary result;
    - only in SEARCH: tries **timezone conversion** -> **unit conversion** -> (asynchronously) **flight lookup** (any query matching `^[A-Z]{2,3}\d{2,4}[A-Z]?$` fires HTTP requests to DuckDuckGo, then Google, `ui.store.helpers.ts:376-488`) -> **calculator** (`expr-eval`, line 786) -> literal `ip` (`getWifiInfo`).
 2. The computed `ui.items` getter (`ui.store.tsx:524-588`) concatenates `apps + baseItems (incl. system prefs) + customItems + scripts + bookmarks`.
-   - With an empty query it returns everything sorted by `compareRankedItems` (lines 183-218: match tier, then "was ever selected", then score, then recency, then count, then name).
-   - Otherwise it lazily (re)fills a module-level **MiniSearch** index (lines 102-132, fields name/localizedName/alias/type, prefix + fuzzy, name boost 2), searches, assigns `matchTier` (`getSearchMatchTier`), sorts, and prepends an "Open URL" pseudo item (when the query looks like a URL) and the temporary result row.
+   - With an empty query it returns everything, most used first (frecency), then alphabetically.
+   - Otherwise `rankItems` (`lib/searchRanking.ts`, fork spec 4) matches name, localizedName and alias and sorts: strong matches (exact, prefix, word start, initials) before loose ones (letters in order), then frecency, kind of match, name. The items' normalized text is prepared once per list (`ui.searchEntries`). It then prepends an "Open URL" pseudo item (when the query looks like a URL) and the temporary result row.
 3. `ui.searchItems` filters out `disabledItemIds`. `SearchWidget` renders it with `LegendList`.
 4. Enter (`keystroke.store.ts:121-430`, SEARCH branch ~252-428): empty query -> permission prompts / getting-started page / join the upcoming meeting. Shift+Enter -> translate. Cmd+Enter or no results -> web search (`lib/searchEngines.ts`); without results the list shows a row for it (`ui.webSearchItem`, fork spec 3). Temporary result -> copy. Otherwise record the selection, hide (unless `preventClose`), then `metaCallback` | `callback` | `openFile(url)` | custom item (AppleScript or URL).
 5. Other sources live in separate widgets, not in the main list: **files** (`FILE_SEARCH` widget -> JSI `searchFilesIndexed` -> SQLite, see 8), **clipboard** (own MiniSearch with a recency boost, `clipboard.store.tsx:184-218`), **emoji** (own MiniSearch), **processes** (Fuse).
-6. **Apps.** JSI `getApplications` -> `ApplicationSearcher.getAllApplications` (`ApplicationSearcher.swift:264-338`) walks `/Applications`, `/System/Applications`, `~/Applications` (plus a few fixed CoreServices apps), resolves aliases and symlinks, and reads `kMDItemDisplayName` for the localized name. It is called at hydrate **and on every `onShow`** (`ui.store.tsx:878`). `updateApps` then calls `minisearch.removeAll()` (line 857). The last app list is cached in state.json (`apps` key) for instant search after login.
+6. **Apps.** JSI `getApplications` -> `ApplicationSearcher.getAllApplications` (`ApplicationSearcher.swift:264-338`) walks `/Applications`, `/System/Applications`, `~/Applications` (plus a few fixed CoreServices apps), resolves aliases and symlinks, and reads `kMDItemDisplayName` for the localized name. It is called at hydrate **and on every `onShow`** (`ui.store.tsx:878`). The last app list is cached in state.json (`apps` key) for instant search after login.
 
 ---
 
@@ -93,7 +93,7 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
 | Feature | Where |
 |---|---|
 | App launcher (localized names, running state, initials alias) | `ApplicationSearcher.swift`, `ui.store.tsx:809-876`, `widgets/search.widget.tsx` |
-| Fuzzy/prefix ranking with usage frequency + recency | `ui.store.tsx:162-218`, `ui.store.helpers.ts` (`getSearchMatchTier`) |
+| Ranking by match and frecency (fork spec 4) | `lib/searchRanking.ts`, `ui.store.tsx` (`searchEntries`, `items`, `recordItemSelection`) |
 | Query history (Up arrow on first row) | `keystroke.store.ts` up-key default branch, `ui.store.tsx:1129-1138` |
 | Calculator (expr-eval, EU decimal commas) | `ui.store.tsx:785-799`, `ui.store.helpers.ts` `normalizeCalculatorQuery`/`formatExpressionResult` |
 | Unit conversion (convert-units) | `ui.store.helpers.ts` `parseUnitConversion` |
@@ -144,7 +144,7 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
 1. Add a new `ItemType` value (`ui.store.tsx:85-94`), or reuse `CUSTOM`/`BOOKMARK` and their rendering.
 2. Own the data in a store. Either add a field to `ui` (like `bookmarks`) or create a new store (see 3.4) exposing `items: Item[]`.
 3. Add it to the concatenation in **both** `get items()` (`ui.store.tsx:525-531`) **and** `onHotKey` (`ui.store.tsx:1186-1192`), which duplicates that list.
-4. MiniSearch caveat: the module-level index only adds ids it has not seen (`ui.store.tsx:538-546`) and stores the fields (including `callback`) at insert time. If items change but keep their ids, call `minisearch.discard(id)` or `removeAll()` (see the bookmark reaction at `ui.store.tsx:1348-1353`). Today staleness is mostly hidden because `updateApps` calls `removeAll()` on every panel show.
+4. No index to update: `ui.searchEntries` is a MobX computed over the items, so a change to a source shows in the next search (since fork spec 4).
 5. Rendering per type: `widgets/search.widget.tsx` `ItemRow` (lines ~100-270) switches on `item.type` for icons and subtitles.
 6. Enter behavior: generic (`callback`/`url`) through `keystroke.store.ts` SEARCH branch. Type-specific handling goes in the same place.
 
@@ -187,7 +187,7 @@ Drop `foo.sh` or `foo.applescript` into `~/.config/sol/scripts/` with `# name: F
 | Data | Location | Code |
 |---|---|---|
 | User config (portable: languages, global shortcut, showWindowOn, calendar toggles, launchAtLogin, media keys, scratchpad color, searchFolders, searchEngine, emojiSkinTone, customSearchUrl, shortcuts, bookmarks toggle, hyperKey, customItems, disabledItemIds, ...) | `~/.config/sol/config.json` | `src/stores/config.ts:6-28,68-70`, `persisted-config.ts:146-166` |
-| Runtime state: frequencies, selectionTimestamps, history, note (scratchpad), onboardingStep, cached apps list, plus sub-objects `calendar` (selected calendar ids), `clipboard` (`saveHistory` flag), `emoji` (frequently used) | `~/.config/sol/state.json` | `config.ts:30-38,72-74`, `persisted-config.ts:181-188` |
+| Runtime state: frequencies, selectionTimestamps, openingTimestamps (the last 10 openings per item, fork spec 4), history, note (scratchpad), onboardingStep, cached apps list, plus sub-objects `calendar` (selected calendar ids), `clipboard` (`saveHistory` flag), `emoji` (frequently used) | `~/.config/sol/state.json` | `config.ts:30-38,72-74`, `persisted-config.ts:181-188` |
 | Clipboard history (when "Save clipboard history" is on) | macOS **Keychain**, service `"Sol"`, account `@sol.clipboard_history_v2` (JSON of up to 1000 items) | `SolNative.swift:4` (`Keychain(service: "Sol")`), `clipboard.store.tsx:239,277,308` |
 | Copied images | `~/.config/sol/images_pasteboard/img_<uuid>.<ext>` (orphans cleaned at launch) | `AppDelegate.swift:12-18`, `clipboard.store.tsx:11,76-98` |
 | Copied non-image files | `NSTemporaryDirectory()` copy | `AppDelegate.swift:125-129` |
@@ -281,13 +281,13 @@ Notes:
 2. **Indexing state is fake.** `indexPaths` hops to a private queue (`FileSearchIndex.swift:66-73`), so the JSI promise resolves immediately and `isIndexing` flips back at once (`ui.store.tsx:1145-1153, 1160-1171`).
 3. **Adding one search folder drops watching for the others.** `addSearchFolder` -> `indexPaths([folder])` -> `FileSearchIndexObjC.indexPaths` calls `indexer.stopWatching()` then `startWatching(paths: [folder])` (`FileSearchIndexObjC.swift:23-29`).
 4. **`removeIndexedPath` over-deletes.** `DELETE ... WHERE path LIKE ? || '%'` (`FileSearchIndex.swift:91`): removing `~/Doc` also deletes `~/Documents`, and `_`/`%` in paths act as wildcards. Use `path = ? OR path LIKE ? || '/%' ESCAPE`.
-5. **Full app rescan on every panel show.** `onShow` -> `getApps()` (`ui.store.tsx:878`) walks all app dirs and calls `MDItemCreateWithURL` per app (`ApplicationSearcher.swift:264-338`), then `updateApps` does `minisearch.removeAll()` (line 857), so the next keystroke rebuilds the index. The FSEvents watcher plus the `applicationsChanged` event already exist; the JS listener is commented out (`ui.store.tsx:1388-1391`). Note: switching to event-driven updates will expose MiniSearch staleness (point 6), so fix both together.
-6. **MiniSearch staleness.** Stored fields, including `callback` closures, are captured at insert time, and the code only adds ids it has not seen (`ui.store.tsx:538-546`). An edited script keeps running the old content (`scripts.store.tsx` builds the callback over `content`) until the next `removeAll`. Bookmark ids are `${title}_${browser}_${index}` (`ui.store.tsx:1034,1080`), so they are unstable and collide when titles repeat.
+5. **Full app rescan on every panel show.** `onShow` -> `getApps()` (`ui.store.tsx:878`) walks all app dirs and calls `MDItemCreateWithURL` per app (`ApplicationSearcher.swift:264-338`), then `updateApps` replaces the list, so its search text is prepared again (`ui.searchEntries`). The FSEvents watcher plus the `applicationsChanged` event already exist; the JS listener is commented out (`ui.store.tsx:1388-1391`).
+6. **MiniSearch staleness: fixed in the fork** (spec 4) for the main list, which no longer uses MiniSearch: it searches the store's own items, so what is reloaded or edited there is what runs. Still true: bookmark ids are `${title}_${browser}_${index}` (`getSafariBookmarks`, `getChromiumBookmarks`), so they are unstable, and a bookmark's usage is lost when its position changes.
 7. **Bookmarks refresh only while Full Disk Access is missing.** On show, `getFullDiskAccessStatus` (which calls `getBookmarks`) runs only `if (!store.hasFullDiskAccess)` (`ui.store.tsx:908-910`). After FDA is granted, bookmarks never refresh until restart. Only the `Default` Chromium profile is read (lines 997-1002); Arc and Firefox are not supported.
 8. **Network request per keystroke for flight-like queries.** `abc123`, `ab1234`, `kl1234`, etc. trigger DuckDuckGo + Google HTML scraping with a spoofed Chrome User-Agent, without debounce (`ui.store.tsx:762-783`, `ui.store.helpers.ts:437-488`). This is a privacy leak (queries go to Google) and brittle. Gate it behind a setting or a prefix.
 9. **Favicons leak bookmark and custom-link domains to Google** (`components/Favicon.tsx:19`, `google.com/s2/favicons`).
 10. **Down-arrow bounds use the wrong list:** SEARCH uses `root.ui.items.length` instead of `searchItems.length` (`keystroke.store.ts:719`), so the selection can run past the end when items are disabled. The clipboard uses `clipboard.items.length` instead of the filtered `clipboardItems` (`:683`).
-11. **Ranking:** "was ever selected" outranks MiniSearch score inside a tier (`ui.store.tsx:191-198`), so one accidental selection can stick an item above better matches. `hydrate` also rescales frequencies above 100 (lines 257-270).
+11. **Ranking: fixed in the fork** (spec 4). One accidental selection could stick an item above better matches, and `hydrate` rounded small counts down to 0 when it rescaled counts above 100.
 
 ### Hotkeys / keyboard
 12. **The global toggle only allows Cmd/Opt/Ctrl + Space** (`SolNative.swift:164-185`, `settings/general.tsx:49`). Cmd+Space collides with Spotlight and Ctrl+Space with the input-source switcher. There is no arbitrary-combo recorder for the main hotkey, although the recorder exists for items.
@@ -322,6 +322,6 @@ Notes:
 ## 9. Suggested first moves for the fork (derived from the above)
 1. **Make builds independent of upstream:** your own bundle id (e.g. `com.weaselandfox.sol`), team id, Sparkle feed and EdDSA key (or Sparkle off), `SENTRY_DISABLE_AUTO_UPLOAD=true`, remove the dev Sentry email, fix or remove the `bun dev` script, and add `test`/`lint` scripts. Keep these edits small so upstream merges stay easy.
 2. **Quick bug fixes with high value:** file search `LIMIT 1000` (8.1), watcher reset (8.3), LIKE over-delete (8.4), down-arrow bounds (8.10), the process-kill crash (8.26), the `getWifiInfo` leak and crash (8.25).
-3. **Performance:** event-driven app list instead of a rescan per show, plus correct MiniSearch invalidation (8.5, 8.6).
+3. **Performance:** event-driven app list instead of a rescan per show (8.5).
 4. **Privacy:** concealed-type filter and an app exclude list for the clipboard (8.23), an opt-in flight lookup (8.8), local favicons (8.9).
 5. **UX:** an arbitrary main hotkey via the existing recorder (8.12), item hotkeys on key-down (8.14), non-colliding defaults (8.13), configurable panel width.

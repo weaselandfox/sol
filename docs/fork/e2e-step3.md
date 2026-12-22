@@ -89,8 +89,8 @@ test can't hide inside a passing run (no `test.failing`, no skips in the files).
 - Some criteria hold already; those tests pass today and guard against a regression (listed
   below).
 
-The failures at step 3 (2026-12-20), all for the missing feature. Specs 1, 2 and 3 are built since
-(2026-12-21), so their tests pass now:
+The failures at step 3 (2026-12-20), all for the missing feature. Specs 1–4 are built since
+(2026-12-21 and 22), so their tests pass now:
 
 | Spec | Fails | Passes today | Why the failures are the right ones |
 |---|---|---|---|
@@ -107,7 +107,8 @@ Notes:
   covers it since spec 3 as far as the tree shows it: the 🔍 of every engine but Google, whose logo is an image.
   Spec 4's "typing stays instant with ~500 items" isn't an e2e test.
 - Spec 4's usage data is today's `state.json` format (`frequencies`, `selectionTimestamps`),
-  which the spec must migrate, or openings made through the UI with the clock moved.
+  which the spec migrates, or openings made through the UI with the clock moved. Its unit tests
+  (`src/lib/searchRanking.test.js`) hold the order rules in detail.
 - A missing row waits the full 2 s, so the acceptance run takes about 35 s while it fails.
 
 ## Timings (20× burn-in, 95 tests, Apple Silicon, 10 cores)
@@ -242,12 +243,11 @@ Two kinds:
 | ⌘1–⌘9 do nothing: native swallows them and the JS handling is commented out. | `HotKeyManager.swift`, `keystroke.store.ts` | search "Today: ⌘1–⌘9…" |
 | Scripts added or edited while Sol runs are never picked up: the folder watcher's host object isn't kept, so it is garbage-collected and its FSEvents stream stops. Keeping a reference (tried, not committed) made a new script appear within a second. Likely in every build, not only E2E. | `scripts.store.tsx` (`createFolderWatcher`) | not pinned: an absence needs a wait. A fix comes with a test that waits for the new script's row. |
 | Sol could crash (SIGABRT) when the panel laid out while `LoadingBar` animated: a data race in React Native 0.81's `setNativeProps_DEPRECATED` (above). **Fixed in the fork** (`LoadingBar` on the native driver); the race itself stays in React Native for any future JS-driven animation. | `components/LoadingBar.tsx`; React Native `UIManager.cpp` | the burn-in (a race, not a single test) |
-| Number formats (spec 1), copied text (spec 2), `[ ]` for no results (spec 3), ranking and typo matches (spec 4): known, specced. **Specs 1–3 are built** (2026-12-21). | | the "Today:" tests in `calculator.test.ts` and `search.test.ts` |
+| Number formats (spec 1), copied text (spec 2), `[ ]` for no results (spec 3), ranking and typo matches (spec 4): known, specced. **All four are built** (2026-12-22). | | the specs' acceptance tests |
 
-Smaller oddities, pinned as they are: `10 usd to eur` falls through to a fuzzy search
-(window-manager rows); ⇧Enter in file search reveals the folder but keeps Sol open, unlike
-Enter; copying a translation shows no toast, unlike copying a result; the clipboard history
-shows `[ ]` when empty.
+Smaller oddities, pinned as they are: `10 usd to eur` falls through to a search; ⇧Enter in file
+search reveals the folder but keeps Sol open, unlike Enter; copying a translation shows no
+toast, unlike copying a result; the clipboard history shows `[ ]` when empty.
 
 ## Still open
 
