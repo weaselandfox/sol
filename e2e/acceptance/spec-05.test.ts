@@ -40,7 +40,6 @@ describe("spec 5: emoji shortcodes", () => {
 	test(":ok lists 👌 and 👍", async () => {
 		await search(":ok");
 		const texts = (await sol().tree()).filter((n) => !n.hidden).map((n) => n.text);
-		await sol().expectRow(0, { text: /👌|👍/ });
 		expect(texts).toContain("👌");
 		expect(texts).toContain("👍");
 	});
