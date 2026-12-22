@@ -8,17 +8,24 @@ import { normalizeEmojiSkinTone } from "lib/emojiSkinTones";
 import { solNative } from "lib/SolNative";
 import { getWebSearchLabel, type SearchEngine } from "lib/searchEngines";
 import {
+	addOpening,
+	getUsage,
+	prepareItems,
+	rankItems,
+	readOpeningTimestamps,
+	rescaleCounts,
+	type SearchEntry,
+} from "lib/searchRanking";
+import {
 	defaultShortcuts,
 	normalizeShortcut,
 	normalizeShortcutMap,
 } from "lib/shortcuts";
 import { googleTranslate } from "lib/translator";
-import MiniSearch from "minisearch";
 import {
 	autorun,
 	type IReactionDisposer,
 	makeAutoObservable,
-	reaction,
 	runInAction,
 	toJS,
 } from "mobx";
@@ -43,7 +50,6 @@ import {
 	formatExpressionResult,
 	type BookmarkNode,
 	getInitials,
-	getSearchMatchTier,
 	normalizeCalculatorQuery,
 	parseFlightIdentifier,
 	parseTimezoneConversion,
@@ -65,7 +71,6 @@ let restartTimer: number | undefined;
 const RESTART_AFTER_MS = 1000;
 // The scheme this JS runtime started (and rendered) with.
 const startedDark = Appearance.getColorScheme() === "dark";
-let bookmarksDisposer: IReactionDisposer | undefined;
 let configDisposer: IReactionDisposer | undefined;
 
 export enum Widget {
@@ -100,38 +105,6 @@ export enum ScratchPadColor {
 	ORANGE = "ORANGE",
 }
 
-const minisearch = new MiniSearch({
-	fields: ["name", "localizedName", "alias", "type"],
-	storeFields: [
-		"name",
-		"localizedName",
-		"icon",
-		"iconName",
-		"iconImage",
-		"IconComponent",
-		"color",
-		"url",
-		"preventClose",
-		"type",
-		"alias",
-		"subName",
-		"callback",
-		"metaCallback",
-		"isApplescript",
-		"text",
-		"shortcut",
-		"isFavorite",
-		"isRunning",
-		"bookmarkFolder",
-		"faviconFallback",
-	],
-	tokenize: (text: string) =>
-		text
-			.normalize("NFC")
-			.toLowerCase()
-			.split(/[\s.-]+/),
-});
-
 // Fork: the home directory from native, not /Users/<name> (a fixture's in the E2E build).
 const home = solNative.homeDirectory;
 const defaultSearchFolders = [
@@ -152,72 +125,9 @@ const itemsThatShouldShowWindow = [
 	"scratchpad",
 ];
 
-type RankedItem = Item & {
-	score?: number;
-	matchTier?: number;
-};
-
 export const createUIStore = (root: IRootStore) => {
 	// Guards against spurious writes during hydrate/reload
 	let isHydrating = false;
-
-	const getSelectionCount = (item: Pick<Item, "id" | "name">) => {
-		const countById = store.frequencies[item.id];
-		if (typeof countById === "number") {
-			return countById;
-		}
-
-		const legacyCount = store.frequencies[item.name];
-		return typeof legacyCount === "number" ? legacyCount : 0;
-	};
-
-	const getSelectionTimestamp = (item: Pick<Item, "id">) => {
-		const timestamp = store.selectionTimestamps[item.id];
-		return typeof timestamp === "number" ? timestamp : 0;
-	};
-
-	// ponytail: coarse relevance tier so usage history can only reorder items of
-	// comparable match quality. Exact, prefix, word-prefix, substring, and fuzzy
-	// matches remain separate regardless of selection history.
-	const getMatchTier = (item: Pick<Item, "name" | "localizedName">) =>
-		getSearchMatchTier(item, store.query);
-
-	const compareRankedItems = (left: RankedItem, right: RankedItem) => {
-		const tierDiff =
-			(left.matchTier ?? getMatchTier(left)) -
-			(right.matchTier ?? getMatchTier(right));
-		if (tierDiff !== 0) {
-			return tierDiff;
-		}
-
-		const leftCount = getSelectionCount(left);
-		const rightCount = getSelectionCount(right);
-		const leftWasSelected = leftCount > 0;
-		const rightWasSelected = rightCount > 0;
-
-		if (leftWasSelected !== rightWasSelected) {
-			return leftWasSelected ? -1 : 1;
-		}
-
-		const scoreDiff = (right.score ?? 0) - (left.score ?? 0);
-		if (scoreDiff !== 0) {
-			return scoreDiff;
-		}
-
-		const timestampDiff =
-			getSelectionTimestamp(right) - getSelectionTimestamp(left);
-		if (timestampDiff !== 0) {
-			return timestampDiff;
-		}
-
-		if (rightCount !== leftCount) {
-			return rightCount - leftCount;
-		}
-
-		return left.name.localeCompare(right.name, undefined, {
-			sensitivity: "base",
-		});
-	};
 
 	const getPersistedUISnapshot = () => {
 		const snapshot: Record<string, any> = {};
@@ -257,21 +167,16 @@ export const createUIStore = (root: IRootStore) => {
 			if (Object.keys(src).length > 0) {
 				runInAction(() => {
 					if (src.frequencies) {
-						const values = Object.values(src.frequencies);
-						const maxValue = Math.max(...(values as number[]));
-						if (maxValue > 100) {
-							store.frequencies = Object.fromEntries(
-								Object.entries(src.frequencies).map(([key, value]) => [
-									key,
-									Math.floor(((value as number) / maxValue) * 100),
-								]),
-							);
-						} else {
-							store.frequencies = src.frequencies;
-						}
+						store.frequencies = rescaleCounts(src.frequencies); // Fork: never down to 0
 					}
 					if (src.selectionTimestamps) {
 						store.selectionTimestamps = src.selectionTimestamps;
+					}
+					// Fork: absent before spec 4; getUsage then goes by the two above.
+					if (src.openingTimestamps) {
+						store.openingTimestamps = readOpeningTimestamps(
+							src.openingTimestamps,
+						);
 					}
 					// Config-backed UI state
 					store.onboardingStep = src.onboardingStep ?? "v1_start";
@@ -362,6 +267,10 @@ export const createUIStore = (root: IRootStore) => {
 					store.frequencies = jsonConfig.frequencies;
 				if (jsonConfig.selectionTimestamps !== undefined)
 					store.selectionTimestamps = jsonConfig.selectionTimestamps;
+				if (jsonConfig.openingTimestamps !== undefined)
+					store.openingTimestamps = readOpeningTimestamps(
+						jsonConfig.openingTimestamps,
+					);
 				if (jsonConfig.history !== undefined)
 					store.history = jsonConfig.history;
 				if (jsonConfig.note !== undefined) store.note = jsonConfig.note;
@@ -459,6 +368,7 @@ export const createUIStore = (root: IRootStore) => {
 		translationResults: [] as string[],
 		frequencies: {} as Record<string, number>,
 		selectionTimestamps: {} as Record<string, number>,
+		openingTimestamps: {} as Record<string, number[]>, // Fork: the last 10 per item
 		temporaryResult: null as TemporaryResult | null,
 		firstTranslationLanguage: "en" as string,
 		secondTranslationLanguage: "de" as string,
@@ -523,42 +433,29 @@ export const createUIStore = (root: IRootStore) => {
 				store.isLoading = false;
 			});
 		},
-		get items(): Item[] {
-			const allItems = [
+		// Fork: everything the main list searches, prepared again only when an item changes.
+		get searchEntries(): SearchEntry<Item>[] {
+			return prepareItems([
 				...store.apps,
 				...baseItems,
 				...store.customItems,
 				...root.scripts.scripts,
 				...(store.showInAppBrowserBookMarks ? store.bookmarks : []),
-			];
+			]);
+		},
+		get items(): Item[] {
+			// Fork: matching and order in lib/searchRanking
+			const results = rankItems(
+				store.searchEntries,
+				store.query,
+				store,
+				now(),
+			);
 
 			// If the query is empty, return all items
 			if (!store.query) {
-				return [...allItems].sort(compareRankedItems);
+				return results;
 			}
-
-			if (minisearch.documentCount === 0) {
-				minisearch.addAll(allItems);
-			} else {
-				for (const item of allItems) {
-					if (!minisearch.has(item.id)) {
-						minisearch.add(item);
-					}
-				}
-			}
-
-			const results = minisearch.search(store.query, {
-				boost: {
-					name: 2,
-				},
-				prefix: true,
-				fuzzy: true,
-			}) as unknown as RankedItem[];
-			for (const result of results) {
-				result.matchTier = getMatchTier(result);
-			}
-
-			results.sort(compareRankedItems);
 
 			const temporaryResultItems = store.temporaryResult
 				? [{ id: "temporary", type: ItemType.TEMPORARY_RESULT, name: "" }]
@@ -637,9 +534,12 @@ export const createUIStore = (root: IRootStore) => {
 			solNative.setUpcomingEventEnabled(v && store.calendarEnabled);
 		},
 		recordItemSelection: (item: Item) => {
-			const previousCount = getSelectionCount(item);
-			store.frequencies[item.id] = previousCount + 1;
-			store.selectionTimestamps[item.id] = now(); // Fork: lib/clock
+			const time = now(); // Fork: lib/clock
+			// Fork: the last openings too, for the ranking
+			const { count, openings } = addOpening(getUsage(item, store), time);
+			store.frequencies[item.id] = count;
+			store.selectionTimestamps[item.id] = time;
+			store.openingTimestamps[item.id] = openings;
 		},
 		showEmojiPicker: () => {
 			store.query = "";
@@ -666,14 +566,10 @@ export const createUIStore = (root: IRootStore) => {
 			const index = store.customItems.findIndex((i) => i.id === updatedItem.id);
 			if (index !== -1) {
 				store.customItems[index] = updatedItem;
-				minisearch.discard(updatedItem.id);
 			}
 		},
 		deleteCustomItem: (itemId: string) => {
 			store.customItems = store.customItems.filter((i) => i.id !== itemId);
-			if (minisearch.has(itemId)) {
-				minisearch.discard(itemId);
-			}
 		},
 		setEditingCustomItem: (item: Item | null) => {
 			store.editingCustomItem = item;
@@ -870,10 +766,6 @@ export const createUIStore = (root: IRootStore) => {
 				};
 			}
 
-			// minisearch is stupid and there is no way to remove a single item via scanning
-			// so we remove all items and add them again
-			minisearch.removeAll();
-
 			runInAction(() => {
 				store.apps = Object.values(appsRecord);
 			});
@@ -960,7 +852,6 @@ export const createUIStore = (root: IRootStore) => {
 			onAppsChangedListener?.remove();
 			appareanceListener?.remove();
 			if (restartTimer !== undefined) clearTimeout(restartTimer);
-			bookmarksDisposer?.();
 			configDisposer?.();
 		},
 		getCalendarAccess: () => {
@@ -1226,6 +1117,8 @@ export const createUIStore = (root: IRootStore) => {
 				return;
 			}
 
+			store.recordItemSelection(item); // Fork: counts as an opening
+
 			// TODO logic repeated from keystroke.store.ts. At some point de-duplicate
 			if (item.type === ItemType.CUSTOM) {
 				if (!item.text) {
@@ -1376,13 +1269,6 @@ export const createUIStore = (root: IRootStore) => {
 		reloadJsonConfig,
 		hydrate, // Fork: the e2e reset re-reads config.json and state.json (src/testing/)
 	});
-
-	bookmarksDisposer = reaction(
-		() => [store.showInAppBrowserBookMarks],
-		() => {
-			minisearch.removeAll();
-		},
-	);
 
 	hydrate().then(() => {
 		configDisposer = autorun(() => {

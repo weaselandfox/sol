@@ -1,7 +1,7 @@
 // Characterization (spec 0, step 3): app search and launch, keyboard navigation and the
 // web-search fallback, as Sol behaves today, bugs included (each marked "Today:" and listed
-// in docs/fork/e2e-step3.md). Spec 4 changes some of this on purpose; its PR updates these
-// tests. The web-search row a query without results shows: web-search-row.test.ts.
+// in docs/fork/e2e-step3.md). More on ranking: e2e/acceptance/spec-04.test.ts. The web-search
+// row a query without results shows: web-search-row.test.ts.
 
 import { describe, expect, test } from "bun:test";
 import { setupSol } from "../driver";
@@ -67,29 +67,52 @@ describe("app search and launch", () => {
 		await sol().expectRow(1, { text: "Calculator" });
 	});
 
-	test("Today: a typo still finds apps (fuzzy matching; spec 4 drops it)", async () => {
-		await sol().reset(CALENDAR_APPS);
-		await sol().type("calnedar");
-		await sol().expectRow(0, { text: "Calendar" });
-		await sol().expectRow(1, { text: "Notion Calendar" });
-	});
-
-	test("Today: a word-start match ranks below a name-prefix match, whatever was used (spec 4)", async () => {
+	test("a much-used app that only has the letters in order ranks below a word start", async () => {
+		const tropical = "file:///Applications/Tropical.app/";
 		await sol().reset({
-			...CALENDAR_APPS,
+			apps: [
+				{ name: "Tropical", path: "/Applications/Tropical.app" },
+				{ name: "Notion Calendar", path: "/Applications/Notion Calendar.app" },
+			],
 			state: {
-				frequencies: { "file:///Applications/Notion%20Calendar.app/": 20 },
-				selectionTimestamps: {
-					"file:///Applications/Notion%20Calendar.app/": Date.parse(
-						"2026-12-18T10:00:00Z",
-					),
-				},
+				frequencies: { [tropical]: 20 },
+				selectionTimestamps: { [tropical]: Date.parse("2026-12-18T10:00:00Z") },
 			},
 		});
 		await sol().type("cal");
-		await sol().expectRow(0, { text: "Calculator" });
-		await sol().expectRow(2, { text: "Notion Calendar" });
+		await sol().expectRow(0, { text: "Notion Calendar" });
+		await sol().expectRow(1, { text: "Tropical" });
 	});
+
+	test("after a restart, earlier openings still count, not only the last one @relaunch", async () => {
+		await sol().reset({
+			apps: [
+				{ name: "Notes Max", path: "/Applications/Notes Max.app" },
+				{ name: "Notes Pro", path: "/Applications/Notes Pro.app" },
+			],
+		});
+		// Both twice. Max most recently, but its other opening was long ago.
+		for (const [name, day] of [
+			["Notes Max", "2026-08-01"],
+			["Notes Pro", "2026-12-10"],
+			["Notes Pro", "2026-12-11"],
+			["Notes Max", "2026-12-18"],
+		]) {
+			await sol().clock({ set: `${day}T10:00:00Z` });
+			await sol().show();
+			await search(name);
+			await sol().expectRow(0, { text: name });
+			const mark = await sol().effectsMark();
+			await sol().press("enter");
+			await sol().expectEffects([{ kind: "openFile" }], { since: mark });
+		}
+
+		await sol().relaunch(); // back at the fixture's time, 2026-12-19
+
+		await search("notes");
+		await sol().expectRow(0, { text: "Notes Pro" });
+		await sol().expectRow(1, { text: "Notes Max" });
+	}, 30_000);
 });
 
 describe("keyboard navigation", () => {

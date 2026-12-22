@@ -124,6 +124,7 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 			ui.focusWidget("SEARCH" as Widget);
 			ui.frequencies = {};
 			ui.selectionTimestamps = {};
+			ui.openingTimestamps = {};
 			ui.history = [];
 			ui.historyPointer = 0;
 			ui.apps = [];

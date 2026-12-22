@@ -31,6 +31,7 @@ export const PORTABLE_KEYS = [
 export const RUNTIME_CONFIG_KEYS = [
 	"frequencies",
 	"selectionTimestamps",
+	"openingTimestamps", // Fork: the last 10 openings per item (lib/searchRanking)
 	"history",
 	"note",
 	"onboardingStep",
