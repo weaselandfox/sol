@@ -59,7 +59,7 @@ const RenderItem = observer(({ item, index }: any) => {
           }}
         />
       </View>
-      {!!item.url && item.type != ItemType.BOOKMARK && (
+      {!!item.url && item.type !== ItemType.BOOKMARK && (
         <FileIcon url={item.url} className={'w-6 h-6'} />
       )}
       {item.type !== ItemType.CUSTOM && !!item.icon && <Text>{item.icon}</Text>}
@@ -136,6 +136,7 @@ export const Items = observer(() => {
   const shortcutSearchFilter = store.ui.shortcutSearchFilter
 
   // Clear query on unmount
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on unmount
   useEffect(() => {
     return () => {
       store.ui.setQuery('')
