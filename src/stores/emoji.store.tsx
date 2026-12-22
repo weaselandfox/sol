@@ -1,7 +1,7 @@
 import { solNative } from "lib/SolNative";
 import MiniSearch from "minisearch";
 import { autorun, makeAutoObservable, runInAction, toJS } from "mobx";
-import { Platform } from "react-native";
+import { Clipboard, Platform } from "react-native";
 import type { IRootStore } from "store";
 import {
 	getDisplayedEmoji,
@@ -11,8 +11,10 @@ import {
 	recordEmojiUse,
 	serializeFrequentlyUsedEmojis,
 } from "../lib/emojiCompatibility";
+import { prepareEmojis, searchEmojis } from "../lib/emojiSearch";
 import { applyEmojiSkinTone } from "../lib/emojiSkinTones";
 import { emojis as rawEmojis_ } from "../lib/emojis";
+import { slackShortcodes } from "../lib/slackShortcodes";
 import { extraSymbols } from "../lib/symbols";
 import { readPersistedStore, writePersistedStore } from "./persisted-config";
 
@@ -22,13 +24,25 @@ export interface Emoji {
 	category: string;
 	aliases: string[];
 	tags: string[];
+	shortcodes: readonly string[]; // Fork: Slack's, the main one first; none for a symbol
 	macos_version?: string;
 }
 
-type DisplayEmoji = Emoji & { baseEmoji: string };
+type DisplayEmoji = Emoji & {
+	baseEmoji: string;
+	matchedShortcode?: string; // Fork: the one the search matched
+};
+
+type EnterModifiers = { meta?: boolean; alt?: boolean }; // Fork
 
 // Validity uses the full catalog; only the supported subset is selectable.
-const knownEmojis: Emoji[] = [...rawEmojis_, ...extraSymbols];
+const knownEmojis: Emoji[] = [
+	...rawEmojis_.map((entry) => ({
+		...entry,
+		shortcodes: slackShortcodes[entry.emoji] ?? entry.aliases,
+	})),
+	...extraSymbols.map((entry) => ({ ...entry, shortcodes: [] })),
+];
 const validEmojiChars = new Set(knownEmojis.map((emoji) => emoji.emoji));
 const currentMacOSVersion = Platform.Version;
 const supportedEmojis = knownEmojis
@@ -46,6 +60,11 @@ const minisearch = new MiniSearch<Emoji & { id: number }>({
 });
 
 minisearch.addAll(supportedEmojis);
+
+const searchableEmojis = prepareEmojis(supportedEmojis); // Fork
+const shortcodesByEmoji = new Map(
+	supportedEmojis.map(({ emoji, shortcodes }) => [emoji, shortcodes]),
+);
 
 export const EMOJI_ROW_SIZE = 7;
 
@@ -125,14 +144,36 @@ export const createEmojiStore = (root: IRootStore) => {
 				return emoji === entry.emoji ? entry : { ...entry, emoji };
 			});
 		},
+		// Fork: what the query finds by shortcode or keyword, best first (lib/emojiSearch)
+		get matches(): DisplayEmoji[] {
+			const { preferredEmojis } = store;
+			return searchEmojis(searchableEmojis, root.ui.query, {
+				...store.frequentlyUsedEmojis,
+			}).map(({ index, shortcode }) => ({
+				...preferredEmojis[index],
+				matchedShortcode: shortcode ?? undefined,
+			}));
+		},
+		// Fork: the main search's rows in emoji mode
+		get suggestions(): DisplayEmoji[] {
+			return store.matches.filter(({ matchedShortcode }) => matchedShortcode);
+		},
 		get emojis(): DisplayEmoji[][] {
 			const query = root.ui.query;
 			const preferredEmojis = store.preferredEmojis;
-			const searchResults = query
-				? groupEmojis(
-						minisearch.search(query).map(({ id }) => preferredEmojis[id]),
-					)
-				: groupEmojis(preferredEmojis);
+			let searchResults: DisplayEmoji[][];
+			if (query) {
+				// Fork: the better matches first, then what only MiniSearch finds (categories, typos)
+				const { matches } = store;
+				const found = new Set(matches.map(({ baseEmoji }) => baseEmoji));
+				const others = minisearch
+					.search(query)
+					.map(({ id }) => preferredEmojis[id])
+					.filter(({ baseEmoji }) => !found.has(baseEmoji));
+				searchResults = groupEmojis([...matches, ...others]);
+			} else {
+				searchResults = groupEmojis(preferredEmojis);
+			}
 
 			const favorites = store.visibleFavorites;
 			if (!query && favorites.length) {
@@ -144,6 +185,7 @@ export const createEmojiStore = (root: IRootStore) => {
 					category: "",
 					aliases: [],
 					tags: [],
+					shortcodes: shortcodesByEmoji.get(baseEmoji) ?? [],
 				}));
 
 				for (let i = mappedFavorites.length; i < EMOJI_ROW_SIZE; i++) {
@@ -154,6 +196,7 @@ export const createEmojiStore = (root: IRootStore) => {
 						category: "",
 						aliases: [],
 						tags: [],
+						shortcodes: [],
 					});
 				}
 
@@ -162,12 +205,14 @@ export const createEmojiStore = (root: IRootStore) => {
 
 			return searchResults;
 		},
-		insert(index: number) {
-			const emoji = getDisplayedEmoji(store.emojis, index, EMOJI_ROW_SIZE);
-			if (!emoji) {
-				return;
-			}
-
+		insert(index: number, modifiers: EnterModifiers = {}) {
+			store.run(
+				getDisplayedEmoji(store.emojis, index, EMOJI_ROW_SIZE),
+				modifiers,
+			);
+		},
+		// Fork: apart from `insert`, for the main search's emoji
+		insertEmoji(emoji: DisplayEmoji) {
 			const emojiChar = emoji.emoji;
 			recordEmojiUse(
 				store.frequentlyUsedEmojis,
@@ -177,6 +222,27 @@ export const createEmojiStore = (root: IRootStore) => {
 			);
 
 			solNative.insertToFrontmostApp(emojiChar);
+		},
+		// Fork: Enter on an emoji pastes it, ⌘Enter copies it, ⌥Enter copies its shortcode
+		run(emoji: DisplayEmoji | undefined, { meta, alt }: EnterModifiers) {
+			if (!emoji) {
+				return;
+			}
+
+			if (!meta && !alt) {
+				store.insertEmoji(emoji);
+				return;
+			}
+
+			const shortcode = emoji.matchedShortcode ?? emoji.shortcodes[0];
+			if (!meta && !shortcode) {
+				solNative.showToast(`${emoji.emoji} has no shortcode`, "error");
+				return;
+			}
+
+			Clipboard.setString(meta ? emoji.emoji : `:${shortcode}:`);
+			solNative.showToast("Copied", "success");
+			solNative.hideWindow();
 		},
 	});
 

@@ -41,10 +41,12 @@ export const createKeystrokeStore = (root: IRootStore) => {
 			keyCode,
 			meta,
 			shift,
+			alt,
 		}: {
 			keyCode: number;
 			meta: boolean;
 			shift: boolean;
+			alt?: boolean; // Fork
 		}) => {
 			switch (keyCode) {
 				// "j" / "n" keys - simulate a down key press
@@ -192,7 +194,8 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						}
 
 						case Widget.EMOJIS: {
-							root.emoji.insert(root.ui.selectedIndex);
+							// Fork: ⌘ and ⌥ copy
+							root.emoji.insert(root.ui.selectedIndex, { meta, alt });
 							break;
 						}
 
@@ -259,6 +262,16 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						}
 
 						case Widget.SEARCH: {
+							// Fork: in emoji mode every Enter is about the selected emoji, if any
+							if (root.ui.isEmojiMode) {
+								const emoji = root.emoji.suggestions[root.ui.selectedIndex];
+								if (emoji) {
+									root.ui.addToHistory(root.ui.query);
+									root.emoji.run(emoji, { meta, alt });
+								}
+								return;
+							}
+
 							// Fork: Enter asks for nothing itself; the Access page does (PermissionsBar).
 							if (!root.ui.query && root.ui.isMissingAccess) {
 								root.ui.showAccess();

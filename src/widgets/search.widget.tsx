@@ -137,6 +137,38 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 		);
 	}
 
+	// Fork: a suggestion in emoji mode
+	if (item.type === ItemType.EMOJI) {
+		return (
+			<TouchableOpacity
+				testID={`search-row-${index}`}
+				onPress={() => {
+					store.ui.setSelectedIndex(index);
+					store.keystroke.simulateEnter();
+				}}
+			>
+				<View
+					className={clsx("flex-1 flex-row items-center px-3 h-12 rounded-xl", {
+						"bg-accent": isActive,
+					})}
+				>
+					<Text className="text-2xl">{item.icon}</Text>
+					<Text className={clsx("ml-3 text", { "text-white": isActive })}>
+						{item.name}
+					</Text>
+					<Text
+						numberOfLines={1}
+						className={clsx("ml-3 flex-1 darker-text text-sm", {
+							"text-white dark:text-neutral-200": isActive,
+						})}
+					>
+						{item.subName}
+					</Text>
+				</View>
+			</TouchableOpacity>
+		);
+	}
+
 	return (
 		<TouchableOpacity
 			testID={`search-row-${index}`}
@@ -269,8 +301,29 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 // Fork: without results, a row offers the web search that Enter runs.
 const EmptyComponent = observer(() => {
 	const store = useStore();
+	if (store.ui.isEmojiMode) {
+		return (
+			<View className="px-3 h-12 justify-center" testID="search-row-0">
+				<Text className="darker-text">{`No emoji for '${store.ui.query}'`}</Text>
+			</View>
+		);
+	}
 	return <ItemRow item={store.ui.webSearchItem} index={0} />;
 });
+
+// Fork: what Enter does in emoji mode. Margins, not empty spacers: see the footer.
+const EmojiHints = () => (
+	<>
+		<Text className="text-xs darker-text mr-1">Copy Shortcode</Text>
+		<Key symbol={"⌥"} />
+		<Key symbol={"⏎"} />
+		<Text className="text-xs darker-text ml-5 mr-1">Copy</Text>
+		<Key symbol={"⌘"} />
+		<Key symbol={"⏎"} />
+		<Text className="text-xs ml-5 mr-1 font-semibold">Paste</Text>
+		<Key symbol={"⏎"} primary />
+	</>
+);
 
 export const SearchWidget: FC = observer(() => {
 	const store = useStore();
@@ -278,6 +331,7 @@ export const SearchWidget: FC = observer(() => {
 	const selectedIndex = store.ui.selectedIndex;
 	const listRef = useRef<LegendListRef | null>(null);
 	const items = store.ui.searchItems;
+	const isEmojiMode = store.ui.isEmojiMode; // Fork
 
 	useEffect(() => {
 		if (focused && items.length && selectedIndex < items.length) {
@@ -334,26 +388,31 @@ export const SearchWidget: FC = observer(() => {
 								<View className="mx-2" />
 							</>
 						)}
-						<Text className="text-xs darker-text mr-1">Translate</Text>
-						<Key symbol={"⇧"} />
-						<Key symbol={"⏎"} />
-						{/* Fork: without results Enter runs the web-search row. (A margin, not an empty
-						    spacer: a recycled one can show a speck of its old background.) */}
-						{!items.length && (
+						{isEmojiMode && <EmojiHints />}
+						{!isEmojiMode && (
+							<>
+								<Text className="text-xs darker-text mr-1">Translate</Text>
+								<Key symbol={"⇧"} />
+								<Key symbol={"⏎"} />
+							</>
+						)}
+						{/* Fork: without results Enter runs the web-search row. (Margins from here on, not
+						    empty spacers: a recycled one can show a speck of its old background.) */}
+						{!items.length && !isEmojiMode && (
 							<>
 								<Text className="text-xs ml-5 mr-1 font-semibold">Search</Text>
 								<Key symbol={"⏎"} primary />
 							</>
 						)}
-						{!!items.length && (
+						{!!items.length && !isEmojiMode && (
 							<>
-								<View className="mx-2" />
-								<Text className="text-xs darker-text mr-1">Browser Search</Text>
+								<Text className="text-xs darker-text ml-5 mr-1">
+									Browser Search
+								</Text>
 								<Key symbol={"⌘"} />
 								<Key symbol={"⏎"} />
-								<View className="mx-2" />
 								<Text
-									className={clsx("text-xs mr-1", {
+									className={clsx("text-xs ml-5 mr-1", {
 										"font-semibold": !!items.length,
 									})}
 								>

@@ -3,6 +3,7 @@ import { Assets } from "assets";
 import { Parser } from "expr-eval";
 import { now } from "lib/clock";
 import { CONSTANTS } from "lib/constants";
+import { getShortcodeQuery } from "lib/emojiSearch";
 import type { EmojiSkinTone } from "lib/emojiSkinTones";
 import { normalizeEmojiSkinTone } from "lib/emojiSkinTones";
 import { solNative } from "lib/SolNative";
@@ -97,6 +98,7 @@ export enum ItemType {
 	TEMPORARY_RESULT = "TEMPORARY_RESULT",
 	BOOKMARK = "BOOKMARK",
 	PREFERENCE_PANE = "PREFERENCE_PANE",
+	EMOJI = "EMOJI", // Fork
 }
 
 export enum ScratchPadColor {
@@ -447,7 +449,27 @@ export const createUIStore = (root: IRootStore) => {
 				...(store.showInAppBrowserBookMarks ? store.bookmarks : []),
 			]);
 		},
+		// Fork: the main search holds a `:shortcode`, so it lists only emoji
+		get isEmojiMode(): boolean {
+			return (
+				store.focusedWidget === Widget.SEARCH &&
+				getShortcodeQuery(store.query) != null
+			);
+		},
 		get items(): Item[] {
+			// Fork
+			if (store.isEmojiMode) {
+				return root.emoji.suggestions.map(
+					({ baseEmoji, emoji, matchedShortcode, description }) => ({
+						id: `emoji:${baseEmoji}`,
+						type: ItemType.EMOJI,
+						icon: emoji,
+						name: `:${matchedShortcode}:`,
+						subName: description,
+					}),
+				);
+			}
+
 			// Fork: matching and order in lib/searchRanking
 			const results = rankItems(
 				store.searchEntries,
@@ -683,7 +705,7 @@ export const createUIStore = (root: IRootStore) => {
 
 			store.calendarTemporarilyVisible = false;
 
-			if (store.focusedWidget === Widget.SEARCH) {
+			if (store.focusedWidget === Widget.SEARCH && !store.isEmojiMode) {
 				const timezoneResult = parseTimezoneConversion(store.query);
 				if (timezoneResult != null) {
 					store.temporaryResult = timezoneResult;
