@@ -13,32 +13,6 @@ emoji, window management, custom scripts and more. This fork does everything the
 version 2.1.365; see the original's [feature list](https://github.com/ospfranco/sol#features) and
 [website](https://sol.ospfranco.com).
 
-## Which one to install
-
-|  | [Original Sol](https://github.com/ospfranco/sol) | This fork |
-| --- | --- | --- |
-| For | Almost everyone | People who want the changes below and don't mind building an app |
-| Install | `brew install --cask sol`, or a [release](https://github.com/ospfranco/sol/releases) | From source, with Xcode |
-| Updates | Automatic | By hand: pull and build again |
-| Stability | Released versions | Whatever is on `main` |
-
-## What's different
-
-- **Calculator and unit conversions read commas and dots in any mix.** `1.234,5 + 1` gives
-  `1235,5` and `1,234.5 + 1` gives `1235.5`: the answer follows the style you typed.
-  ([details](docs/fork/specs/01-calculator-separators.md))
-- **Enter copies only the result.** `2+2` copies `4`, not `4 (2+2)`.
-  ([details](docs/fork/specs/02-copy-only-the-result.md))
-- **No results? Search the web.** Instead of `[ ]` you get a row such as *Search Google for "…"*.
-  ([details](docs/fork/specs/03-no-results-state.md))
-- **Two fixes:** text you type right after reopening Sol is no longer lost, and a crash in the
-  loading bar's animation is gone.
-- **Automatic updates are off**, because they would replace the fork with the original. Crash
-  reporting is off too.
-
-What's planned is in [`docs/fork/specs/`](docs/fork/specs/README.md); the technical list of changes
-is in [`FORK.md`](FORK.md#what-the-fork-changes).
-
 ## Install this fork
 
 You need macOS 14 or later, [Homebrew](https://brew.sh), Xcode, and an Apple account added in Xcode
