@@ -1,4 +1,5 @@
 import { MySwitch } from "components/MySwitch";
+import { solNative } from "lib/SolNative";
 import { observer } from "mobx-react-lite";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useStore } from "store";
@@ -53,6 +54,21 @@ export const Calendars = observer(() => {
 						Calendar access is not granted yet. Enable calendar access in system
 						settings to manage sources.
 					</Text>
+				)}
+				{/* Fork: the only place that asks for access. macOS lists Sol under Calendars in System
+				    Settings only once it has asked. The panel hides, or it would cover the prompt. */}
+				{store.calendar.calendarAuthorizationStatus === "notDetermined" && (
+					<TouchableOpacity
+						className="self-start"
+						onPress={() => {
+							void solNative
+								.requestCalendarAccess()
+								.finally(store.calendar.onShow);
+							solNative.hideWindow();
+						}}
+					>
+						<Text className="text-blue-500 text-xs">Grant calendar access</Text>
+					</TouchableOpacity>
 				)}
 				<View className="flex-row items-center justify-between">
 					<Text className="text-xs text-neutral-500 dark:text-neutral-400">

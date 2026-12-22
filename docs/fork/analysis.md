@@ -125,7 +125,7 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
 | Media key forwarding to Spotify/Apple Music | `MediaKeyForwarder.m`, `SpotifyApplication.h`, `ITunesApplicationApplication.h` |
 | Hyper key (Caps Lock -> Cmd+Ctrl+Opt+Shift) | `HotKeyManager.swift:245-363`, settings |
 | Launch at login | `LaunchAtLogin` SPM (Legacy), `SolNative.swift:203-207` |
-| Onboarding (choose Opt/Ctrl/Cmd+Space) and permissions bar (Accessibility, Calendar, FDA) | `widgets/onboarding.widget.tsx`, `components/PermissionsBar.tsx` |
+| Onboarding (choose Opt/Ctrl/Cmd+Space) and permissions bar (Accessibility; the fork asks for Calendar in Settings → Calendars) | `widgets/onboarding.widget.tsx`, `components/PermissionsBar.tsx` |
 | Auto update (Sparkle) and "Check for Sol updates" | `AppDelegate.swift:25-32,86-89`, `items.tsx:445-452` |
 | Toasts | `ToastManager.swift`, `ToastView.swift` |
 | Reload config from disk | `settings/general.tsx:250-256` -> `ui.reloadJsonConfig` |

@@ -259,22 +259,7 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						}
 
 						case Widget.SEARCH: {
-							if (
-								!root.ui.query &&
-								root.ui.calendarAuthorizationStatus === "notDetermined"
-							) {
-								solNative
-									.requestCalendarAccess()
-									.then(() => {
-										root.ui.getCalendarAccess();
-									})
-									.catch((e) => {
-										root.ui.getCalendarAccess();
-									});
-								solNative.hideWindow();
-								return;
-							}
-
+							// Fork: Enter doesn't ask for calendar access (Settings → Calendars does).
 							if (!root.ui.query && !root.ui.isAccessibilityTrusted) {
 								solNative.requestAccessibilityAccess();
 								solNative.hideWindow();

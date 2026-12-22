@@ -122,7 +122,8 @@ const RenderItem = ({ item }: any) => {
 export const FullCalendar: FC = observer(() => {
 	const store = useStore();
 
-	if (store.ui.calendarAuthorizationStatus !== "authorized") {
+	// Fork: this store's status is read again on every show; ui's only at launch.
+	if (store.calendar.calendarAuthorizationStatus !== "authorized") {
 		return null;
 	}
 
