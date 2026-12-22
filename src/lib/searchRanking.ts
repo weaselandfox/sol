@@ -73,10 +73,9 @@ const isNumber = (value: unknown): value is number =>
 // emoji variation selectors.
 const IGNORED =
 	/[\u0300-\u036f\ufe00-\ufe0f'‘’ʻʼ\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
-// Letters and digits, in any script; everything else separates words. `+` and `#` stay at the
-// end of one (C++, C#).
-const WORD =
-	/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[+#]+(?![\p{L}\p{N}+#]))?/gu;
+// Letters and digits, in any script; everything else separates words. `+` and `#` stay with the
+// word before them, also when more follows (C++, C#, C++20).
+const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*[+#]*/gu;
 
 function toField(value: string): SearchField {
 	const plain = value
