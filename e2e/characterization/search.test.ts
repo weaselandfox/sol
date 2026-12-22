@@ -172,7 +172,7 @@ describe("keyboard navigation", () => {
 	});
 });
 
-// Calendar access is "not determined" in the E2E app: it never asks macOS for it.
+// The E2E app always reports calendar access as not determined (e2e/PROTOCOL.md).
 describe("empty query", () => {
 	test("Sol doesn't ask for calendar access, and Enter does nothing", async () => {
 		await sol().expectElement("search-input", { text: "" });

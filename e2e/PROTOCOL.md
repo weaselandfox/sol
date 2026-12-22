@@ -66,7 +66,7 @@ In test mode the app must:
   window-manager commands, *Hide/Restore Notch*, Do Not Disturb, killing processes, pasting
   or typing into the frontmost app, toasts, modal alerts and file panels, recording a shortcut (a
   session-wide key tap), reloading or restarting itself, the Accessibility prompt
-  (reported as granted; the Calendar prompt is skipped and answered "denied"; the
+  (reported as granted), the Calendar prompt (access is always reported as not determined; the
   location prompt is never reached);
 - never contact a development server (Metro, its `/status` probe, the inspector), even
   one the user runs;
@@ -278,6 +278,7 @@ them (`expectErrors`):
 | `insert` | `text` | Typing into the frontmost app |
 | `toast` | `text`, `variant` | Showing a toast |
 | `requestAccessibilityAccess` | | The Accessibility prompt |
+| `requestCalendarAccess` | | The Calendar prompt |
 | `setGlobalShortcut` | `key` | Registering the global shortcut |
 | `setLaunchAtLogin` | `enabled` | Adding a login item |
 | `setHyperKeyEnabled` | `enabled` | Remapping Caps Lock |

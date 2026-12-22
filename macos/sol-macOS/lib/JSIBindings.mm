@@ -362,6 +362,10 @@ void install(jsi::Runtime &rt,
 
   auto requestCalendarAccess = HOSTFN("requestCalendarAccess", [callInvoker]) {
     return makePromise(rt, callInvoker, [](Deferred deferred) {
+      if ([SolE2E intercept:@"requestCalendarAccess" payload:@{}]) { // Fork: recorded in E2E
+        deferred.resolve();
+        return;
+      }
       [calendarHelper requestCalendarAccess:^{
         deferred.resolve();
       }];

@@ -51,12 +51,14 @@ export const Calendars = observer(() => {
 
 				{!hasCalendarAccess && (
 					<Text className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-						Calendar access is not granted yet. Enable calendar access in system
-						settings to manage sources.
+						Calendar access is not granted yet.
+						{/* Fork: Sol is listed there only once it has asked (the button below). */}
+						{store.calendar.calendarAuthorizationStatus !== "notDetermined" &&
+							" Enable calendar access in system settings to manage sources."}
 					</Text>
 				)}
-				{/* Fork: the only place that asks for access. macOS lists Sol under Calendars in System
-				    Settings only once it has asked. The panel hides, or it would cover the prompt. */}
+				{/* Fork: the only place that asks for access. The panel hides, or it would cover the
+				    macOS prompt. */}
 				{store.calendar.calendarAuthorizationStatus === "notDetermined" && (
 					<TouchableOpacity
 						className="self-start"

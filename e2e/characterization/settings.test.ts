@@ -61,7 +61,7 @@ describe("settings", () => {
 		await sol().waitForText("Grant calendar access");
 		const mark = await sol().effectsMark();
 		await sol().click({ text: "Grant calendar access" });
-		await sol().expectEffects([{ kind: "hide" }], { since: mark });
+		await sol().expectEffects([{ kind: "requestCalendarAccess" }, { kind: "hide" }], { since: mark });
 	});
 
 	test("settings, quick links and the scratchpad survive a relaunch @relaunch", async () => {

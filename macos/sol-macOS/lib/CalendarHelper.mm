@@ -112,6 +112,10 @@
 }
 
 - (NSString *)getCalendarAuthorizationStatus {
+#ifdef SOL_E2E
+  // Fork: the real answer depends on the machine (a child process inherits it from its terminal).
+  return @"notDetermined";
+#endif
   EKAuthorizationStatus status =
       [EKEventStore authorizationStatusForEntityType:EKEntityTypeEvent];
   switch (status) {
