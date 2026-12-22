@@ -26,6 +26,8 @@ export interface Usage {
 }
 
 interface SearchField {
+	/** Lower-case, without accents; symbols included. */
+	plain: string;
 	/** The words with one space in between. */
 	text: string;
 	words: string[];
@@ -67,44 +69,49 @@ const NO_MATCH = Number.POSITIVE_INFINITY;
 const isNumber = (value: unknown): value is number =>
 	typeof value === "number" && Number.isFinite(value);
 
-// Left out of words without splitting them: accents (after NFD), apostrophes and invisible marks.
+// Left out without splitting a word: accents (after NFD), apostrophes, invisible marks and
+// emoji variation selectors.
 const IGNORED =
-	/[\u0300-\u036f'‘’ʼ\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
-// Between words. Not `+` (C++), and `#` only where it doesn't end a word (C#).
-const SEPARATORS = /(?:[\s.\-–—/\\|()[\]{}<>_&:;,!?¡¿@·•…"“”„«»‹›`]|(?<![a-z0-9])#)+/;
+	/[\u0300-\u036f\ufe00-\ufe0f'‘’ʻʼ\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+// Letters and digits, in any script; everything else separates words. `+` and `#` stay at the
+// end of one (C++, C#).
+const WORD =
+	/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[+#]+(?![\p{L}\p{N}+#]))?/gu;
 
-/** Lower-case words without accents. */
-function toWords(value: string) {
-	return value
+function toField(value: string): SearchField {
+	const plain = value
 		.toLowerCase()
 		.normalize("NFD")
 		.replace(IGNORED, "")
-		.split(SEPARATORS)
-		.filter(Boolean);
-}
-
-function toField(value: string): SearchField {
-	const words = toWords(value);
+		.replace(/\s+/g, " ")
+		.trim();
+	const words: string[] = plain.match(WORD) ?? [];
 	return {
+		plain,
 		text: words.join(" "),
 		words,
 		letters: words.join(""),
-		initials: words.map((word) => word[0]).join(""),
+		initials: words.map((word) => [...word][0]).join(""),
 	};
 }
 
 /** Apps get their initials as alias (`updateApps`), which would make those an exact match. */
-function isOwnInitials(alias: string, name: string) {
+function isOwnInitials(alias: SearchField, name: string) {
 	const initials = name.split(" ").map((word) => word.charAt(0));
-	return alias.toLowerCase() === initials.join("").toLowerCase();
+	return alias.letters === toField(initials.join("")).letters;
 }
 
 function toFields({ name, localizedName, alias }: SearchableItem) {
-	const values = new Set<string>();
-	if (name) values.add(name);
-	if (localizedName) values.add(localizedName);
-	if (alias && !isOwnInitials(alias, name ?? "")) values.add(alias);
-	return [...values].map(toField);
+	const fields: SearchField[] = [];
+	if (name) fields.push(toField(name));
+	if (localizedName && localizedName !== name) {
+		fields.push(toField(localizedName));
+	}
+	if (alias) {
+		const field = toField(alias);
+		if (!isOwnInitials(field, name ?? "")) fields.push(field);
+	}
+	return fields;
 }
 
 export function prepareItems<T extends SearchableItem>(
@@ -125,23 +132,40 @@ export function prepareItems<T extends SearchableItem>(
 function shortestSpan(text: string, letters: string) {
 	if (text.includes(letters)) return letters.length;
 
+	const [first, ...rest] = letters; // whole characters, also outside the BMP
 	let shortest = NO_MATCH;
-	let start = text.indexOf(letters[0]);
+	let start = text.indexOf(first);
 	while (start !== -1) {
 		let end = start;
-		for (let i = 1; i < letters.length && end !== -1; i++) {
-			end = text.indexOf(letters[i], end + 1);
+		for (const letter of rest) {
+			end = text.indexOf(letter, end + 1);
+			if (end === -1) break;
 		}
 		if (end === -1) break; // then not from a later start either
 		shortest = Math.min(shortest, end - start + 1);
-		start = text.indexOf(letters[0], start + 1);
+		start = text.indexOf(first, start + 1);
 	}
 	return shortest;
 }
 
+/** For a query without letters or digits (an emoji, say): the name has it as typed. */
+function matchSymbols({ plain }: SearchField, symbols: string) {
+	if (plain === symbols) return EXACT;
+	if (plain.startsWith(symbols)) return PREFIX;
+	if (plain.includes(` ${symbols}`)) return WORD_START;
+	return plain.includes(symbols) ? LOOSE + symbols.length : NO_MATCH;
+}
+
 function matchField(field: SearchField, query: SearchField) {
+	if (query.words.length === 0) return matchSymbols(field, query.plain);
+
 	if (field.text === query.text) return EXACT;
 	if (field.text.startsWith(query.text)) return PREFIX;
+	if (query.words.length === 1) {
+		// "wifi" for "Wi-Fi"
+		if (field.letters === query.text) return EXACT;
+		if (field.letters.startsWith(query.text)) return PREFIX;
+	}
 	if (
 		query.words.every((start) =>
 			field.words.some((word) => word.startsWith(start)),
@@ -213,7 +237,7 @@ export function rankItems<T extends SearchableItem>(
 	now: number,
 ): T[] {
 	const query = toField(rawQuery);
-	if (rawQuery && !query.text) return []; // only spaces or punctuation
+	if (rawQuery && !query.plain) return []; // only spaces
 
 	const ranked: { entry: SearchEntry<T>; match: number; frecency: number }[] =
 		[];

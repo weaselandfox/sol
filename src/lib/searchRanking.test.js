@@ -73,8 +73,10 @@ describe("matching", () => {
 		["lac", "Calendar"], // the wrong order
 		["calendars", "Calendar"],
 		["application", { name: "Safari", type: "APPLICATION" }],
-		["-", "Wi-Fi"],
 		[" ", "Wi-Fi"],
+		["/", "Wi-Fi"],
+		["🚀", "Rocket"],
+		["🚀", "🚁 Helicopter"],
 	]) {
 		test(`"${query}" doesn't find ${JSON.stringify(item)}`, () => {
 			expect(find(query, [item])).toEqual([]);
@@ -97,6 +99,24 @@ describe("matching", () => {
 		["c++", "Learn C++", "Abc++"],
 		["c#", "Learn C#", "Abc#"],
 		["what's", "See what's new", "Somewhat's"],
+		["dd", "Drag + Drop", "Buddy"],
+		["rl", "🚀 Rocket Launch", "Girl"],
+		["rank", "🚀Ranking", "Frank"],
+		["rank", "Sol+Ranking", "Frank"],
+		["rank", "Sol=Ranking", "Frank"],
+		["rank", "*Ranking*", "Frank"],
+		["rank", "Sol~Ranking", "Frank"],
+		["rank", "$Ranking", "Frank"],
+		["rank", "Sol（Ranking", "Frank"],
+		["rank", "Sol#Ranking", "Frank"],
+		["c++", "Learn C++, fast", "Abc++"],
+		["🚀", "🚀", "Go🚀"],
+		["🚀", "Launch 🚀", "Go🚀"],
+		["❤️", "❤ Health", "I❤️NY"], // one with, one without the variation selector
+		["+", "+", "C++"],
+		["календ", "Мой календарь", "Акалендарь"],
+		["мк", "Мой календарь", "Замок"],
+		["電卓", "計算・電卓", "小電卓"],
 	]) {
 		test(`"${query}" is a strong match for ${JSON.stringify(item)}`, () => {
 			const usage = openedDaysAgo({ [loose]: [1, 0] });
@@ -150,6 +170,16 @@ describe("order of items never opened", () => {
 		]);
 	});
 
+	test("one word matches a name without its spaces and hyphens", () => {
+		const items = ["Wifi Explorer", "Wi-Fi", "Reveal Wi-Fi"];
+		expect(find("wifi", items)).toEqual([
+			"Wi-Fi",
+			"Wifi Explorer",
+			"Reveal Wi-Fi",
+		]);
+		expect(find("wif", ["A Wif", "Wi-Fi"])).toEqual(["Wi-Fi", "A Wif"]);
+	});
+
 	test("an alias counts like the name", () => {
 		const items = ["Wifi Explorer", { name: "Reveal Password", alias: "wifi" }];
 		expect(find("wifi", items)).toEqual(["Reveal Password", "Wifi Explorer"]);
@@ -159,6 +189,7 @@ describe("order of items never opened", () => {
 		const items = [
 			{ name: "Visual Studio Code", alias: "vsc" },
 			{ name: "Safari", alias: "s" },
+			{ name: "🚀 Sail", alias: "\ufffds" }, // half an emoji, as it is saved
 			"VSC Helper",
 			"S",
 		];

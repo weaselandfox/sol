@@ -267,6 +267,7 @@ export const createUIStore = (root: IRootStore) => {
 					store.frequencies = jsonConfig.frequencies;
 				if (jsonConfig.selectionTimestamps !== undefined)
 					store.selectionTimestamps = jsonConfig.selectionTimestamps;
+				// Fork: the last 10 openings per item
 				if (jsonConfig.openingTimestamps !== undefined)
 					store.openingTimestamps = readOpeningTimestamps(
 						jsonConfig.openingTimestamps,
