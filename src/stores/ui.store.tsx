@@ -48,12 +48,10 @@ import {
 } from "./persisted-config";
 import {
 	createTextTemporaryResult,
-	fetchFlightInfoFromWeb,
 	formatExpressionResult,
 	type BookmarkNode,
 	getInitials,
 	normalizeCalculatorQuery,
-	parseFlightIdentifier,
 	parseTimezoneConversion,
 	parseUnitConversion,
 	type TemporaryResult,
@@ -586,29 +584,6 @@ export const createUIStore = (root: IRootStore) => {
 				if (unitResult != null) {
 					store.temporaryResult = unitResult;
 					return;
-				}
-
-				const flightIdentifier = parseFlightIdentifier(store.query);
-				if (flightIdentifier != null) {
-					const querySnapshot = store.query;
-					void fetchFlightInfoFromWeb(flightIdentifier)
-						.then((result) => {
-							if (
-								result != null &&
-								store.focusedWidget === Widget.SEARCH &&
-								store.query === querySnapshot
-							) {
-								runInAction(() => {
-									store.temporaryResult = result;
-								});
-							}
-						})
-						.catch((error) => {
-							console.log(
-								`Flight info request failed for ${flightIdentifier}`,
-								error,
-							);
-						});
 				}
 
 				try {
