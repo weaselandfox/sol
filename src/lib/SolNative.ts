@@ -78,7 +78,6 @@ class SolNative extends NativeEventEmitter {
 	updateHotkeys: (v: Record<string, string>) => void;
 	log: (message: string) => void;
 	getApplications: typeof global.__SolProxy.getApplications;
-	setHyperKeyEnabled: (v: boolean) => void;
 	mkdir: typeof global.__SolProxy.mkdir;
 	cp: typeof global.__SolProxy.cp;
 	del: typeof global.__SolProxy.del;
@@ -187,7 +186,6 @@ class SolNative extends NativeEventEmitter {
 		this.updateHotkeys = module.updateHotkeys;
 		this.log = global.__SolProxy.log;
 		this.getApplications = global.__SolProxy.getApplications;
-		this.setHyperKeyEnabled = module.setHyperKeyEnabled;
 		this.createFolderWatcher = global.__SolProxy.createFolderWatcher;
 	}
 }

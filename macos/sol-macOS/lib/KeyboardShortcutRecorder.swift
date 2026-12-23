@@ -5,7 +5,6 @@ class KeyboardShortcutRecorder {
   private var isActive = false
   var onShortcut: (([String]) -> Void)?
   var onCancel: (() -> Void)?
-  private var hyperDown: Bool = false
   private var eventTap: CFMachPort?
   private var runLoopSource: CFRunLoopSource?
 
@@ -75,15 +74,6 @@ class KeyboardShortcutRecorder {
         return nil
       }
 
-      if code == UInt8(kVK_F18) {
-        if type == .keyDown {
-          hyperDown = true
-        } else {
-          hyperDown = false
-        }
-        return nil
-      }
-
       // Convert CGEvent to NSEvent to use our existing parsing logic
       if let nsEvent = NSEvent(cgEvent: event) {
         let keys = keysFrom(event: nsEvent)
@@ -97,13 +87,6 @@ class KeyboardShortcutRecorder {
 
   private func keysFrom(event: NSEvent) -> [String] {
     var keys: [String] = []
-    if hyperDown {
-      keys.append("command")
-      keys.append("option")
-      keys.append("control")
-      keys.append("shift")
-    }
-
     if event.modifierFlags.contains(.command) { keys.append("command") }
     if event.modifierFlags.contains(.option) { keys.append("option") }
     if event.modifierFlags.contains(.control) { keys.append("control") }

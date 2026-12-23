@@ -432,18 +432,4 @@ class SolNative: RCTEventEmitter {
     E2E.recordFromJS(json)
   }
 
-  @objc func setHyperKeyEnabled(_ enabled: Bool) {
-    if E2E.intercept("setHyperKeyEnabled", ["enabled": enabled]) { return }  // Fork: E2E records it
-    if enabled {
-      DispatchQueue.main.async {
-        HotKeyManager.shared.setupCapsLockMonitoring()
-      }
-    } else {
-      DispatchQueue.main.async {
-
-        HotKeyManager.shared.resetCapsLockMonitoring()
-      }
-    }
-  }
-
 }

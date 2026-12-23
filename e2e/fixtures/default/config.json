@@ -2,7 +2,6 @@
   "globalShortcut": "option",
   "launchAtLogin": false,
   "mediaKeyForwardingEnabled": false,
-  "hyperKeyEnabled": false,
   "hasDismissedGettingStarted": true,
   "searchFolders": []
 }

@@ -19,7 +19,6 @@ export const PORTABLE_KEYS = [
 	"shortcuts",
 	"showInAppBrowserBookMarks",
 	"hasDismissedGettingStarted",
-	"hyperKeyEnabled",
 	"customItems",
 	"disabledItemIds",
 ] as const;

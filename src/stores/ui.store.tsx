@@ -200,7 +200,6 @@ export const createUIStore = (root: IRootStore) => {
 						src.showInAppBrowserBookMarks ?? true;
 					store.hasDismissedGettingStarted =
 						src.hasDismissedGettingStarted ?? false;
-					store.hyperKeyEnabled = src.hyperKeyEnabled ?? false;
 					store.disabledItemIds = src.disabledItemIds ?? [];
 
 					// If JSON had portable data, user completed onboarding
@@ -220,7 +219,6 @@ export const createUIStore = (root: IRootStore) => {
 				solNative.setGlobalShortcut(src.globalShortcut);
 				solNative.setShowWindowOn(src.showWindowOn ?? "screenWithFrontmost");
 				solNative.setMediaKeyForwardingEnabled(store.mediaKeyForwardingEnabled);
-				solNative.setHyperKeyEnabled(store.hyperKeyEnabled);
 				solNative.updateHotkeys(toJS(store.shortcuts));
 
 				store.username = solNative.userName();
@@ -283,8 +281,6 @@ export const createUIStore = (root: IRootStore) => {
 				if (jsonConfig.showInAppBrowserBookMarks !== undefined)
 					store.showInAppBrowserBookMarks =
 						jsonConfig.showInAppBrowserBookMarks;
-				if (jsonConfig.hyperKeyEnabled !== undefined)
-					store.hyperKeyEnabled = jsonConfig.hyperKeyEnabled;
 				if (jsonConfig.customItems !== undefined)
 					store.customItems = jsonConfig.customItems;
 				if (jsonConfig.disabledItemIds !== undefined)
@@ -295,7 +291,6 @@ export const createUIStore = (root: IRootStore) => {
 			solNative.setGlobalShortcut(store.globalShortcut);
 			solNative.setShowWindowOn(store.showWindowOn);
 			solNative.setMediaKeyForwardingEnabled(store.mediaKeyForwardingEnabled);
-			solNative.setHyperKeyEnabled(store.hyperKeyEnabled);
 			solNative.updateHotkeys(toJS(store.shortcuts));
 		} finally {
 			isHydrating = false;
@@ -363,7 +358,6 @@ export const createUIStore = (root: IRootStore) => {
 		confirmDialogShown: false,
 		confirmCallback: null as (() => any) | null,
 		confirmTitle: null as string | null,
-		hyperKeyEnabled: false,
 		//    _____                            _           _
 		//   / ____|                          | |         | |
 		//  | |     ___  _ __ ___  _ __  _   _| |_ ___  __| |
@@ -501,10 +495,6 @@ export const createUIStore = (root: IRootStore) => {
 		//    / /\ \ / __| __| |/ _ \| '_ \/ __|
 		//   / ____ \ (__| |_| | (_) | | | \__ \
 		//  /_/    \_\___|\__|_|\___/|_| |_|___/
-		setHyperKeyEnabled: (enabled: boolean) => {
-			store.hyperKeyEnabled = enabled;
-			solNative.setHyperKeyEnabled(enabled);
-		},
 		recordItemSelection: (item: Item) => {
 			const time = now(); // Fork: lib/clock
 			// Fork: the last openings too, for the ranking

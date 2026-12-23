@@ -86,7 +86,6 @@ RCT_EXTERN_METHOD(showWifiQR : (NSString)SSID password : (NSString)password)
 RCT_EXTERN_METHOD(openFilePicker : (RCTPromiseResolveBlock)
                       resolve reject : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(updateHotkeys : (NSDictionary)hotkeys)
-RCT_EXTERN_METHOD(setHyperKeyEnabled : (BOOL)v)
 // Fork: the E2E test bridge (Testing/E2E.swift); no-ops outside the E2E build.
 RCT_EXTERN_METHOD(e2eRespond : (nonnull NSNumber)id json : (NSString)json)
 RCT_EXTERN_METHOD(e2eRecord : (NSString)json)
