@@ -22,8 +22,6 @@ macos/sol-macOS/AppDelegate.swift
 macos/sol-macOS/lib/ApplicationSearcher.swift
 macos/sol-macOS/lib/BookmarkHelper.swift
 macos/sol-macOS/lib/ClipboardHelper.swift
-macos/sol-macOS/lib/DoNotDisturb.swift
-macos/sol-macOS/lib/FileSearchIndex.swift
 macos/sol-macOS/lib/JSIBindings.mm
 macos/sol-macOS/lib/KeyboardShortcutRecorder.swift
 macos/sol-macOS/lib/ShellHelper.swift

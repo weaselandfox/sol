@@ -49,15 +49,12 @@ export const SEARCH_PLACEHOLDER = "Search your mac...";
 
 /**
  * Settings for the first launch (the e2e default fixture's, spelled out): ⌥Space opens the
- * panel; no onboarding (any portable key in config.json skips it), no login item, media keys
- * or file index.
+ * panel; no onboarding (any portable key in config.json skips it), no login item.
  */
 const SOL_CONFIG = {
 	globalShortcut: "option",
 	launchAtLogin: false,
-	mediaKeyForwardingEnabled: false,
 	hasDismissedGettingStarted: true,
-	searchFolders: [],
 };
 
 async function run(cmd: string[], stdin?: string): Promise<string> {
