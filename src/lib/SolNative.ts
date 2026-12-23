@@ -13,17 +13,6 @@ class SolNative extends NativeEventEmitter {
 	>;
 	toggleDarkMode: () => void;
 	executeAppleScript: (source: string) => void;
-	getMediaInfo: () => Promise<
-		| {
-				title: string;
-				artist: string;
-				artwork: string;
-				bundleIdentifier: string;
-				url: string;
-		  }
-		| null
-		| undefined
-	>;
 	setGlobalShortcut: (key: "command" | "option" | "control") => void;
 	requestAccessibilityAccess: () => Promise<void>;
 	setLaunchAtLogin: (v: boolean) => void;
@@ -37,8 +26,6 @@ class SolNative extends NativeEventEmitter {
 	resetWindowSize: typeof global.__SolProxy.resetWindowSize;
 	setWindowHeight: typeof global.__SolProxy.setHeight;
 	setShowWindowOn: (on: "screenWithFrontmost" | "screenWithCursor") => void;
-	useBackgroundOverlay: (v: boolean) => void;
-	toggleDND: () => void;
 	executeBashScript: (script: string) => Promise<void>;
 	showToast: (
 		text: string,
@@ -93,7 +80,6 @@ class SolNative extends NativeEventEmitter {
 		this.executeBashScript = module.executeBashScript;
 		this.executeAppleScript = module.executeAppleScript;
 		this.openWithFinder = module.openWithFinder;
-		this.getMediaInfo = module.getMediaInfo;
 		this.setGlobalShortcut = module.setGlobalShortcut;
 		this.requestAccessibilityAccess = module.requestAccessibilityAccess;
 		this.setLaunchAtLogin = module.setLaunchAtLogin;
@@ -106,7 +92,6 @@ class SolNative extends NativeEventEmitter {
 			module.turnOffHorizontalArrowsListeners;
 		this.setWindowRelativeSize = module.setWindowRelativeSize;
 		this.setWindowHeight = module.setWindowHeight;
-		this.toggleDND = module.toggleDND;
 
 		this.setWindowHeight = global.__SolProxy.setHeight;
 		this.resetWindowSize = global.__SolProxy.resetWindowSize;
@@ -116,7 +101,6 @@ class SolNative extends NativeEventEmitter {
 		};
 		this.typedSinceHide = global.__SolProxy.typedSinceHide;
 		this.setShowWindowOn = module.setShowWindowOn;
-		this.useBackgroundOverlay = module.useBackgroundOverlay;
 
 		this.showToast = (text: string, variant = "success", timeout = 4) =>
 			module.showToast(text, variant, timeout);

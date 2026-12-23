@@ -265,69 +265,6 @@ void install(jsi::Runtime &rt,
     });
   });
 
-  // auto getMediaInfo = HOSTFN("getMediaInfo", 0, [=]) {
-  //   auto promise =
-  //       rt.global()
-  //           .getPropertyAsFunction(rt, "Promise")
-  //           .callAsConstructor(
-  //               rt,
-  //               jsi::Function::createFromHostFunction(
-  //                   rt, jsi::PropNameID::forAscii(rt, "executor"), 2,
-  //                   [=](jsi::Runtime &rt, const jsi::Value &,
-  //                       const jsi::Value *promiseArgs,
-  //                       size_t count) -> jsi::Value {
-  //                     auto resolve =
-  //                         std::make_shared<jsi::Value>(rt, promiseArgs[0]);
-  //                         dispatch_async(dispatch_get_main_queue(), ^{
-
-  //                           [MediaHelper
-  //                            getCurrentMedia:^(
-  //                                             NSDictionary<NSString *,
-  //                                              NSString *> *mediaInfo) {
-  //                                                invoker->invokeAsync([&rt,
-  //                                                mediaInfo, resolve] {
-  //                                                  auto res =
-  //                                                  jsi::Object(rt);
-  //                                                  res.setProperty(
-  //                                                                  rt,
-  //                                                                  "title",
-  //                                                                  std::string([[mediaInfo
-  //                                                                  objectForKey:@"title"]
-  //                                                                               UTF8String]));
-  //                                                  res.setProperty(
-  //                                                                  rt,
-  //                                                                  "artist",
-  //                                                                  std::string([[mediaInfo
-  //                                                                                objectForKey:@"artist"] UTF8String]));
-  //                                                  res.setProperty(
-  //                                                                  rt,
-  //                                                                  "artwork",
-  //                                                                  std::string([[mediaInfo
-  //                                                                                objectForKey:@"artwork"] UTF8String]));
-  //                                                  res.setProperty(
-  //                                                                  rt,
-  //                                                                  "bundleIdentifier",
-  //                                                                  std::string([[mediaInfo
-  //                                                                                objectForKey:@"bundleIdentifier"]
-  //                                                                               UTF8String]));
-  //                                                  res.setProperty(
-  //                                                                  rt,
-  //                                                                  "url",
-  //                                                                  std::string([[mediaInfo
-  //                                                                  objectForKey:@"url"]
-  //                                                                               UTF8String]));
-  //                                                  resolve->asObject(rt).asFunction(rt).call(
-  //                                                                                            rt, std::move(res));
-  //                                                });
-  //                                              }];
-  //                         });
-
-  //                     return {};
-  //                   }));
-
-  //   return promise;
-  // });
-
   auto ls = HOSTFN("ls", []) {
     NSString *path = sol::jsiValueToNSString(rt, arguments[0]);
     NSError *error;
@@ -497,7 +434,6 @@ void install(jsi::Runtime &rt,
   module.setProperty(rt, "hideWindow", std::move(hideWindow));
   module.setProperty(rt, "typedSinceHide", std::move(typedSinceHide));
   module.setProperty(rt, "showWindow", std::move(showWindow));
-  // module.setProperty(rt, "getMediaInfo", std::move(getMediaInfo));
   module.setProperty(rt, "ls", std::move(ls));
   module.setProperty(rt, "exists", std::move(exists));
   module.setProperty(rt, "userName", std::move(userName));

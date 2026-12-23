@@ -120,46 +120,6 @@ class SolNative: RCTEventEmitter {
     resolver(output)
   }
 
-  @objc func getMediaInfo(
-    _ resolve: @escaping RCTPromiseResolveBlock,
-    rejecter _: RCTPromiseRejectBlock
-  ) {
-    MediaHelper.getCurrentMedia(callback: { information in
-      let pathUrl = NSWorkspace.shared
-        .urlForApplication(
-          withBundleIdentifier: information["bundleIdentifier"]! as! String
-        )?
-        .path
-      let imageData =
-        information["kMRMediaRemoteNowPlayingInfoArtworkData"] as? Data
-
-      if imageData == nil {
-        resolve([
-          "title": information["kMRMediaRemoteNowPlayingInfoTitle"],
-          "artist": information["kMRMediaRemoteNowPlayingInfoArtist"],
-          "bundleIdentifier": information["bundleIdentifier"],
-          "url": pathUrl,
-        ])
-      } else {
-        let bitmap = NSBitmapImageRep(data: imageData!)
-        let data = bitmap?.representation(using: .jpeg, properties: [:])
-        let base64 =
-          data != nil
-          ? "data:image/jpeg;base64,"
-            + data!
-            .base64EncodedString() : nil
-        resolve([
-          "title": information["kMRMediaRemoteNowPlayingInfoTitle"],
-          "artist": information["kMRMediaRemoteNowPlayingInfoArtist"],
-          "artwork": base64,
-          "bundleIdentifier": information["bundleIdentifier"],
-          "url": pathUrl,
-        ])
-      }
-
-    })
-  }
-
   @objc func setGlobalShortcut(_ key: String) {
     if E2E.intercept("setGlobalShortcut", ["key": key]) { return }  // Fork: E2E records it
     HotKeyManager.shared.mainHotKey?.isPaused = true
@@ -271,10 +231,6 @@ class SolNative: RCTEventEmitter {
     }
   }
 
-  @objc func toggleDND() {
-    DoNotDisturb.toggle()
-  }
-
   @objc func showToast(_ text: String, variant: String, timeout: NSNumber) {
     // Fork: the E2E build records toasts instead of showing a window on the user's screen.
     if E2E.intercept("toast", ["text": text, "variant": variant]) { return }
@@ -282,10 +238,6 @@ class SolNative: RCTEventEmitter {
       ToastManager.shared.showToast(
         text, variant: variant, timeout: timeout, image: nil)
     }
-  }
-
-  @objc func useBackgroundOverlay(_ v: Bool) {
-    //    appDelegate?.useBackgroundOverlay = v
   }
 
   @objc func showWifiQR(_ SSID: String, password: String) {
