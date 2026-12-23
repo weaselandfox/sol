@@ -46,12 +46,11 @@ Kept small, so upstream merges stay easy:
   every JS bundle, but it stays inert unless the native side reports the E2E build.
   Upstream files get only small hooks marked `// Fork:`:
   - `AppDelegate`, `Panel`, `PanelManager`, `HotKeyManager`, `ClipboardHelper`,
-    `CalendarHelper.mm`, `FileSearchIndex` and `SolNative` (`.swift`, `.mm`): the config root,
+    `FileSearchIndex` and `SolNative` (`.swift`, `.mm`): the config root,
     process isolation, the bridge's events and key delivery;
-  - `WindowManager.sharedInstance`, `NotchHelper`, `ShellHelper`, `DoNotDisturb`,
-    `AccessibilityElement`, `ApplicationSearcher`, `BookmarkHelper`,
-    `KeyboardShortcutRecorder`, `JSIBindings.mm` (`killProcess`, `getWifiPassword`,
-    `getWifiInfo`, the calendar and location access): recorded instead of performed, or read from
+  - `ShellHelper`, `DoNotDisturb`, `ApplicationSearcher`, `BookmarkHelper`,
+    `KeyboardShortcutRecorder`, `JSIBindings.mm` (`getWifiPassword`, `getWifiInfo`,
+    location access): recorded instead of performed, or read from
     the fixture;
   - `index.js` (imports `src/testing/install`), `src/config.ts`
     (no Sentry in E2E), the config root in `src/stores/` (`config.ts`, `scripts.store.tsx`,
@@ -59,7 +58,7 @@ Kept small, so upstream merges stay easy:
     `createItem.widget.tsx` (`Input.tsx` passes `testID` on), and `hydrate` exposed on the UI
     and emoji stores.
 - **Access in one place:** the empty search shows one bar while Sol lacks access it needs
-  (Accessibility, and Calendar while the in-app calendar is on). It opens Settings → Access
+  (Accessibility). It opens Settings → Access
   (`settings/access.tsx`), which lists all access and asks for it. Statuses are read again on
   every show, Location when the page opens. Asking for Accessibility first removes Sol's own entry
   when macOS doesn't accept it (`tccutil`): after a change of signature, such as from upstream's
@@ -69,6 +68,12 @@ Kept small, so upstream merges stay easy:
 - **Emoji by shortcode** ([spec 5](docs/fork/specs/05-emoji-shortcodes.md)): `:thu` in the search
   bar lists emoji with Slack's names. Those come from iamcal's emoji-data (MIT; its notice is in
   `src/lib/slackShortcodes.ts`). Native key events now also say whether ⌥ is held.
+- **Removed features** ([spec 6](docs/fork/specs/06-lean.md)): window management (the 19 *Resize
+  window* and *Move window* commands), the calendar (agenda, meeting links, menu bar event,
+  settings page and access), the scratchpad, *Kill process*, the hyper key and *Hide/Restore
+  Notch*, with their native code. When merging upstream, keep them deleted: take the deletion when
+  upstream changed one of their files, and leave out new code that belongs to them. A command
+  removed later goes in `src/lib/removedCommands.ts`, so a shortcut saved for it is dropped.
 - **Small fixes the tests needed**, useful in every build: time comes from `src/lib/clock.ts`;
   the home directory comes from native instead of `/Users/<name>` (bookmarks, default search
   folders, preference panes); the scripts settings page shows the real scripts folder.

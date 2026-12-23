@@ -25,11 +25,9 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
   | Scripts | `scripts.test.ts` | 3 |
   | Clipboard history | `clipboard.test.ts` | 4 |
   | Emoji picker | `emoji.test.ts` | 5 |
-  | Scratchpad | `scratchpad.test.ts` | 2 |
   | Settings, persisted under the config root (`@relaunch`) | `settings.test.ts` | 3 |
   | File search over a fixture folder | `file-search.test.ts` | 3 |
   | Translate and the flight lookup (replayed network) | `network.test.ts` | 3 |
-  | Window-manager commands (recorded effects) | `window-manager.test.ts` | 3 |
 
 - **Smoke set:** 11 tests tagged `@smoke` (one or more per core area).
   `bun test e2e -t @smoke` takes about 10 s wall time (9.4–9.8 s measured), launches included:
@@ -133,7 +131,7 @@ report, command round trips from `SOL_E2E_TIMINGS` over the same run.
 | `@smoke` set (`bun test e2e -t @smoke`) | 9.6–9.9 s | |
 
 The slowest tests: the `@relaunch` test (1.5 s median: quit and relaunch), and the three
-window-manager tests (0.6–0.9 s: they run 5–7 commands each).
+window-manager tests (since removed, spec 6; 0.6–0.9 s: they run 5–7 commands each).
 
 Earlier burn-ins: 1920 of 1920 (round 1); 949 of 950 (the covered Add folder button, fixed
 with `click`'s retry); and two runs hit by the React Native crash below (1892 of 1900, and

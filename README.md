@@ -9,8 +9,9 @@
 > [build it yourself](#install-this-fork). `brew install --cask sol` does **not** install this fork.
 
 Sol is an open source launcher and command palette for macOS: apps, calculator, clipboard history,
-emoji, window management, custom scripts and more. This fork does everything the original does at
-version 2.1.365; see the original's [feature list](https://github.com/ospfranco/sol#features) and
+emoji, custom scripts and more. This fork does what the original does at version 2.1.365, without
+[a few features](docs/fork/specs/06-lean.md) (among them window management and the calendar); see
+the original's [feature list](https://github.com/ospfranco/sol#features) and
 [website](https://sol.ospfranco.com).
 
 ## Install this fork

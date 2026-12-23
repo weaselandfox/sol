@@ -185,9 +185,8 @@ What was found, on `xcode-27` (macOS 27.0.1):
 - What needs no grant: the global hotkeys (Carbon), showing and hiding the panel, reading
   the general pasteboard; and for the driving side, System Events typing and Accessibility
   reads, `pbcopy`, `pbpaste`, `open` (all pre-granted by the image).
-- Not exercised: the CGEvent **tap** (`HotKeyManager.swift:298`), which serves only the hyper
-  key (Caps Lock); the grant includes Input Monitoring for it, but no test turns the hyper
-  key on (below).
+- The grant includes Input Monitoring, meant for the hyper key's event tap, which spec 6 removed.
+  No test needs that one.
 
 ### The guard: never on a developer's Mac
 
@@ -225,9 +224,8 @@ never run locally.
   wait for the copy without sleeping. The paste itself is the same `pasteToFrontmostApp`
   that Paste as JSON exercises; the history flow stays covered by the contract tests
   (recorded paste).
-- **Inserting an emoji** (`insertToFrontmostApp`, a CGEvent with a Unicode string) and the
-  **hyper key** (an event tap plus `hidutil`, which changes the system keyboard mapping):
-  possible on the runner, but each would be a fifth test for a less central path.
+- **Inserting an emoji** (`insertToFrontmostApp`, a CGEvent with a Unicode string): possible on
+  the runner, but it would be a fifth test for a less central path.
 - **Mouse clicks:** focus loss comes from bringing another app to the front (`open -a
   Finder`, as the Dock or ⌘Tab would), not a click on another window.
 - Release builds, notarization, updates (off in the fork), several screens or Spaces.
