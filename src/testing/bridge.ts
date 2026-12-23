@@ -129,7 +129,6 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 			ui.apps = [];
 			ui.bookmarks = [];
 			ui.translationResults = [];
-			ui.indexedFileResults = [];
 			keystroke.commandPressed = false;
 			keystroke.shiftPressed = false;
 			keystroke.controlPressed = false;
@@ -141,7 +140,6 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 		clipboard.setSaveHistory(false);
 		clipboard.deleteAllItems();
 		const { solNative } = require("lib/SolNative");
-		solNative.clearIndex();
 		await solNative.securelyRetrieve("@sol.e2e_reset_fence");
 		await settle();
 		return {};
@@ -159,13 +157,6 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 		clipboard.setSaveHistory(clipboardState?.saveHistory ?? false);
 		clipboard.deleteAllItems(); // a copy the poller reported just before the reset
 		scripts.loadScripts();
-		// As at launch: index the search folders (resetBegin emptied the index). indexPaths
-		// resolves once the work is queued on the index's serial queue (it hops through a
-		// global queue first); the sync check then waits on that queue until indexing is done.
-		if (ui.searchFolders.length > 0) {
-			await solNative.indexPaths(toJS(ui.searchFolders));
-			solNative.hasIndexedContent();
-		}
 		ui.updateApps(await solNative.getApplications());
 		await ui.readPermissions(); // e2e/permissions.json
 		await ui.getBookmarks();

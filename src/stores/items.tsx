@@ -168,16 +168,6 @@ export function createBaseItems(store: IRootStore) {
 			preventClose: true,
 		},
 		{
-			id: "file_search",
-			icon: "📁",
-			name: "File Search",
-			type: ItemType.CONFIGURATION,
-			callback: () => {
-				store.ui.showFileSearch();
-			},
-			preventClose: true,
-		},
-		{
 			id: "downloads_folder",
 			IconComponent: (...props: any[]) => (
 				<FileIcon {...props} url="~/Downloads" className="w-6 h-6" />

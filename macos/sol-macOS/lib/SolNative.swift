@@ -60,7 +60,6 @@ class SolNative: RCTEventEmitter {
       "onHide",
       "onTextCopied",
       "onFileCopied",
-      "onFileSearch",
       "hotkey",
       "applicationsChanged",
       "e2eRequest",  // Fork: the E2E test bridge's requests to JS (src/testing/)
@@ -275,10 +274,6 @@ class SolNative: RCTEventEmitter {
     }
   }
 
-  @objc func openFinderAt(_ path: String) {
-    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
-  }
-
   @objc func setShowWindowOn(_ on: String) {
     switch on {
     case "screenWithFrontmost":
@@ -392,24 +387,6 @@ class SolNative: RCTEventEmitter {
   @objc func setMediaKeyForwardingEnabled(_ v: Bool) {
     DispatchQueue.main.async {
       self.appDelegate?.setMediaKeyForwardingEnabled(v)
-    }
-  }
-
-  @objc func openFilePicker(
-    _ resolve: @escaping RCTPromiseResolveBlock,
-    reject: @escaping RCTPromiseRejectBlock
-  ) {
-    DispatchQueue.main.async {
-      let panel = NSOpenPanel()
-      panel.allowsMultipleSelection = false
-      panel.canChooseDirectories = true
-      panel.canChooseFiles = false
-      if panel.runModal() == .OK {
-        let fileName = panel.url?.absoluteString
-        resolve(fileName)
-      } else {
-        reject(nil, nil, nil)
-      }
     }
   }
 

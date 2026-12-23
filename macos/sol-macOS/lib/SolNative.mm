@@ -54,7 +54,6 @@ RCT_EXTERN_METHOD(turnOnHorizontalArrowsListeners)
 RCT_EXTERN_METHOD(turnOffHorizontalArrowsListeners)
 RCT_EXTERN_METHOD(checkForUpdates)
 RCT_EXTERN_METHOD(setWindowRelativeSize : (nonnull NSNumber)relative)
-RCT_EXTERN_METHOD(openFinderAt : (NSString)path)
 RCT_EXTERN_METHOD(setShowWindowOn : (NSString)on)
 RCT_EXTERN_METHOD(useBackgroundOverlay : (BOOL)v)
 RCT_EXTERN_METHOD(toggleDND)
@@ -82,8 +81,6 @@ RCT_EXPORT_METHOD(restart) {
   }
 }
 RCT_EXTERN_METHOD(showWifiQR : (NSString)SSID password : (NSString)password)
-RCT_EXTERN_METHOD(openFilePicker : (RCTPromiseResolveBlock)
-                      resolve reject : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(updateHotkeys : (NSDictionary)hotkeys)
 // Fork: the E2E test bridge (Testing/E2E.swift); no-ops outside the E2E build.
 RCT_EXTERN_METHOD(e2eRespond : (nonnull NSNumber)id json : (NSString)json)

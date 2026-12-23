@@ -38,13 +38,6 @@ class SolNative extends NativeEventEmitter {
 	setWindowRelativeSize: (relativeSize: number) => void;
 	resetWindowSize: typeof global.__SolProxy.resetWindowSize;
 	setWindowHeight: typeof global.__SolProxy.setHeight;
-	openFinderAt: (path: string) => void;
-	searchFilesIndexed: typeof global.__SolProxy.searchFilesIndexed;
-	hasIndexedContent: typeof global.__SolProxy.hasIndexedContent;
-	indexPaths: typeof global.__SolProxy.indexPaths;
-	startWatchingPaths: typeof global.__SolProxy.startWatchingPaths;
-	removeIndexedPath: typeof global.__SolProxy.removeIndexedPath;
-	clearIndex: typeof global.__SolProxy.clearIndex;
 	setShowWindowOn: (on: "screenWithFrontmost" | "screenWithCursor") => void;
 	useBackgroundOverlay: (v: boolean) => void;
 	toggleDND: () => void;
@@ -71,7 +64,6 @@ class SolNative extends NativeEventEmitter {
 	getWifiPassword: typeof global.__SolProxy.getWifiPassword;
 	getWifiInfo: typeof global.__SolProxy.getWifiInfo;
 	restart: () => void;
-	openFilePicker: () => Promise<string | null>;
 	showWindow: typeof global.__SolProxy.showWindow;
 	showWifiQR: (ssid: string, password: string) => void;
 	updateHotkeys: (v: Record<string, string>) => void;
@@ -121,14 +113,7 @@ class SolNative extends NativeEventEmitter {
 		this.checkForUpdates = module.checkForUpdates;
 		this.setWindowRelativeSize = module.setWindowRelativeSize;
 		this.setWindowHeight = module.setWindowHeight;
-		this.openFinderAt = module.openFinderAt;
 		this.toggleDND = module.toggleDND;
-		this.searchFilesIndexed = global.__SolProxy.searchFilesIndexed;
-		this.hasIndexedContent = global.__SolProxy.hasIndexedContent;
-		this.indexPaths = global.__SolProxy.indexPaths;
-		this.startWatchingPaths = global.__SolProxy.startWatchingPaths;
-		this.removeIndexedPath = global.__SolProxy.removeIndexedPath;
-		this.clearIndex = global.__SolProxy.clearIndex;
 
 		this.setWindowHeight = global.__SolProxy.setHeight;
 		this.resetWindowSize = global.__SolProxy.resetWindowSize;
@@ -177,7 +162,6 @@ class SolNative extends NativeEventEmitter {
 
 		this.restart = module.restart;
 
-		this.openFilePicker = module.openFilePicker;
 		this.showWindow = global.__SolProxy.showWindow;
 
 		this.showWifiQR = module.showWifiQR;

@@ -709,12 +709,9 @@
       round(counters())
     }
 
-    /// Files the bridge and the driver own survive a reset, and so does the file index's
-    /// open database (JS clears the index instead); everything else in the config root is
-    /// the app's and goes. The directories the app creates at launch are made again.
-    private static let kept: Set<String> = [
-      "e2e-bridge.json", "app.log", "app.err.log", "Application Support",
-    ]
+    /// Files the bridge and the driver own survive a reset; everything else in the config
+    /// root is the app's and goes. The directories the app creates at launch are made again.
+    private static let kept: Set<String> = ["e2e-bridge.json", "app.log", "app.err.log"]
     private static let madeAtLaunch = ["scripts", "images_pasteboard"]
 
     private func replaceConfigRoot(fixture: String?, files: [String: String]) throws {

@@ -107,24 +107,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 
 					root.ui.setHistoryPointer(0);
 					switch (root.ui.focusedWidget) {
-						case Widget.FILE_SEARCH: {
-							const file = root.ui.files[root.ui.selectedIndex];
-							if (file?.url) {
-								if (shift) {
-									const filePath = file.url;
-									const directoryPath = filePath.substring(
-										0,
-										filePath.lastIndexOf("/"),
-									);
-									solNative.openFinderAt(directoryPath);
-								} else {
-									solNative.openFile(file.url);
-									solNative.hideWindow();
-								}
-							}
-							break;
-						}
-
 						case Widget.CLIPBOARD: {
 							if (root.clipboard.clipboardItems.length === 0) {
 								return;
@@ -554,14 +536,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						case Widget.TRANSLATION: {
 							const modulo = root.ui.thirdTranslationLanguage !== null ? 3 : 2;
 							root.ui.selectedIndex = (root.ui.selectedIndex + 1) % modulo;
-							break;
-						}
-
-						case Widget.FILE_SEARCH: {
-							root.ui.selectedIndex = Math.min(
-								root.ui.selectedIndex + 1,
-								root.ui.files.length - 1,
-							);
 							break;
 						}
 					}

@@ -7,7 +7,6 @@ import {Widget} from 'stores/ui.store'
 import {ClipboardWidget} from 'widgets/clipboard.widget'
 import {CreateItemWidget} from 'widgets/createItem.widget'
 import {EmojisWidget} from 'widgets/emojis.widget'
-import {FileSearchWidget} from 'widgets/fileSearch.widget'
 import {OnboardingWidget} from 'widgets/onboarding.widget'
 import {SearchWidget} from 'widgets/search.widget'
 import {SettingsWidget} from 'widgets/settings.widget'
@@ -28,13 +27,6 @@ export const RootContainer = observer(() => {
     </View>
   )
 
-  if (widget === Widget.FILE_SEARCH) {
-    subWindow = (
-      <View className="fullWindow">
-        <FileSearchWidget />
-      </View>
-    )
-  }
   if (widget === Widget.CLIPBOARD) {
     subWindow = (
       <View className="fullWindow">

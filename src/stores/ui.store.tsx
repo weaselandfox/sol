@@ -64,7 +64,6 @@ const exprParser = new Parser();
 
 let onShowListener: EmitterSubscription | undefined;
 let onHideListener: EmitterSubscription | undefined;
-let onFileSearchListener: EmitterSubscription | undefined;
 let onHotkeyListener: EmitterSubscription | undefined;
 let onAppsChangedListener: EmitterSubscription | undefined;
 let appareanceListener: NativeEventSubscription | undefined;
@@ -84,11 +83,9 @@ export enum Widget {
 	GOOGLE_MAP = "GOOGLE_MAP",
 	EMOJIS = "EMOJIS",
 	CLIPBOARD = "CLIPBOARD",
-	FILE_SEARCH = "FILE_SEARCH",
 }
 
 export enum ItemType {
-	FILE = "FILE",
 	APPLICATION = "APPLICATION",
 	CONFIGURATION = "CONFIGURATION",
 	CUSTOM = "CUSTOM",
@@ -101,14 +98,6 @@ export enum ItemType {
 
 // Fork: the home directory from native, not /Users/<name> (a fixture's in the E2E build).
 const home = solNative.homeDirectory;
-const defaultSearchFolders = [
-	`${home}/Downloads`,
-	`${home}/Documents`,
-	`${home}/Desktop`,
-	`${home}/Pictures`,
-	`${home}/Movies`,
-	`${home}/Music`,
-];
 
 export type UIStore = ReturnType<typeof createUIStore>;
 
@@ -190,7 +179,6 @@ export const createUIStore = (root: IRootStore) => {
 					store.launchAtLogin = src.launchAtLogin ?? true;
 					store.mediaKeyForwardingEnabled =
 						src.mediaKeyForwardingEnabled ?? true;
-					store.searchFolders = src.searchFolders ?? defaultSearchFolders;
 					store.searchEngine = src.searchEngine ?? "google";
 					store.emojiSkinTone = normalizeEmojiSkinTone(src.emojiSkinTone);
 					store.customSearchUrl =
@@ -269,8 +257,6 @@ export const createUIStore = (root: IRootStore) => {
 				if (jsonConfig.mediaKeyForwardingEnabled !== undefined)
 					store.mediaKeyForwardingEnabled =
 						jsonConfig.mediaKeyForwardingEnabled;
-				if (jsonConfig.searchFolders !== undefined)
-					store.searchFolders = jsonConfig.searchFolders;
 				if (jsonConfig.searchEngine !== undefined)
 					store.searchEngine = jsonConfig.searchEngine;
 				store.emojiSkinTone = normalizeEmojiSkinTone(jsonConfig.emojiSkinTone);
@@ -327,8 +313,6 @@ export const createUIStore = (root: IRootStore) => {
 		editingCustomItem: null as Item | null,
 		apps: [] as Item[],
 		isLoading: false,
-		isIndexing: false,
-		indexedFileResults: [] as Item[],
 		translationResults: [] as string[],
 		frequencies: {} as Record<string, number>,
 		selectionTimestamps: {} as Record<string, number>,
@@ -346,7 +330,6 @@ export const createUIStore = (root: IRootStore) => {
 		history: [] as string[],
 		historyPointer: 0,
 		recalledQuery: null as string | null, // Fork: what Up last put in the search
-		searchFolders: [] as string[],
 		shortcuts: defaultShortcuts as Record<string, string>,
 		showInAppBrowserBookMarks: true,
 		hasDismissedGettingStarted: false,
@@ -366,31 +349,6 @@ export const createUIStore = (root: IRootStore) => {
 		//   \_____\___/|_| |_| |_| .__/ \__,_|\__\___|\__,_|
 		//                        | |
 		//                        |_|
-		get files(): Item[] {
-			return store.indexedFileResults;
-		},
-		runFileSearch: async (query: string) => {
-			if (!query || store.focusedWidget !== Widget.FILE_SEARCH) {
-				runInAction(() => {
-					store.indexedFileResults = [];
-					store.isLoading = false;
-				});
-				return;
-			}
-			runInAction(() => {
-				store.isLoading = true;
-			});
-			const results = await solNative.searchFilesIndexed(query);
-			runInAction(() => {
-				store.indexedFileResults = results.map((f) => ({
-					id: f.path,
-					type: ItemType.FILE,
-					name: f.name,
-					url: f.path,
-				}));
-				store.isLoading = false;
-			});
-		},
 		// Fork: everything the main list searches, prepared again only when an item changes.
 		get searchEntries(): SearchEntry<Item>[] {
 			return prepareItems([
@@ -813,7 +771,6 @@ export const createUIStore = (root: IRootStore) => {
 		cleanUp: () => {
 			onShowListener?.remove();
 			onHideListener?.remove();
-			onFileSearchListener?.remove();
 			onHotkeyListener?.remove();
 			onAppsChangedListener?.remove();
 			appareanceListener?.remove();
@@ -854,7 +811,7 @@ export const createUIStore = (root: IRootStore) => {
 
 			const safariBookmarks = await store.getSafariBookmarks();
 
-			// Fork: under the home directory from native (see defaultSearchFolders).
+			// Fork: under the home directory from native (see `home`).
 			const sources = [
 				{ id: "brave", favicon: Assets.Brave, path: `${home}/Library/Application Support/BraveSoftware/Brave-Browser/Default/Bookmarks` },
 				{ id: "chrome", favicon: Assets.Chrome, path: `${home}/Library/Application Support/Google/Chrome/Default/Bookmarks` },
@@ -996,39 +953,6 @@ export const createUIStore = (root: IRootStore) => {
 				return;
 			}
 			store.historyPointer = pointer;
-		},
-
-		showFileSearch: () => {
-			store.focusWidget(Widget.FILE_SEARCH);
-			store.query = "";
-		},
-
-		addSearchFolder: (folder: string) => {
-			store.searchFolders.push(folder);
-			store.isIndexing = true;
-			void solNative.indexPaths([folder]).then(() => {
-				runInAction(() => {
-					store.isIndexing = false;
-				});
-			});
-		},
-
-		removeSearchFolder: (folder: string) => {
-			store.searchFolders = store.searchFolders.filter((f) => f !== folder);
-			void solNative.removeIndexedPath(folder);
-		},
-
-		reindexAll: () => {
-			solNative.clearIndex();
-			if (store.searchFolders.length === 0) return;
-			runInAction(() => {
-				store.isIndexing = true;
-			});
-			void solNative.indexPaths(toJS(store.searchFolders)).then(() => {
-				runInAction(() => {
-					store.isIndexing = false;
-				});
-			});
 		},
 
 		setSearchEngine: (engine: SearchEngine) => {
@@ -1215,22 +1139,6 @@ export const createUIStore = (root: IRootStore) => {
 			persistToJson();
 		});
 		store.readPermissions(); // Fork
-
-		if (store.searchFolders.length > 0) {
-			if (!solNative.hasIndexedContent()) {
-				runInAction(() => {
-					store.isIndexing = true;
-				});
-				void solNative.indexPaths(toJS(store.searchFolders)).then(() => {
-					runInAction(() => {
-						store.isIndexing = false;
-					});
-				});
-			} else {
-				// DB already populated — just start watching for changes
-				solNative.startWatchingPaths(toJS(store.searchFolders));
-			}
-		}
 	});
 
 	appareanceListener = Appearance.addChangeListener(store.onColorSchemeChange);

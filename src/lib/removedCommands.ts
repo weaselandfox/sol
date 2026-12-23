@@ -31,6 +31,8 @@ const REMOVED_COMMANDS = new Set([
 	"process_manager",
 	// Hide/Restore Notch
 	"hide_notch",
+	// File search
+	"file_search",
 ]);
 
 /** The shortcuts without those of removed commands. */

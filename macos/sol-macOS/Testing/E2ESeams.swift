@@ -14,7 +14,6 @@
       E2EAppleScript.install()
       E2ENetwork.install()
       E2EAlerts.install()
-      E2EFilePanels.install()
       E2EDevServer.install()
       E2EProcessSignals.install()
       E2ETermination.install()
@@ -59,11 +58,11 @@
     }
   }
 
-  // MARK: - Opening URLs, files and apps, revealing in Finder
+  // MARK: - Opening URLs, files and apps
 
   /// `NSWorkspace` is where every "open" ends up: React Native's `Linking.openURL`,
-  /// `SolNative.openFile` (apps and files), `openWithFinder` and `openFinderAt`. Each is
-  /// recorded and reported as done.
+  /// `SolNative.openFile` (apps and files) and `openWithFinder`. Each is recorded and
+  /// reported as done.
   enum E2EWorkspace {
     static func install() {
       let ws: AnyClass = NSWorkspace.self
@@ -80,12 +79,6 @@
       E2ESeams.exchange(
         ws, "openApplicationAtURL:configuration:completionHandler:",
         #selector(NSWorkspace.e2e_openApplication(at:configuration:completionHandler:)))
-      E2ESeams.exchange(
-        ws, "selectFile:inFileViewerRootedAtPath:",
-        #selector(NSWorkspace.e2e_selectFile(_:inFileViewerRootedAtPath:)))
-      E2ESeams.exchange(
-        ws, "activateFileViewerSelectingURLs:",
-        #selector(NSWorkspace.e2e_activateFileViewerSelecting(_:)))
     }
   }
 
@@ -129,15 +122,6 @@
     ) {
       E2E.record("openApp", ["path": app.path])
       completionHandler?(nil, nil)
-    }
-
-    @objc func e2e_selectFile(_ path: String?, inFileViewerRootedAtPath root: String) -> Bool {
-      E2E.record("revealInFinder", ["path": path ?? root])
-      return true
-    }
-
-    @objc func e2e_activateFileViewerSelecting(_ urls: [URL]) {
-      for url in urls { E2E.record("revealInFinder", ["path": url.path]) }
     }
   }
 
@@ -200,25 +184,6 @@
   extension NSApplication {
     @objc func e2e_terminate(_ sender: Any?) {
       E2E.record("quit")
-    }
-  }
-
-  // MARK: - File panels
-
-  /// An open or save panel run modally would also put a window on the user's screen and
-  /// block the main thread: it is recorded and answered as cancelled. NSOpenPanel is
-  /// replaced too, in case it has its own `runModal`.
-  enum E2EFilePanels {
-    static func install() {
-      for cls in [NSSavePanel.self, NSOpenPanel.self] {
-        E2ESeams.replace(
-          NSStringFromClass(cls), "runModal", classMethod: false, types: "q@:",
-          block: { (panel: NSSavePanel) -> Int in
-            E2E.record(
-              "filePicker", ["panel": panel is NSOpenPanel ? "open" : "save", "message": panel.message ?? ""])
-            return NSApplication.ModalResponse.cancel.rawValue
-          } as @convention(block) (NSSavePanel) -> Int)
-      }
     }
   }
 

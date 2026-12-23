@@ -27,14 +27,6 @@ declare const global: {
 		resetWindowSize: () => void;
 		hideWindow: (emptyField: boolean, keepTyped: boolean) => void;
 		typedSinceHide: () => boolean; // Fork
-		searchFilesIndexed: (
-			query: string,
-		) => Promise<{ name: string; path: string; isFolder: boolean }[]>;
-		hasIndexedContent: () => boolean;
-		indexPaths: (paths: string[]) => Promise<void>;
-		startWatchingPaths: (paths: string[]) => void;
-		removeIndexedPath: (path: string) => Promise<void>;
-		clearIndex: () => void;
 		getLocationAuthorizationStatus: () => LocationAuthorizationStatus;
 		requestLocationAccess: () => Promise<void>;
 		ls: (path: string) => string[];

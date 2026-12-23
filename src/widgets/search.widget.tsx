@@ -272,16 +272,6 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 					</Text>
 				)}
 
-				{item.type === ItemType.FILE && !!item.url && (
-					<Text
-						className={clsx("darker-text text-xs", {
-							"text-white dark:text-white": isActive,
-						})}
-					>
-						{item.url.slice(0, 45)}
-					</Text>
-				)}
-
 				{!!store.ui.shortcuts[item.id] && (
 					<View className="flex-row gap-1 items-center">
 						{renderToKeys(store.ui.shortcuts[item.id])}

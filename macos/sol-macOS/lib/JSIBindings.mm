@@ -265,94 +265,6 @@ void install(jsi::Runtime &rt,
     });
   });
 
-  auto hasIndexedContent = HOSTFN("hasIndexedContent", []) {
-    BOOL result = [FileSearchIndexObjC.shared hasIndexedContent];
-    return jsi::Value(rt, (bool)result);
-  });
-
-  auto startWatchingPaths = HOSTFN("startWatchingPaths", []) {
-    auto paths = arguments[0].asObject(rt).asArray(rt);
-    NSMutableArray *pathsArray = [NSMutableArray array];
-    for (size_t i = 0; i < paths.size(rt); i++) {
-      auto path = paths.getValueAtIndex(rt, i).asString(rt).utf8(rt);
-      [pathsArray addObject:[NSString stringWithUTF8String:path.c_str()]];
-    }
-    [FileSearchIndexObjC.shared startWatchingPaths:pathsArray];
-    return jsi::Value::undefined();
-  });
-
-  auto removeIndexedPath = HOSTFN("removeIndexedPath", [callInvoker]) {
-    auto path = arguments[0].asString(rt).utf8(rt);
-    NSString *pathStr = [NSString stringWithUTF8String:path.c_str()];
-
-    return makePromise(rt, callInvoker, [pathStr](Deferred deferred) {
-      dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        [FileSearchIndexObjC.shared removeIndexedPath:pathStr];
-        deferred.resolve();
-      });
-    });
-  });
-
-  auto clearIndex = HOSTFN("clearIndex", []) {
-    [FileSearchIndexObjC.shared clearIndex];
-    return jsi::Value::undefined();
-  });
-
-  auto searchFilesIndexed = HOSTFN("searchFilesIndexed", [callInvoker]) {
-    auto query = arguments[0].asString(rt).utf8(rt);
-
-    if (query.empty()) {
-      return makePromise(rt, callInvoker, [](Deferred deferred) {
-        deferred.resolve([](jsi::Runtime &rt) { return jsi::Value(rt, jsi::Array(rt, 0)); });
-      });
-    }
-
-    NSString *queryStr = [NSString stringWithUTF8String:query.c_str()];
-
-    return makePromise(rt, callInvoker, [queryStr](Deferred deferred) {
-      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSArray *results = [FileSearchIndexObjC.shared searchFilesWithQuery:queryStr];
-
-        deferred.resolve([results](jsi::Runtime &rt) {
-          auto arr_res = jsi::Array(rt, results.count);
-          for (size_t i = 0; i < results.count; i++) {
-            NSDictionary *result = results[i];
-            auto obj = jsi::Object(rt);
-            obj.setProperty(rt, "name", jsi::String::createFromUtf8(rt, [result[@"name"] UTF8String]));
-            obj.setProperty(rt, "path", jsi::String::createFromUtf8(rt, [result[@"path"] UTF8String]));
-            obj.setProperty(rt, "isFolder", (bool)[result[@"is_folder"] boolValue]);
-            arr_res.setValueAtIndex(rt, i, std::move(obj));
-          }
-          return jsi::Value(rt, arr_res);
-        });
-      });
-    });
-  });
-
-  auto indexPaths = HOSTFN("indexPaths", [callInvoker]) {
-    auto paths = arguments[0].asObject(rt).asArray(rt);
-
-    NSMutableArray *pathsArray = [NSMutableArray array];
-    for (size_t i = 0; i < paths.size(rt); i++) {
-      auto path = paths.getValueAtIndex(rt, i).asString(rt).utf8(rt);
-      [pathsArray addObject:[NSString stringWithUTF8String:path.c_str()]];
-    }
-
-    return makePromise(rt, callInvoker, [pathsArray](Deferred deferred) {
-      dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        @try {
-          [FileSearchIndexObjC.shared indexPathsWith:pathsArray];
-          deferred.resolve();
-        } @catch (NSException *exception) {
-          NSString *errorMessage =
-              [NSString stringWithFormat:@"Failed to index paths: %@",
-                                         [exception reason]];
-          deferred.reject([errorMessage UTF8String]);
-        }
-      });
-    });
-  });
-
   // auto getMediaInfo = HOSTFN("getMediaInfo", 0, [=]) {
   //   auto promise =
   //       rt.global()
@@ -586,12 +498,6 @@ void install(jsi::Runtime &rt,
   module.setProperty(rt, "typedSinceHide", std::move(typedSinceHide));
   module.setProperty(rt, "showWindow", std::move(showWindow));
   // module.setProperty(rt, "getMediaInfo", std::move(getMediaInfo));
-  module.setProperty(rt, "searchFilesIndexed", std::move(searchFilesIndexed));
-  module.setProperty(rt, "hasIndexedContent", std::move(hasIndexedContent));
-  module.setProperty(rt, "startWatchingPaths", std::move(startWatchingPaths));
-  module.setProperty(rt, "removeIndexedPath", std::move(removeIndexedPath));
-  module.setProperty(rt, "clearIndex", std::move(clearIndex));
-  module.setProperty(rt, "indexPaths", std::move(indexPaths));
   module.setProperty(rt, "ls", std::move(ls));
   module.setProperty(rt, "exists", std::move(exists));
   module.setProperty(rt, "userName", std::move(userName));

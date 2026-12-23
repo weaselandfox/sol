@@ -43,15 +43,6 @@ enum E2E {
     #endif
   }()
 
-  /// Application Support directory: the real one normally, under the config root in E2E.
-  static func applicationSupportPath(_ real: String) -> String {
-    #if SOL_E2E
-      return configRoot.appendingPathComponent("Application Support").path
-    #else
-      return real
-    #endif
-  }
-
   /// The user's Library directory: the real one normally, the fixture home's in E2E.
   static func libraryDirectory(_ real: URL) -> URL {
     #if SOL_E2E
