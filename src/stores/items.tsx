@@ -168,16 +168,6 @@ export function createBaseItems(store: IRootStore) {
 			preventClose: true,
 		},
 		{
-			id: "process_manager",
-			icon: "🔫",
-			name: "Kill process",
-			type: ItemType.CONFIGURATION,
-			callback: () => {
-				store.ui.showProcessManager();
-			},
-			preventClose: true,
-		},
-		{
 			id: "file_search",
 			icon: "📁",
 			name: "File Search",

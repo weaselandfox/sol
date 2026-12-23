@@ -84,7 +84,6 @@ export enum Widget {
 	GOOGLE_MAP = "GOOGLE_MAP",
 	EMOJIS = "EMOJIS",
 	CLIPBOARD = "CLIPBOARD",
-	PROCESSES = "PROCESSES",
 	FILE_SEARCH = "FILE_SEARCH",
 }
 
@@ -113,11 +112,7 @@ const defaultSearchFolders = [
 
 export type UIStore = ReturnType<typeof createUIStore>;
 
-const itemsThatShouldShowWindow = [
-	"emoji_picker",
-	"clipboard_manager",
-	"process_manager",
-];
+const itemsThatShouldShowWindow = ["emoji_picker", "clipboard_manager"];
 
 export const createUIStore = (root: IRootStore) => {
 	// Guards against spurious writes during hydrate/reload
@@ -849,10 +844,6 @@ export const createUIStore = (root: IRootStore) => {
 			} else {
 				store.focusWidget(Widget.CLIPBOARD);
 			}
-		},
-		showProcessManager: () => {
-			store.query = "";
-			store.focusWidget(Widget.PROCESSES);
 		},
 		setLaunchAtLogin: (v: boolean) => {
 			store.launchAtLogin = v;

@@ -9,7 +9,6 @@ import {CreateItemWidget} from 'widgets/createItem.widget'
 import {EmojisWidget} from 'widgets/emojis.widget'
 import {FileSearchWidget} from 'widgets/fileSearch.widget'
 import {OnboardingWidget} from 'widgets/onboarding.widget'
-import {ProcessesWidget} from 'widgets/processes.widget'
 import {SearchWidget} from 'widgets/search.widget'
 import {SettingsWidget} from 'widgets/settings.widget'
 import {TranslationWidget} from 'widgets/translation.widget'
@@ -80,14 +79,6 @@ export const RootContainer = observer(() => {
     subWindow = (
       <View className="fullWindow">
         <SettingsWidget />
-      </View>
-    )
-  }
-
-  if (widget === Widget.PROCESSES) {
-    subWindow = (
-      <View className="fullWindow">
-        <ProcessesWidget />
       </View>
     )
   }

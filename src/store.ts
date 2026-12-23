@@ -8,10 +8,6 @@ import {
 	type KeystrokeStore,
 } from "stores/keystroke.store";
 import { createUIStore, type UIStore } from "./stores/ui.store";
-import {
-	type ProcessesStore,
-	createProcessesStore,
-} from "stores/processes.store";
 import { type EmojiStore, createEmojiStore } from "stores/emoji.store";
 import { type ScriptsStore, createScriptsStore } from "stores/scripts.store";
 
@@ -19,7 +15,6 @@ export interface IRootStore {
 	ui: UIStore;
 	clipboard: ClipboardStore;
 	keystroke: KeystrokeStore;
-	processes: ProcessesStore;
 	emoji: EmojiStore;
 	scripts: ScriptsStore;
 	cleanUp: () => void;
@@ -31,7 +26,6 @@ const createRootStore = (): IRootStore => {
 	store.ui = createUIStore(store);
 	store.clipboard = createClipboardStore(store);
 	store.keystroke = createKeystrokeStore(store);
-	store.processes = createProcessesStore(store);
 	store.scripts = createScriptsStore(store);
 	store.emoji = createEmojiStore(store);
 	(store as IRootStore).cleanUp = () => {

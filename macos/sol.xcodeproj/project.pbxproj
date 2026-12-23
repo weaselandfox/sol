@@ -70,7 +70,6 @@
 		70E80B63294C719C0094F1B5 /* CGImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E80B62294C719C0094F1B5 /* CGImage.swift */; };
 		70EA99EA2794967E008E54FD /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70EA99E92794967E008E54FD /* AppDelegate.swift */; };
 		70EFF77428D5F732009FE998 /* DoNotDisturb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70EFF77328D5F732009FE998 /* DoNotDisturb.swift */; };
-		70FEADF529E496BC008B5F36 /* processes.mm in Sources */ = {isa = PBXBuildFile; fileRef = 70FEADF429E496BC008B5F36 /* processes.mm */; };
 		AA45E5A772F1EC270ADCC02C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8893925B66AC7320A4EB378E /* PrivacyInfo.xcprivacy */; };
 		F5DF38DBEEAA8FF8CDF4E5C3 /* E2EBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B64C3AFD372DE916C263887 /* E2EBridge.swift */; };
 /* End PBXBuildFile section */
@@ -154,8 +153,6 @@
 		70EA99E82794967E008E54FD /* sol-macOS-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "sol-macOS-Bridging-Header.h"; sourceTree = "<group>"; };
 		70EA99E92794967E008E54FD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		70EFF77328D5F732009FE998 /* DoNotDisturb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoNotDisturb.swift; sourceTree = "<group>"; };
-		70FEADF429E496BC008B5F36 /* processes.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = processes.mm; sourceTree = "<group>"; };
-		70FEADF629E496D1008B5F36 /* processes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = processes.h; sourceTree = "<group>"; };
 		8893925B66AC7320A4EB378E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		95E8C102E7DEC7DFB286A43C /* Pods-macOS.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-macOS.release.xcconfig"; path = "Target Support Files/Pods-macOS/Pods-macOS.release.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -316,8 +313,6 @@
 				70E15D0B293290F7007FFE5F /* JSIUtils.h */,
 				70E80B5B294C699E0094F1B5 /* NotchHelper.swift */,
 				7008230C296A9D5800E8978A /* BookmarkHelper.swift */,
-				70FEADF429E496BC008B5F36 /* processes.mm */,
-				70FEADF629E496D1008B5F36 /* processes.h */,
 				703EB24C2BED4E1E00F7B391 /* NSString+Score.m */,
 				703EB24E2BED4E3C00F7B391 /* NSString+Score.h */,
 				700A99F12C33D6E30049831F /* QRGenerator.swift */,
@@ -607,7 +602,6 @@
 				70B78361279BE866008660F5 /* Panel.swift in Sources */,
 				7034504028238AAB00240BDD /* ScreenDetector.swift in Sources */,
 				70B9275F2930A4F700F883A0 /* ShellHelper.swift in Sources */,
-				70FEADF529E496BC008B5F36 /* processes.mm in Sources */,
 				70911D4E28BB22620005FD0E /* JSIBindings.mm in Sources */,
 				70969E1727966ECD00BE3F1C /* SolNative.swift in Sources */,
 				70E80B5C294C699E0094F1B5 /* NotchHelper.swift in Sources */,

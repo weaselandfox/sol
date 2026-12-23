@@ -27,6 +27,8 @@ const REMOVED_COMMANDS = new Set([
 	"agenda",
 	// Scratchpad
 	"scratchpad",
+	// Kill process
+	"process_manager",
 ]);
 
 /** The shortcuts without those of removed commands. */

@@ -2,7 +2,6 @@
 #include "AsyncJS.h"
 #import "JSIUtils.h"
 #include "SolMacros.h"
-#import "processes.h"
 #import <Cocoa/Cocoa.h>
 #import <Foundation/Foundation.h>
 #import <iostream>
@@ -460,48 +459,6 @@ void install(jsi::Runtime &rt,
     return sol::NSStringToJsiValue(rt, userName);
   });
 
-  auto ps = HOSTFN("ps", []) {
-
-    NSPipe *pipe = [[NSPipe alloc] init];
-    NSFileHandle *file = [pipe fileHandleForReading];
-    NSTask *psTask = [[NSTask alloc] init];
-
-    [psTask setLaunchPath:@"/bin/ps"];
-
-    [psTask
-        setArguments:[NSArray
-                         arrayWithObjects:@"-eo pid,ppid,pcpu,rss,comm", nil]];
-    psTask.standardOutput = pipe;
-
-    [psTask launch];
-
-    NSData *data;
-    data = [file readDataToEndOfFile];
-
-    NSString *string;
-    string = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-
-    return sol::NSStringToJsiValue(rt, string);
-  });
-
-  auto killProcess = HOSTFN("killProcess", []) {
-    NSString *pid = sol::jsiValueToNSString(rt, arguments[0]);
-    // Fork: the E2E build records it instead of killing a process (Testing/E2E.swift).
-    if ([SolE2E intercept:@"killProcess" payload:@{@"pid" : pid}]) {
-      return {};
-    }
-
-    NSTask *killTask = [[NSTask alloc] init];
-
-    [killTask setLaunchPath:@"/bin/kill"];
-
-    [killTask setArguments:[NSArray arrayWithObjects:@"-9", pid, nil]];
-
-    [killTask launch];
-
-    return {};
-  });
-
   auto log = HOSTFN("log", []) {
     NSString *msg = sol::jsiValueToNSString(rt, arguments[0]);
     NSLog(@"%@", msg);
@@ -640,8 +597,6 @@ void install(jsi::Runtime &rt,
   module.setProperty(rt, "userName", std::move(userName));
   module.setProperty(rt, "readFile", std::move(readFile));
   module.setProperty(rt, "writeFile", std::move(writeFile));
-  module.setProperty(rt, "ps", std::move(ps));
-  module.setProperty(rt, "killProcess", std::move(killProcess));
   module.setProperty(rt, "getWifiPassword", std::move(getWifiPassword));
   module.setProperty(rt, "getWifiInfo", std::move(getWifiInfo));
   module.setProperty(rt, "getLocationAuthorizationStatus",

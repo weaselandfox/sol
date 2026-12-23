@@ -125,19 +125,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 							break;
 						}
 
-						case Widget.PROCESSES: {
-							const process =
-								root.processes.filteredProcesses[root.ui.selectedIndex];
-							if (process) {
-								solNative.killProcess(process.id.toString());
-							}
-							solNative.hideWindow();
-							solNative.showToast(
-								`Process "${process.processName}" killed`,
-								"success",
-							);
-							break;
-						}
 						case Widget.CLIPBOARD: {
 							if (root.clipboard.clipboardItems.length === 0) {
 								return;
@@ -567,14 +554,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						case Widget.TRANSLATION: {
 							const modulo = root.ui.thirdTranslationLanguage !== null ? 3 : 2;
 							root.ui.selectedIndex = (root.ui.selectedIndex + 1) % modulo;
-							break;
-						}
-
-						case Widget.PROCESSES: {
-							root.ui.selectedIndex = Math.min(
-								root.ui.selectedIndex + 1,
-								root.processes.filteredProcesses.length - 1,
-							);
 							break;
 						}
 

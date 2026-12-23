@@ -42,8 +42,6 @@ declare const global: {
 		readFile: (path: string) => string | null;
 		writeFile: (path: string, contents: string) => boolean;
 		userName: () => string;
-		ps: () => string;
-		killProcess: (pid: string) => void;
 		getWifiPassword: () => { password: string; ssid: string } | null;
 		getWifiInfo: () => { ip: string | undefined };
 		showWindow: () => void;
