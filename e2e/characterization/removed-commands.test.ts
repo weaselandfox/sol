@@ -60,6 +60,8 @@ const keptShortcuts = {
 	"https://example.com/not-imported": "command+option+3",
 };
 
+const defaultShortcuts = { lock: "command+option+q", emoji_picker: "command+control+space" };
+
 /** Rewrites the config file, as an older Sol or an editor would. */
 function writeShortcuts(shortcuts: Record<string, string>) {
 	const file = join(sol().configRoot, "config.json");
@@ -129,9 +131,18 @@ describe("removed commands", () => {
 	test("without saved shortcuts, the default ones hold none of them @relaunch", async () => {
 		await sol().relaunch();
 		for (const hotkeys of await registered()) {
-			expect(hotkeys).toEqual({ lock: "command+option+q", emoji_picker: "command+control+space" });
+			expect(hotkeys).toEqual(defaultShortcuts);
 		}
 	}, 30_000);
+
+	test("Restore Defaults brings none of them back", async () => {
+		await openSettings();
+		await sol().click({ text: "Items" });
+		await sol().waitForText("Restore Defaults");
+		const mark = await sol().effectsMark();
+		await sol().click({ text: "Restore Defaults" });
+		for (const hotkeys of await registered(mark)) expect(hotkeys).toEqual(defaultShortcuts);
+	});
 
 	test("none is found by its name", async () => {
 		for (const name of Object.values(REMOVED)) expect(await rowsNamed(name)).toEqual([]);
@@ -151,24 +162,25 @@ describe("removed commands", () => {
 		}
 	});
 
-	test("their old settings don't get in the way, and the scratchpad's note stays in the file", async () => {
-		await sol().reset({
-			config: {
-				calendarEnabled: true,
-				showUpcomingEvent: true,
-				scratchPadColor: "BLUE",
-				hyperKeyEnabled: true,
-				searchFolders: ["/not/there"],
-				mediaKeyForwardingEnabled: false,
-			},
-			state: { note: "remember the milk", calendar: { id: "x" }, clipboard: { saveHistory: true } },
-		});
-		// Opening something saves the state again.
+	test("their old settings don't get in the way and stay in the files, the scratchpad's note too", async () => {
+		const config = {
+			calendarEnabled: true,
+			showUpcomingEvent: true,
+			scratchPadColor: "BLUE",
+			hyperKeyEnabled: true,
+			searchFolders: ["/not/there"],
+			mediaKeyForwardingEnabled: false,
+		};
+		const state = { note: "remember the milk", calendar: { id: "x" }, clipboard: { saveHistory: true } };
+		await sol().reset({ config, state });
+		// Opening something saves both files again: state.json, then config.json with every setting.
 		await openDownloads();
-		const state = await waitFor(async () => {
-			const saved = JSON.parse(readFileSync(join(sol().configRoot, "state.json"), "utf8"));
-			return saved.frequencies?.downloads_folder ? saved : undefined;
+		const saved = await waitFor(async () => {
+			const [inState, inConfig] = ["state.json", "config.json"].map((name) =>
+				JSON.parse(readFileSync(join(sol().configRoot, name), "utf8")),
+			);
+			return inState.frequencies?.downloads_folder && inConfig.shortcuts ? { inState, inConfig } : undefined;
 		}, "the opening to be saved");
-		expect(state.note).toBe("remember the milk");
+		expect(saved).toMatchObject({ inState: state, inConfig: config });
 	});
 });

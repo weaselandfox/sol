@@ -130,6 +130,16 @@ describe("app search and launch", () => {
 });
 
 describe("keyboard navigation", () => {
+	test("Enter on the empty search does nothing", async () => {
+		const mark = await sol().effectsMark();
+		await sol().press("enter");
+		await sol().settled();
+		expect(await sol().effects(mark)).toEqual([]);
+		// Sol is still there, on the search.
+		await sol().type("sol settings");
+		await sol().expectRow(0, { text: "Sol Settings" });
+	});
+
 	test("Down and Up move the selection; Enter runs the selected row @smoke", async () => {
 		await sol().reset(CALENDAR_APPS);
 		await sol().type("cal");

@@ -1,6 +1,6 @@
 // Characterization (spec 0, step 3): features that use the network, against replayed
-// responses: translate. Nothing else asks the network, typing included: an unrecorded request
-// fails and is a test error.
+// responses: translate. Typing itself asks the network nothing: an unrecorded request fails and
+// is a test error.
 
 import { describe, expect, test } from "bun:test";
 import { setupSol } from "../driver";
