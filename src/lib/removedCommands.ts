@@ -23,6 +23,8 @@ const REMOVED_COMMANDS = new Set([
 	"move_to_previous_space",
 	"move_to_next_space",
 	"move_center",
+	// Calendar
+	"agenda",
 ]);
 
 /** The shortcuts without those of removed commands. */

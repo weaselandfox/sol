@@ -8,8 +8,6 @@ class SolNative extends NativeEventEmitter {
 	// although onHide comes later. Set by MainInput while there is one.
 	fieldOnHide: (() => { empty: boolean; keepTyped: boolean }) | null = null;
 	typedSinceHide: typeof global.__SolProxy.typedSinceHide;
-	getEvents: typeof global.__SolProxy.getEvents;
-	getCalendars: typeof global.__SolProxy.getCalendars;
 	getApps: () => Promise<
 		Array<{ name: string; url: string; isRunning: boolean }>
 	>;
@@ -27,8 +25,6 @@ class SolNative extends NativeEventEmitter {
 		| undefined
 	>;
 	setGlobalShortcut: (key: "command" | "option" | "control") => void;
-	getCalendarAuthorizationStatus: typeof global.__SolProxy.getCalendarAuthorizationStatus;
-	requestCalendarAccess: () => Promise<void>;
 	requestAccessibilityAccess: () => Promise<void>;
 	setLaunchAtLogin: (v: boolean) => void;
 	getAccessibilityStatus: () => Promise<boolean>;
@@ -78,7 +74,6 @@ class SolNative extends NativeEventEmitter {
 	relaunch: () => void; // Fork: quits and opens the app again
 	getLocationAuthorizationStatus: typeof global.__SolProxy.getLocationAuthorizationStatus;
 	requestLocationAccess: typeof global.__SolProxy.requestLocationAccess;
-	setStatusBarItemTitle: (title: string) => void;
 	setMediaKeyForwardingEnabled: (enabled: boolean) => Promise<void>;
 	getWifiPassword: typeof global.__SolProxy.getWifiPassword;
 	getWifiInfo: typeof global.__SolProxy.getWifiInfo;
@@ -94,8 +89,6 @@ class SolNative extends NativeEventEmitter {
 	cp: typeof global.__SolProxy.cp;
 	del: typeof global.__SolProxy.del;
 	createFolderWatcher: typeof global.__SolProxy.createFolderWatcher;
-	focusDate: (dateISO: string) => void;
-	setUpcomingEventEnabled: (enabled: boolean) => void;
 
 	// Constants
 	accentColor: string;
@@ -115,8 +108,6 @@ class SolNative extends NativeEventEmitter {
 			}
 		}
 
-		this.getEvents = global.__SolProxy.getEvents;
-		this.getCalendars = global.__SolProxy.getCalendars;
 		this.getApps = module.getApps;
 		this.openFile = module.openFile;
 		this.toggleDarkMode = module.toggleDarkMode;
@@ -125,10 +116,7 @@ class SolNative extends NativeEventEmitter {
 		this.openWithFinder = module.openWithFinder;
 		this.getMediaInfo = module.getMediaInfo;
 		this.setGlobalShortcut = module.setGlobalShortcut;
-		this.getCalendarAuthorizationStatus =
-			global.__SolProxy.getCalendarAuthorizationStatus;
 		this.requestAccessibilityAccess = module.requestAccessibilityAccess;
-		this.requestCalendarAccess = global.__SolProxy.requestCalendarAccess;
 		this.setLaunchAtLogin = module.setLaunchAtLogin;
 		this.getAccessibilityStatus = module.getAccessibilityStatus;
 		this.pasteToFrontmostApp = module.pasteToFrontmostApp;
@@ -198,7 +186,6 @@ class SolNative extends NativeEventEmitter {
 			global.__SolProxy.getLocationAuthorizationStatus;
 		this.requestLocationAccess = global.__SolProxy.requestLocationAccess;
 
-		this.setStatusBarItemTitle = module.setStatusBarItemTitle;
 		this.setMediaKeyForwardingEnabled = module.setMediaKeyForwardingEnabled;
 		this.getWifiPassword = global.__SolProxy.getWifiPassword;
 		this.getWifiInfo = global.__SolProxy.getWifiInfo;
@@ -214,8 +201,6 @@ class SolNative extends NativeEventEmitter {
 		this.getApplications = global.__SolProxy.getApplications;
 		this.setHyperKeyEnabled = module.setHyperKeyEnabled;
 		this.createFolderWatcher = global.__SolProxy.createFolderWatcher;
-		this.focusDate = global.__SolProxy.focusDate;
-		this.setUpcomingEventEnabled = module.setUpcomingEventEnabled;
 	}
 }
 

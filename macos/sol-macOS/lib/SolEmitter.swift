@@ -85,8 +85,4 @@ class SolEmitter {
         "bundle": bundle,
       ])
   }
-
-  func onStatusBarItemClick() {
-    dispatch(name: "onStatusBarItemClick", body: [])
-  }
 }

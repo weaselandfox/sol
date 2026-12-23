@@ -55,15 +55,6 @@ describe("settings", () => {
 		await sol().expectEffects([{ kind: "filePicker", panel: "open" }]);
 	});
 
-	test("Calendars offers to grant calendar access, and hides Sol for the macOS prompt", async () => {
-		await openSettings();
-		await sol().click({ text: "Calendars" });
-		await sol().waitForText("Grant calendar access");
-		const mark = await sol().effectsMark();
-		await sol().click({ text: "Grant calendar access" });
-		await sol().expectEffects([{ kind: "requestCalendarAccess" }, { kind: "hide" }], { since: mark });
-	});
-
 	test("settings, quick links and the scratchpad survive a relaunch @relaunch", async () => {
 		// The search engine, through the settings.
 		await openSettings();

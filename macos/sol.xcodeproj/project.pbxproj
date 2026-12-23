@@ -42,7 +42,6 @@
 		706D6D572B3894E200941026 /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 706D6D562B3894E200941026 /* CoreLocation.framework */; };
 		7071D43727B3211700F8A4DC /* DarkMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7071D43527B3211700F8A4DC /* DarkMode.swift */; };
 		7071D43827B3211700F8A4DC /* AppleScriptHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7071D43627B3211700F8A4DC /* AppleScriptHelper.swift */; };
-		7074A3A228BDCB6B0032ADD7 /* CalendarHelper.mm in Sources */ = {isa = PBXBuildFile; fileRef = 7074A3A128BDCB6B0032ADD7 /* CalendarHelper.mm */; };
 		70805244298F692E000DB574 /* MouseUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70805243298F692E000DB574 /* MouseUtils.swift */; };
 		70911D4E28BB22620005FD0E /* JSIBindings.mm in Sources */ = {isa = PBXBuildFile; fileRef = 70911D4C28BB22620005FD0E /* JSIBindings.mm */; };
 		70969E1727966ECD00BE3F1C /* SolNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70969E1627966ECD00BE3F1C /* SolNative.swift */; };
@@ -54,8 +53,6 @@
 		70A25D452D33AF4500165270 /* PanelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D442D33AF3E00165270 /* PanelManager.swift */; };
 		70A25D472D33B4D600165270 /* HotKeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D462D33B4D300165270 /* HotKeyManager.swift */; };
 		70A25D492D33B9CF00165270 /* ToastManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D482D33B9C500165270 /* ToastManager.swift */; };
-		70A25D4B2D33E15E00165270 /* StatusBarItemManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D4A2D33E15800165270 /* StatusBarItemManager.swift */; };
-		70A25D4C2D3A000000165270 /* StatusBarCalendarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D4D2D3A000000165270 /* StatusBarCalendarManager.swift */; };
 		70AAC12029F7AB9B004AD3E7 /* GradientView.m in Sources */ = {isa = PBXBuildFile; fileRef = 70AAC11F29F7AB9B004AD3E7 /* GradientView.m */; };
 		70AAC12229F7AC17004AD3E7 /* GradientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70AAC12129F7AC17004AD3E7 /* GradientView.swift */; };
 		70B78361279BE866008660F5 /* Panel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B78360279BE866008660F5 /* Panel.swift */; };
@@ -121,8 +118,6 @@
 		706D6D562B3894E200941026 /* CoreLocation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreLocation.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX14.2.sdk/System/Library/Frameworks/CoreLocation.framework; sourceTree = DEVELOPER_DIR; };
 		7071D43527B3211700F8A4DC /* DarkMode.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DarkMode.swift; sourceTree = "<group>"; };
 		7071D43627B3211700F8A4DC /* AppleScriptHelper.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppleScriptHelper.swift; sourceTree = "<group>"; };
-		7074A3A128BDCB6B0032ADD7 /* CalendarHelper.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = CalendarHelper.mm; sourceTree = "<group>"; };
-		7074A3A328BDCBBD0032ADD7 /* CalendarHelper.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CalendarHelper.h; sourceTree = "<group>"; };
 		707B9F4C2B38845000C3A2FC /* CoreWLAN.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreWLAN.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX14.2.sdk/System/Library/Frameworks/CoreWLAN.framework; sourceTree = DEVELOPER_DIR; };
 		70805243298F692E000DB574 /* MouseUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MouseUtils.swift; sourceTree = "<group>"; };
 		70911D4C28BB22620005FD0E /* JSIBindings.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = JSIBindings.mm; sourceTree = "<group>"; };
@@ -139,8 +134,6 @@
 		70A25D442D33AF3E00165270 /* PanelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelManager.swift; sourceTree = "<group>"; };
 		70A25D462D33B4D300165270 /* HotKeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyManager.swift; sourceTree = "<group>"; };
 		70A25D482D33B9C500165270 /* ToastManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastManager.swift; sourceTree = "<group>"; };
-		70A25D4A2D33E15800165270 /* StatusBarItemManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarItemManager.swift; sourceTree = "<group>"; };
-		70A25D4D2D3A000000165270 /* StatusBarCalendarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarCalendarManager.swift; sourceTree = "<group>"; };
 		70AAC11F29F7AB9B004AD3E7 /* GradientView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GradientView.m; sourceTree = "<group>"; };
 		70AAC12129F7AC17004AD3E7 /* GradientView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradientView.swift; sourceTree = "<group>"; };
 		70B78360279BE866008660F5 /* Panel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panel.swift; sourceTree = "<group>"; };
@@ -279,8 +272,6 @@
 		70A25D432D33AF3400165270 /* managers */ = {
 			isa = PBXGroup;
 			children = (
-				70A25D4A2D33E15800165270 /* StatusBarItemManager.swift */,
-				70A25D4D2D3A000000165270 /* StatusBarCalendarManager.swift */,
 				70A25D482D33B9C500165270 /* ToastManager.swift */,
 				70A25D462D33B4D300165270 /* HotKeyManager.swift */,
 				70A25D442D33AF3E00165270 /* PanelManager.swift */,
@@ -318,8 +309,6 @@
 				70911D4C28BB22620005FD0E /* JSIBindings.mm */,
 				70911D4D28BB22620005FD0E /* JSIBindings.hpp */,
 				70911D4F28BB23AC0005FD0E /* SolMacros.h */,
-				7074A3A128BDCB6B0032ADD7 /* CalendarHelper.mm */,
-				7074A3A328BDCBBD0032ADD7 /* CalendarHelper.h */,
 				70EFF77328D5F732009FE998 /* DoNotDisturb.swift */,
 				70B9275E2930A4F700F883A0 /* ShellHelper.swift */,
 				70E15D072931FC57007FFE5F /* FS.swift */,
@@ -624,13 +613,10 @@
 				70E80B5C294C699E0094F1B5 /* NotchHelper.swift in Sources */,
 				70E80B63294C719C0094F1B5 /* CGImage.swift in Sources */,
 				7071D43727B3211700F8A4DC /* DarkMode.swift in Sources */,
-				70A25D4B2D33E15E00165270 /* StatusBarItemManager.swift in Sources */,
-				70A25D4C2D3A000000165270 /* StatusBarCalendarManager.swift in Sources */,
 				700F266D29F52A25002CA8F1 /* CAGradiendLayer.swift in Sources */,
 				70B927632930AEEA00F883A0 /* ToastView.swift in Sources */,
 				701EC4612822E33B00597D99 /* AccessibilityElement.swift in Sources */,
 				7047E80827D4DAEB00582E1B /* Sequence.extension.swift in Sources */,
-				7074A3A228BDCB6B0032ADD7 /* CalendarHelper.mm in Sources */,
 				700F266929F5026B002CA8F1 /* BlurView.swift in Sources */,
 				701086A727989798004C8CCD /* SolEmitter.swift in Sources */,
 				700F266B29F50BF6002CA8F1 /* NSBezierPath.extension.swift in Sources */,

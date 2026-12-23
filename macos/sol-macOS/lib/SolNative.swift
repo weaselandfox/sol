@@ -61,7 +61,6 @@ class SolNative: RCTEventEmitter {
       "onTextCopied",
       "onFileCopied",
       "onFileSearch",
-      "onStatusBarItemClick",
       "hotkey",
       "applicationsChanged",
       "e2eRequest",  // Fork: the E2E test bridge's requests to JS (src/testing/)
@@ -410,11 +409,6 @@ class SolNative: RCTEventEmitter {
     }
   }
 
-  @objc func setStatusBarItemTitle(_ title: String) {
-    if E2E.intercept("setStatusBarItemTitle", ["title": title]) { return }  // Fork: E2E records it
-    StatusBarItemManager.shared.setStatusBarTitle(title)
-  }
-
   @objc func setMediaKeyForwardingEnabled(_ v: Bool) {
     DispatchQueue.main.async {
       self.appDelegate?.setMediaKeyForwardingEnabled(v)
@@ -443,11 +437,6 @@ class SolNative: RCTEventEmitter {
     if E2E.intercept("updateHotkeys", ["hotkeys": hotkeys]) { return }  // Fork: E2E records it
     guard let hotkeys = hotkeys as? [String: String] else { return }
     HotKeyManager.shared.updateHotkeys(hotkeyMap: hotkeys)
-  }
-
-  @objc func setUpcomingEventEnabled(_ enabled: Bool) {
-    if E2E.intercept("setUpcomingEventEnabled", ["enabled": enabled]) { return }  // Fork: E2E records it
-    StatusBarCalendarManager.shared.enabled = enabled
   }
 
   // Fork: the JS side of the E2E test bridge (src/testing/); no-ops outside the E2E build.

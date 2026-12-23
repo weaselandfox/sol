@@ -1,13 +1,9 @@
 #include "JSIBindings.hpp"
 #include "AsyncJS.h"
-#import "CalendarHelper.h"
 #import "JSIUtils.h"
 #include "SolMacros.h"
 #import "processes.h"
 #import <Cocoa/Cocoa.h>
-#import <EventKit/EKCalendar.h>
-#import <EventKit/EKEvent.h>
-#import <EventKit/EKParticipant.h>
 #import <Foundation/Foundation.h>
 #import <iostream>
 #ifdef DEBUG
@@ -53,10 +49,6 @@ namespace sol {
 namespace jsi = facebook::jsi;
 namespace react = facebook::react;
 
-CalendarHelper *calendarHelper;
-
-NSDateFormatter *dateFormatter = [[NSDateFormatter alloc] init];
-
 // Kept alive for the app's lifetime: a CLLocationManager that gets
 // deallocated right after requesting authorization dismisses the prompt.
 static CLLocationManager *locationManager = nil;
@@ -89,9 +81,6 @@ static void requestLocationAuthorization(void (^answered)(void) = nil) {
 
 void install(jsi::Runtime &rt,
              std::shared_ptr<react::CallInvoker> callInvoker) {
-  calendarHelper = [[CalendarHelper alloc] init];
-  dateFormatter.dateFormat = @"yyyy-MM-dd'T'HH:mm:ssZ";
-
   auto setHeight = HOSTFN("setHeight", []) {
     int height = static_cast<int>(arguments[0].asNumber());
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -428,250 +417,6 @@ void install(jsi::Runtime &rt,
   //   return promise;
   // });
 
-  auto requestCalendarAccess = HOSTFN("requestCalendarAccess", [callInvoker]) {
-    return makePromise(rt, callInvoker, [](Deferred deferred) {
-      if ([SolE2E intercept:@"requestCalendarAccess" payload:@{}]) { // Fork: recorded in E2E
-        deferred.resolve();
-        return;
-      }
-      [calendarHelper requestCalendarAccess:^{
-        deferred.resolve();
-      }];
-    });
-  });
-
-  auto getCalendarAuthorizationStatus =
-      HOSTFN("getCalendarAuthorizationStatus", []) {
-    // Fork: the fixture's in the E2E build
-    NSString *status = [SolE2E fixturePermission:@"calendar"]
-        ?: [calendarHelper getCalendarAuthorizationStatus];
-    std::string statusStd = std::string([status UTF8String]);
-    return jsi::String::createFromUtf8(rt, statusStd);
-  });
-
-  auto getEvents = HOSTFN("getEvents", [callInvoker]) {
-    NSMutableArray<NSString *> *selectedCalendarIds = nil;
-    if (count > 0 && !arguments[0].isUndefined() && !arguments[0].isNull()) {
-      auto calendarIdsArray = arguments[0].asObject(rt).asArray(rt);
-      selectedCalendarIds = [NSMutableArray arrayWithCapacity:calendarIdsArray.size(rt)];
-      for (size_t i = 0; i < calendarIdsArray.size(rt); i++) {
-        auto id = calendarIdsArray.getValueAtIndex(rt, i).asString(rt).utf8(rt);
-        [selectedCalendarIds addObject:[NSString stringWithUTF8String:id.c_str()]];
-      }
-    }
-
-    return makePromise(rt, callInvoker, [selectedCalendarIds](Deferred deferred) {
-      dispatch_async(dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0), ^{
-        @try {
-          NSArray<EKEvent *> *ekEvents = [calendarHelper
-              getEventsForCalendarIdentifiers:selectedCalendarIds];
-
-          deferred.resolve([ekEvents = ekEvents](jsi::Runtime &rt) {
-            auto events = jsi::Array(rt, ekEvents.count);
-            NSString *colorString = @"";
-            auto count = ekEvents.count;
-
-            for (int i = 0; i < ekEvents.count; i++) {
-              EKEvent *ekEvent = [ekEvents objectAtIndex:i];
-              //            bool hasDeclined = false;
-
-              // If current user has declined the event: skip
-              if ([ekEvent hasAttendees]) {
-                NSArray<EKParticipant *> *participants = [ekEvent attendees];
-                for (int j = 0; j < participants.count; j++) {
-                  EKParticipant *participant = [participants objectAtIndex:j];
-                  if ([participant isCurrentUser] == YES &&
-                      [participant participantStatus] ==
-                          EKParticipantStatusDeclined) {
-                    continue;
-                  }
-                }
-              }
-
-              auto color = [[ekEvent calendar] color];
-
-              CGFloat redFloatValue, greenFloatValue, blueFloatValue;
-              int redIntValue, greenIntValue, blueIntValue;
-              NSString *redHexValue, *greenHexValue, *blueHexValue;
-
-              // Convert the NSColor to the RGB color space before we can access
-              // its components
-              NSColor *convertedColor = [color
-                  colorUsingColorSpace:[NSColorSpace genericRGBColorSpace]];
-
-              if (convertedColor) {
-                // Get the red, green, and blue components of the color
-                [convertedColor getRed:&redFloatValue
-                                 green:&greenFloatValue
-                                  blue:&blueFloatValue
-                                 alpha:NULL];
-
-                // Convert the components to numbers (unsigned decimal integer)
-                // between 0 and 255
-                redIntValue = redFloatValue * 255.99999f;
-                greenIntValue = greenFloatValue * 255.99999f;
-                blueIntValue = blueFloatValue * 255.99999f;
-
-                // Convert the numbers to hex strings
-                redHexValue = [NSString stringWithFormat:@"%02x", redIntValue];
-                greenHexValue =
-                    [NSString stringWithFormat:@"%02x", greenIntValue];
-                blueHexValue =
-                    [NSString stringWithFormat:@"%02x", blueIntValue];
-
-                // Concatenate the red, green, and blue components' hex strings
-                // together with a "#"
-                colorString =
-                    [NSString stringWithFormat:@"#%@%@%@", redHexValue,
-                                               greenHexValue, blueHexValue];
-              }
-
-              jsi::Object event = jsi::Object(rt);
-              event.setProperty(rt, "id",
-                                [[ekEvent eventIdentifier] UTF8String]);
-              auto title =
-                  jsi::String::createFromUtf8(rt, [[ekEvent title] UTF8String]);
-              event.setProperty(rt, "title", title);
-              if ([ekEvent URL] != NULL) {
-                event.setProperty(rt, "url",
-                                  [[[ekEvent URL] absoluteString] UTF8String]);
-              }
-              if ([ekEvent notes] != NULL) {
-                auto notes = jsi::String::createFromUtf8(
-                    rt, [[ekEvent notes] UTF8String]);
-                event.setProperty(rt, "notes", std::move(notes));
-              }
-
-              if ([ekEvent location] != NULL) {
-                event.setProperty(rt, "location",
-                                  [[ekEvent location] UTF8String]);
-              }
-
-              event.setProperty(rt, "color", [colorString UTF8String]);
-              if ([ekEvent startDate] != NULL) {
-                event.setProperty(
-                    rt, "date",
-                    [[dateFormatter stringFromDate:[ekEvent startDate]]
-                        UTF8String]);
-              }
-              if ([ekEvent endDate] != NULL) {
-                event.setProperty(
-                    rt, "endDate",
-                    [[dateFormatter stringFromDate:[ekEvent endDate]]
-                        UTF8String]);
-              }
-              event.setProperty(
-                  rt, "isAllDay",
-                  jsi::Value(static_cast<bool>([ekEvent isAllDay])));
-
-              event.setProperty(rt, "eventStatus",
-                                jsi::Value(static_cast<int>([ekEvent status])));
-
-              event.setProperty(
-                  rt, "availability",
-                  jsi::Value(static_cast<int>([ekEvent availability])));
-
-              if ([[ekEvent calendar] title] != NULL) {
-                event.setProperty(rt, "calendarTitle",
-                                  [[[ekEvent calendar] title] UTF8String]);
-              }
-              if ([[ekEvent calendar] calendarIdentifier] != NULL) {
-                event.setProperty(rt, "calendarId",
-                                  [[[ekEvent calendar] calendarIdentifier]
-                                      UTF8String]);
-              }
-
-              //            if ([ekEvent hasAttendees]) {
-              //              for (EKParticipant *participant in
-              //              ekEvent.attendees) {
-              //                if ([participant isCurrentUser]) {
-              //
-              //                  if (participant.participantStatus ==
-              //                      EKParticipantStatusAccepted) {
-              //                    event.setProperty(rt, "status",
-              //                    jsi::Value(1));
-              //                  } else if (participant.participantStatus ==
-              //                             EKParticipantStatusDeclined) {
-              //                    event.setProperty(rt, "status",
-              //                    jsi::Value(3));
-              //                  } else {
-              //                    event.setProperty(rt, "status",
-              //                    jsi::Value(0));
-              //                  }
-              //                }
-              //              }
-              //            }
-
-              //      NSLog(@"Event name %@ organizer %@", [[ekEvent title]
-              //      UTF],
-              //      [[ekEvent organizer] name]);
-
-              //      if([ekEvent organizer]) {
-              //        event.setProperty(rt, "status", jsi::Value(1));
-              //      }
-
-              //            event.setProperty(rt, "declined",
-              //            jsi::Value(hasDeclined));
-
-              events.setValueAtIndex(rt, i, event);
-            }
-
-            return jsi::Value(rt, events);
-          });
-        } @catch (NSException *exception) {
-          NSLog(@"Error in getEvents: %@", exception);
-          NSString *errorMessage = [NSString
-              stringWithFormat:@"Failed to fetch calendar events: %@",
-                               [exception reason]];
-          deferred.reject([errorMessage UTF8String]);
-        }
-      });
-    });
-  });
-
-  auto getCalendars = HOSTFN("getCalendars", [callInvoker]) {
-    return makePromise(rt, callInvoker, [](Deferred deferred) {
-      dispatch_async(dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0), ^{
-        @try {
-          NSArray<NSDictionary<NSString *, NSString *> *> *calendarEntries =
-              [calendarHelper getCalendars];
-
-          deferred.resolve([calendarEntries = calendarEntries](jsi::Runtime &rt) {
-            auto calendars = jsi::Array(rt, calendarEntries.count);
-
-            for (int i = 0; i < calendarEntries.count; i++) {
-              NSDictionary<NSString *, NSString *> *calendarEntry =
-                  [calendarEntries objectAtIndex:i];
-              auto obj = jsi::Object(rt);
-
-              NSString *calendarId = [calendarEntry objectForKey:@"id"];
-              NSString *calendarTitle = [calendarEntry objectForKey:@"title"];
-
-              obj.setProperty(rt, "id", [calendarId UTF8String]);
-              obj.setProperty(rt, "title", [calendarTitle UTF8String]);
-
-              calendars.setValueAtIndex(rt, i, obj);
-            }
-
-            return jsi::Value(rt, calendars);
-          });
-        } @catch (NSException *exception) {
-          NSLog(@"Error in getCalendars: %@", exception);
-          NSString *errorMessage =
-              [NSString stringWithFormat:@"Failed to fetch calendars: %@",
-                                         [exception reason]];
-          deferred.reject([errorMessage UTF8String]);
-        }
-      });
-    });
-  });
-
-  auto focusDate = HOSTFN("focusDate", []) {
-    NSString *dateISO = sol::jsiValueToNSString(rt, arguments[0]);
-    [calendarHelper focusDate:dateISO];
-    return jsi::Value::undefined();
-  });
-
   auto ls = HOSTFN("ls", []) {
     NSString *path = sol::jsiValueToNSString(rt, arguments[0]);
     NSError *error;
@@ -890,13 +635,6 @@ void install(jsi::Runtime &rt,
   module.setProperty(rt, "removeIndexedPath", std::move(removeIndexedPath));
   module.setProperty(rt, "clearIndex", std::move(clearIndex));
   module.setProperty(rt, "indexPaths", std::move(indexPaths));
-  module.setProperty(rt, "requestCalendarAccess",
-                     std::move(requestCalendarAccess));
-  module.setProperty(rt, "getCalendarAuthorizationStatus",
-                     std::move(getCalendarAuthorizationStatus));
-  module.setProperty(rt, "getEvents", std::move(getEvents));
-  module.setProperty(rt, "getCalendars", std::move(getCalendars));
-  module.setProperty(rt, "focusDate", std::move(focusDate));
   module.setProperty(rt, "ls", std::move(ls));
   module.setProperty(rt, "exists", std::move(exists));
   module.setProperty(rt, "userName", std::move(userName));

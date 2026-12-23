@@ -1,5 +1,4 @@
 import clsx from 'clsx'
-import {FullCalendar} from 'components/FullCalendar'
 import {PermissionsBar} from 'components/PermissionsBar'
 import {observer} from 'mobx-react-lite'
 import {Text, TouchableOpacity, View} from 'react-native'
@@ -19,19 +18,13 @@ import {TranslationWidget} from 'widgets/translation.widget'
 export const RootContainer = observer(() => {
   const store = useStore()
   const widget = store.ui.focusedWidget
-  const calendarVisible =
-    store.ui.calendarEnabled || store.ui.calendarTemporarilyVisible
 
   let subWindow = (
     <View
       className={clsx('dark:bg-gray-900/10', {
-        fullWindow:
-          !!store.ui.query ||
-          (calendarVisible && store.calendar.events.length > 0),
+        fullWindow: !!store.ui.query,
       })}>
       <SearchWidget />
-
-      {!store.ui.query && calendarVisible && <FullCalendar />}
 
       <PermissionsBar />
     </View>

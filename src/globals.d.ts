@@ -1,28 +1,5 @@
 /// <reference types="nativewind/types" />
 
-interface INativeEvent {
-	id: string;
-	calendarId?: string;
-	calendarTitle?: string;
-	title?: string;
-	url?: string;
-	date: string;
-	endDate: string;
-	isAllDay: boolean;
-	notes: string;
-	color: string;
-	location: string;
-	eventStatus: number; // 0 none, 1 confirmed, 2 tentative, 3 cancelled
-	status: number; // 0 none, 1 confirmed, 2 tentative, 3 cancelled
-	declined: boolean;
-	eventLink?: string | null; // Computed
-}
-
-interface INativeCalendar {
-	id: string;
-	title: string;
-}
-
 declare module "*.png" {
 	const value: import("react-native").ImageSourcePropType;
 	export default value;
@@ -38,7 +15,7 @@ declare module "*.css" {
 	export default value;
 }
 
-type CalendarAuthorizationStatus =
+type LocationAuthorizationStatus =
 	| "notDetermined"
 	| "restricted"
 	| "denied"
@@ -58,13 +35,8 @@ declare const global: {
 		startWatchingPaths: (paths: string[]) => void;
 		removeIndexedPath: (path: string) => Promise<void>;
 		clearIndex: () => void;
-		requestCalendarAccess: () => Promise<void>;
-		getCalendarAuthorizationStatus: () => CalendarAuthorizationStatus;
-		// Fork: location has the same statuses
-		getLocationAuthorizationStatus: () => CalendarAuthorizationStatus;
+		getLocationAuthorizationStatus: () => LocationAuthorizationStatus;
 		requestLocationAccess: () => Promise<void>;
-		getEvents: (calendarIds?: string[]) => Promise<INativeEvent[]>;
-		getCalendars: () => Promise<INativeCalendar[]>;
 		ls: (path: string) => string[];
 		exists: (path: string) => boolean;
 		readFile: (path: string) => string | null;
@@ -95,7 +67,6 @@ declare const global: {
 			) => void,
 			// biome-ignore lint/complexity/noBannedTypes: reason
 		) => Object;
-		focusDate: (dateISO: string) => void;
 	};
 };
 

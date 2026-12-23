@@ -119,7 +119,6 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 			ui.closeKeyboardRecorder();
 			ui.clearShortcutSearch();
 			ui.setEditingCustomItem(null);
-			ui.hideCalendar();
 			ui.setQuery("");
 			ui.focusWidget("SEARCH" as Widget);
 			ui.frequencies = {};

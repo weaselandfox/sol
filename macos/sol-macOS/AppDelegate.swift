@@ -1,4 +1,3 @@
-import EventKit
 import Foundation
 import React_RCTAppDelegate
 import Sparkle

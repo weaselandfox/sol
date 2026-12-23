@@ -6,7 +6,7 @@
 		"start": "react-native start",
 		"macos": "react-native run-macos --scheme debug",
 		"bump": "./scripts/bump-version.sh",
-		"permissions:reset": "tccutil reset Calendar com.ospfranco.sol && tccutil reset Accessibility com.ospfranco.sol",
+		"permissions:reset": "tccutil reset Accessibility com.ospfranco.sol",
 		"dev": "bundle exec fastlane dev && rimraf releases/Sol.app && open /Applications/Sol.app",
 		"release": "bundle exec fastlane release",
 		"fix-dependencies": "rnx-align-deps --write",

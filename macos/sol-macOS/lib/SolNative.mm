@@ -76,7 +76,6 @@ RCT_EXTERN_METHOD(getSafariBookmarks : (RCTPromiseResolveBlock)
                       resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(quit)
 RCT_EXTERN_METHOD(relaunch) // Fork
-RCT_EXTERN_METHOD(setStatusBarItemTitle : (NSString)title)
 RCT_EXTERN_METHOD(setMediaKeyForwardingEnabled : (BOOL)v)
 RCT_EXPORT_METHOD(restart) {
   if ([NSThread isMainThread]) {
@@ -91,7 +90,6 @@ RCT_EXTERN_METHOD(showWifiQR : (NSString)SSID password : (NSString)password)
 RCT_EXTERN_METHOD(openFilePicker : (RCTPromiseResolveBlock)
                       resolve reject : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(updateHotkeys : (NSDictionary)hotkeys)
-RCT_EXTERN_METHOD(setUpcomingEventEnabled : (BOOL)enabled)
 RCT_EXTERN_METHOD(setHyperKeyEnabled : (BOOL)v)
 // Fork: the E2E test bridge (Testing/E2E.swift); no-ops outside the E2E build.
 RCT_EXTERN_METHOD(e2eRespond : (nonnull NSNumber)id json : (NSString)json)

@@ -254,21 +254,6 @@ describe("keyboard navigation", () => {
 	});
 });
 
-// Which missing access shows the bar, and what the page does: access.test.ts.
-describe("empty query", () => {
-	test("Sol doesn't ask for calendar access itself: Enter opens the Access page", async () => {
-		await sol().reset({ config: { calendarEnabled: true } });
-		await sol().waitForText("Sol needs access to work fully");
-		const texts = (await sol().tree()).filter((n) => !n.hidden).map((n) => n.text ?? "");
-		expect(texts.filter((text) => /calendar access/i.test(text))).toEqual([]);
-		const mark = await sol().effectsMark();
-		await sol().press("enter");
-		await sol().expectElement("access-calendar", { text: "Grant calendar access" });
-		await sol().settled();
-		expect(await sol().effects(mark)).toEqual([]);
-	});
-});
-
 describe("web-search fallback", () => {
 	test("Enter with no results searches the web with Google and hides Sol @smoke", async () => {
 		await sol().type("qwxzv");

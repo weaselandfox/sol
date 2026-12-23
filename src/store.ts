@@ -1,5 +1,4 @@
 import { createContext, useContext } from "react";
-import { type CalendarStore, createCalendarStore } from "stores/calendar.store";
 import {
 	type ClipboardStore,
 	createClipboardStore,
@@ -20,7 +19,6 @@ export interface IRootStore {
 	ui: UIStore;
 	clipboard: ClipboardStore;
 	keystroke: KeystrokeStore;
-	calendar: CalendarStore;
 	processes: ProcessesStore;
 	emoji: EmojiStore;
 	scripts: ScriptsStore;
@@ -33,13 +31,11 @@ const createRootStore = (): IRootStore => {
 	store.ui = createUIStore(store);
 	store.clipboard = createClipboardStore(store);
 	store.keystroke = createKeystrokeStore(store);
-	store.calendar = createCalendarStore(store);
 	store.processes = createProcessesStore(store);
 	store.scripts = createScriptsStore(store);
 	store.emoji = createEmojiStore(store);
 	(store as IRootStore).cleanUp = () => {
 		store.ui.cleanUp();
-		store.calendar.cleanUp();
 		store.keystroke.cleanUp();
 		store.clipboard.cleanUp();
 	};

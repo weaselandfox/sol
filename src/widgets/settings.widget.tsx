@@ -5,7 +5,6 @@ import { View } from "react-native";
 import { useStore } from "store";
 import { About } from "./settings/about";
 import { Access } from "./settings/access";
-import { Calendars } from "./settings/calendars";
 import { General } from "./settings/general";
 import { Items } from "./settings/items";
 import { Scripts } from "./settings/scripts";
@@ -18,7 +17,6 @@ type ITEM =
 	| "TRANSLATE"
 	| "ITEMS"
 	| "SCRIPTS"
-	| "CALENDARS"
 	| "ACCESS"; // Fork
 
 export const SettingsWidget: FC = observer(() => {
@@ -34,7 +32,6 @@ export const SettingsWidget: FC = observer(() => {
 				{selected === "ITEMS" && <Items />}
 				{selected === "TRANSLATE" && <Translate />}
 				{selected === "SCRIPTS" && <Scripts />}
-				{selected === "CALENDARS" && <Calendars />}
 				{selected === "ACCESS" && <Access />}
 				{selected === "ABOUT" && <About />}
 			</View>

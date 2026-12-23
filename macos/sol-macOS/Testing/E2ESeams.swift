@@ -153,8 +153,8 @@
   // MARK: - AppleScript
 
   /// Every AppleScript Sol runs (`executeAppleScript`, user scripts, system commands like
-  /// sleep or dark mode, Calendar's focus date) goes through `-[NSAppleScript
-  /// executeAndReturnError:]`; it is recorded and succeeds with an empty result.
+  /// sleep or dark mode) goes through `-[NSAppleScript executeAndReturnError:]`; it is
+  /// recorded and succeeds with an empty result.
   enum E2EAppleScript {
     static func install() {
       E2ESeams.exchange(
@@ -282,9 +282,9 @@
       }
     }
 
-    /// `e2e/permissions.json`: `{"accessibility"?, "calendar"?, "location"?}`, each `authorized`,
-    /// `denied`, `restricted` or `notDetermined`. Left out: Accessibility is granted, the others
-    /// were never asked for.
+    /// `e2e/permissions.json`: `{"accessibility"?, "location"?}`, each `authorized`, `denied`,
+    /// `restricted` or `notDetermined`. Left out: Accessibility is granted, location was never
+    /// asked for.
     static func permission(_ name: String) -> String {
       let statuses = json("permissions.json") as? [String: Any]
       return statuses?[name] as? String ?? (name == "accessibility" ? "authorized" : "notDetermined")

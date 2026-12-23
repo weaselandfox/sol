@@ -78,7 +78,6 @@ let configDisposer: IReactionDisposer | undefined;
 export enum Widget {
 	ONBOARDING = "ONBOARDING",
 	SEARCH = "SEARCH",
-	CALENDAR = "CALENDAR",
 	TRANSLATION = "TRANSLATION",
 	SETTINGS = "SETTINGS",
 	CREATE_ITEM = "CREATE_ITEM",
@@ -207,12 +206,9 @@ export const createUIStore = (root: IRootStore) => {
 					store.customItems = src.customItems ?? [];
 					store.globalShortcut = src.globalShortcut ?? "option";
 					store.showWindowOn = src.showWindowOn ?? "screenWithFrontmost";
-					store.calendarEnabled = src.calendarEnabled ?? true;
-					store.showAllDayEvents = src.showAllDayEvents ?? true;
 					store.launchAtLogin = src.launchAtLogin ?? true;
 					store.mediaKeyForwardingEnabled =
 						src.mediaKeyForwardingEnabled ?? true;
-					store.showUpcomingEvent = src.showUpcomingEvent ?? true;
 					store.scratchPadColor = src.scratchPadColor ?? ScratchPadColor.SYSTEM;
 					store.searchFolders = src.searchFolders ?? defaultSearchFolders;
 					store.searchEngine = src.searchEngine ?? "google";
@@ -291,17 +287,11 @@ export const createUIStore = (root: IRootStore) => {
 					store.globalShortcut = jsonConfig.globalShortcut;
 				if (jsonConfig.showWindowOn !== undefined)
 					store.showWindowOn = jsonConfig.showWindowOn;
-				if (jsonConfig.calendarEnabled !== undefined)
-					store.calendarEnabled = jsonConfig.calendarEnabled;
-				if (jsonConfig.showAllDayEvents !== undefined)
-					store.showAllDayEvents = jsonConfig.showAllDayEvents;
 				if (jsonConfig.launchAtLogin !== undefined)
 					store.launchAtLogin = jsonConfig.launchAtLogin;
 				if (jsonConfig.mediaKeyForwardingEnabled !== undefined)
 					store.mediaKeyForwardingEnabled =
 						jsonConfig.mediaKeyForwardingEnabled;
-				if (jsonConfig.showUpcomingEvent !== undefined)
-					store.showUpcomingEvent = jsonConfig.showUpcomingEvent;
 				if (jsonConfig.scratchPadColor !== undefined)
 					store.scratchPadColor = jsonConfig.scratchPadColor;
 				if (jsonConfig.searchFolders !== undefined)
@@ -347,8 +337,7 @@ export const createUIStore = (root: IRootStore) => {
 		username: "",
 		note: "",
 		isAccessibilityTrusted: false,
-		calendarAuthorizationStatus: null as CalendarAuthorizationStatus | null,
-		locationAuthorizationStatus: "notDetermined" as CalendarAuthorizationStatus, // Fork
+		locationAuthorizationStatus: "notDetermined" as LocationAuthorizationStatus, // Fork
 		settingsPage: "GENERAL" as "GENERAL" | "ACCESS", // Fork: what Settings opens on
 		onboardingStep: "v1_start" as OnboardingStep,
 		searchEngine: "google" as SearchEngine,
@@ -363,7 +352,6 @@ export const createUIStore = (root: IRootStore) => {
 		query: "",
 		selectedIndex: 0,
 		focusedWidget: Widget.SEARCH,
-		events: [] as INativeEvent[],
 		customItems: [] as Item[],
 		disabledItemIds: [] as string[],
 		editingCustomItem: null as Item | null,
@@ -379,9 +367,6 @@ export const createUIStore = (root: IRootStore) => {
 		firstTranslationLanguage: "en" as string,
 		secondTranslationLanguage: "de" as string,
 		thirdTranslationLanguage: null as null | string,
-		calendarEnabled: true,
-		calendarTemporarilyVisible: false,
-		showAllDayEvents: true,
 		launchAtLogin: true,
 		hasFullDiskAccess: false,
 		bookmarks: [] as Item[],
@@ -391,12 +376,10 @@ export const createUIStore = (root: IRootStore) => {
 		history: [] as string[],
 		historyPointer: 0,
 		recalledQuery: null as string | null, // Fork: what Up last put in the search
-		showUpcomingEvent: true,
 		scratchPadColor: ScratchPadColor.SYSTEM,
 		searchFolders: [] as string[],
 		shortcuts: defaultShortcuts as Record<string, string>,
 		showInAppBrowserBookMarks: true,
-		hoveredEventId: null as string | null,
 		hasDismissedGettingStarted: false,
 		isVisible: false,
 		showKeyboardRecorder: false,
@@ -515,14 +498,9 @@ export const createUIStore = (root: IRootStore) => {
 		get searchItems(): Item[] {
 			return store.items.filter((item) => !store.isItemDisabled(item.id));
 		},
-		// Fork: whether Sol lacks access it needs. The calendar counts only while the in-app calendar
-		// is on; the menu bar's upcoming event doesn't run without that either.
+		// Fork: whether Sol lacks access it needs.
 		get isMissingAccess(): boolean {
-			return (
-				!store.isAccessibilityTrusted ||
-				(store.calendarEnabled &&
-					root.calendar.calendarAuthorizationStatus !== "authorized")
-			);
+			return !store.isAccessibilityTrusted;
 		},
 		get currentItem(): Item | undefined {
 			return store.searchItems[store.selectedIndex];
@@ -549,9 +527,6 @@ export const createUIStore = (root: IRootStore) => {
 		//    / /\ \ / __| __| |/ _ \| '_ \/ __|
 		//   / ____ \ (__| |_| | (_) | | | \__ \
 		//  /_/    \_\___|\__|_|\___/|_| |_|___/
-		setHoveredEventId: (id: string | null) => {
-			store.hoveredEventId = id;
-		},
 		setHyperKeyEnabled: (enabled: boolean) => {
 			store.hyperKeyEnabled = enabled;
 			solNative.setHyperKeyEnabled(enabled);
@@ -564,10 +539,6 @@ export const createUIStore = (root: IRootStore) => {
 			} else {
 				store.scratchPadColor = ScratchPadColor.SYSTEM;
 			}
-		},
-		setShowUpcomingEvent: (v: boolean) => {
-			store.showUpcomingEvent = v;
-			solNative.setUpcomingEventEnabled(v && store.calendarEnabled);
 		},
 		recordItemSelection: (item: Item) => {
 			const time = now(); // Fork: lib/clock
@@ -703,8 +674,6 @@ export const createUIStore = (root: IRootStore) => {
 			if (store.query === "") {
 				return;
 			}
-
-			store.calendarTemporarilyVisible = false;
 
 			if (store.focusedWidget === Widget.SEARCH && !store.isEmojiMode) {
 				const timezoneResult = parseTimezoneConversion(store.query);
@@ -859,7 +828,6 @@ export const createUIStore = (root: IRootStore) => {
 		},
 		// Fork: what macOS allows now, whether it was granted before or not.
 		readPermissions: async () => {
-			root.calendar.getCalendarAccess();
 			await Promise.all([
 				store.getAccessibilityStatus(),
 				store.getFullDiskAccessStatus(),
@@ -874,7 +842,6 @@ export const createUIStore = (root: IRootStore) => {
 			store.isVisible = false;
 			store.focusedWidget = Widget.SEARCH;
 			store.editingCustomItem = null;
-			store.calendarTemporarilyVisible = false;
 			if (store.temporaryResult == null) {
 				store.setQuery("");
 			}
@@ -905,10 +872,6 @@ export const createUIStore = (root: IRootStore) => {
 			if (restartTimer !== undefined) clearTimeout(restartTimer);
 			configDisposer?.();
 		},
-		getCalendarAccess: () => {
-			store.calendarAuthorizationStatus =
-				solNative.getCalendarAuthorizationStatus();
-		},
 		getAccessibilityStatus: () => {
 			return solNative.getAccessibilityStatus().then((v) => {
 				runInAction(() => {
@@ -934,20 +897,6 @@ export const createUIStore = (root: IRootStore) => {
 		showProcessManager: () => {
 			store.query = "";
 			store.focusWidget(Widget.PROCESSES);
-		},
-		showCalendar: () => {
-			store.query = "";
-			store.calendarTemporarilyVisible = true;
-		},
-		hideCalendar: () => {
-			store.calendarTemporarilyVisible = false;
-		},
-		setCalendarEnabled: (v: boolean) => {
-			store.calendarEnabled = v;
-			solNative.setUpcomingEventEnabled(v && store.showUpcomingEvent);
-		},
-		setShowAllDayEvents: (v: boolean) => {
-			store.showAllDayEvents = v;
 		},
 		setLaunchAtLogin: (v: boolean) => {
 			store.launchAtLogin = v;
@@ -1328,11 +1277,7 @@ export const createUIStore = (root: IRootStore) => {
 			getPersistedUISnapshot();
 			persistToJson();
 		});
-		store.getCalendarAccess();
 		store.readPermissions(); // Fork
-		solNative.setUpcomingEventEnabled(
-			store.showUpcomingEvent && store.calendarEnabled,
-		);
 
 		if (store.searchFolders.length > 0) {
 			if (!solNative.hasIndexedContent()) {

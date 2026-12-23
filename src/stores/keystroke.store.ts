@@ -1,4 +1,3 @@
-import { extractMeetingLink } from "lib/calendar";
 import { getSearchUrl } from "lib/searchEngines";
 import { solNative } from "lib/SolNative";
 import { makeAutoObservable } from "mobx";
@@ -101,17 +100,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 				// tab key
 				case 48: {
 					switch (root.ui.focusedWidget) {
-						//   case Widget.SEARCH:
-						//     if (!!root.calendar.filteredEvents.length) {
-						//       root.ui.selectedIndex = 0
-						//       root.ui.focusedWidget = Widget.CALENDAR
-						//     }
-						//     break
-
-						//   case Widget.CALENDAR:
-						//     root.ui.selectedIndex = 0
-						//     root.ui.focusedWidget = Widget.SEARCH
-						//     break
 						case Widget.SCRATCHPAD:
 							root.ui.rotateScratchPadColor();
 					}
@@ -229,27 +217,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 							break;
 						}
 
-						case Widget.CALENDAR: {
-							const event = root.calendar.filteredEvents[root.ui.selectedIndex];
-							if (event) {
-								let eventLink: string | null | undefined = event.url;
-
-								if (!eventLink) {
-									eventLink = extractMeetingLink(event.notes, event.location);
-								}
-
-								if (eventLink) {
-									Linking.openURL(eventLink);
-								} else {
-									Linking.openURL("ical://");
-								}
-							} else {
-								Linking.openURL("ical://");
-							}
-							solNative.hideWindow();
-							break;
-						}
-
 						case Widget.TRANSLATION: {
 							if (root.ui.translationResults) {
 								Clipboard.setString(
@@ -290,19 +257,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 									});
 									solNative.hideWindow();
 									root.ui.setHasDismissedGettingStarted(true);
-									return;
-								}
-
-								if (
-									!!root.calendar.upcomingEvent &&
-									root.calendar.upcomingEvent.eventStatus !== 3
-								) {
-									if (root.calendar.upcomingEvent.eventLink) {
-										Linking.openURL(root.calendar.upcomingEvent.eventLink);
-									} else {
-										Linking.openURL("ical://");
-									}
-
 									return;
 								}
 
@@ -432,11 +386,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						return;
 					}
 
-					if (root.ui.calendarTemporarilyVisible) {
-						root.ui.hideCalendar();
-						return;
-					}
-
 					switch (root.ui.focusedWidget) {
 						case Widget.SEARCH:
 						case Widget.EMOJIS:
@@ -471,58 +420,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 							break;
 						}
 
-						case Widget.CALENDAR:
-							// const selectedEvent =
-							//   root.calendar.filteredEvents[root.ui.selectedIndex]
-							// let groupIndex = -1
-							// let itemIndex = -1
-							// let groups = root.calendar.groupedEvents
-							// for (let ii = 0; ii < groups.length; ii++) {
-							//   const group = groups[ii]
-							//   for (let jj = 0; jj < group.data.length; jj++) {
-							//     const event = group.data[jj]
-							//     if (event.id === selectedEvent.id) {
-							//       itemIndex = jj
-							//       groupIndex = ii
-							//     }
-							//   }
-							// }
-
-							// if (groupIndex === -1 || itemIndex === -1) {
-							//   throw new Error('Could not find Item something is wrong')
-							// }
-
-							// let nextGroupIndex = groupIndex - 1
-
-							// while (
-							//   nextGroupIndex >= 0 &&
-							//   !groups[nextGroupIndex].data.length
-							// ) {
-							//   nextGroupIndex--
-							// }
-
-							// if (nextGroupIndex === -1) {
-							//   return
-							// }
-
-							// itemIndex = Math.min(
-							//   groups[nextGroupIndex].data.length - 1,
-							//   itemIndex,
-							// )
-
-							// if (itemIndex === -1) {
-							//   return
-							// }
-
-							// const nextEvent = groups[nextGroupIndex].data[itemIndex]
-							// const nextIndex = root.calendar.filteredEvents.findIndex(
-							//   e => e.id === nextEvent.id,
-							// )
-
-							// root.ui.selectedIndex = nextIndex
-
-							break;
-
 						case Widget.EMOJIS: {
 							if (root.emoji.emojis.length === 0) {
 								return;
@@ -554,59 +451,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						case Widget.TRANSLATION: {
 							const modulo = root.ui.thirdTranslationLanguage !== null ? 3 : 2;
 							root.ui.selectedIndex = (root.ui.selectedIndex + 1) % modulo;
-							break;
-						}
-
-						case Widget.CALENDAR: {
-							const selectedEvent =
-								root.calendar.filteredEvents[root.ui.selectedIndex];
-							let groupIndex = -1;
-							let itemIndex = -1;
-							const groups = Object.values(root.calendar.groupedEvents);
-							for (let ii = 0; ii < groups.length; ii++) {
-								const group = groups[ii];
-								for (let jj = 0; jj < group.data.length; jj++) {
-									const event = group.data[jj];
-									if (event.id === selectedEvent.id) {
-										itemIndex = jj;
-										groupIndex = ii;
-									}
-								}
-							}
-
-							if (groupIndex === -1 || itemIndex === -1) {
-								throw new Error("Could not find event something is wrong");
-							}
-
-							let nextGroupIndex = groupIndex + 1;
-
-							while (
-								nextGroupIndex < groups.length &&
-								!groups[nextGroupIndex].data.length
-							) {
-								nextGroupIndex++;
-							}
-
-							if (nextGroupIndex === groups.length) {
-								return;
-							}
-
-							itemIndex = Math.min(
-								groups[nextGroupIndex].data.length - 1,
-								itemIndex,
-							);
-
-							if (itemIndex === -1) {
-								return;
-							}
-
-							const nextEvent = groups[nextGroupIndex].data[itemIndex];
-							const nextIndex = root.calendar.filteredEvents.findIndex(
-								(e) => e.id === nextEvent.id,
-							);
-
-							root.ui.selectedIndex = nextIndex;
-
 							break;
 						}
 
@@ -733,14 +577,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 							if (!root.ui.searchItems.length) break;
 							root.ui.selectedIndex = Math.min(
 								root.ui.items.length - 1,
-								root.ui.selectedIndex + 1,
-							);
-							break;
-						}
-
-						case Widget.CALENDAR: {
-							root.ui.selectedIndex = Math.min(
-								root.calendar.filteredEvents.length - 1,
 								root.ui.selectedIndex + 1,
 							);
 							break;
