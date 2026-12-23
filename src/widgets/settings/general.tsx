@@ -117,7 +117,8 @@ export const General = observer(() => {
 				</View>
 			</View>
 
-			<View className="p-3 subBg gap-3 rounded-lg border border-lightBorder dark:border-darkBorder">
+			{/* Fork: z-10, so the open dropdown lies over the box below */}
+			<View className="z-10 p-3 subBg gap-3 rounded-lg border border-lightBorder dark:border-darkBorder">
 				<View className="flex-row items-center z-20">
 					<Text className="flex-1">Show Window on Screen with</Text>
 					<Dropdown
@@ -141,18 +142,6 @@ export const General = observer(() => {
 					<MySwitch
 						value={store.ui.showInAppBrowserBookMarks}
 						onValueChange={store.ui.setShowInAppBrowserBookmarks}
-					/>
-				</View>
-				<View className="border-t border-lightBorder dark:border-darkBorder" />
-				<View className="flex-row items-center">
-					<Text className="flex-1">Forward Media Keys to Music Player</Text>
-					<MySwitch
-						value={store.ui.mediaKeyForwardingEnabled}
-						onValueChange={() => {
-							store.ui.setMediaKeyForwardingEnabled(
-								!store.ui.mediaKeyForwardingEnabled,
-							);
-						}}
 					/>
 				</View>
 			</View>

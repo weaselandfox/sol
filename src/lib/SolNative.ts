@@ -57,7 +57,6 @@ class SolNative extends NativeEventEmitter {
 	relaunch: () => void; // Fork: quits and opens the app again
 	getLocationAuthorizationStatus: typeof global.__SolProxy.getLocationAuthorizationStatus;
 	requestLocationAccess: typeof global.__SolProxy.requestLocationAccess;
-	setMediaKeyForwardingEnabled: (enabled: boolean) => Promise<void>;
 	getWifiPassword: typeof global.__SolProxy.getWifiPassword;
 	getWifiInfo: typeof global.__SolProxy.getWifiInfo;
 	restart: () => void;
@@ -149,7 +148,6 @@ class SolNative extends NativeEventEmitter {
 			global.__SolProxy.getLocationAuthorizationStatus;
 		this.requestLocationAccess = global.__SolProxy.requestLocationAccess;
 
-		this.setMediaKeyForwardingEnabled = module.setMediaKeyForwardingEnabled;
 		this.getWifiPassword = global.__SolProxy.getWifiPassword;
 		this.getWifiInfo = global.__SolProxy.getWifiInfo;
 

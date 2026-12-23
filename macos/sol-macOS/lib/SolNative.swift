@@ -354,12 +354,6 @@ class SolNative: RCTEventEmitter {
     }
   }
 
-  @objc func setMediaKeyForwardingEnabled(_ v: Bool) {
-    DispatchQueue.main.async {
-      self.appDelegate?.setMediaKeyForwardingEnabled(v)
-    }
-  }
-
   @objc func updateHotkeys(_ hotkeys: NSDictionary) {
     if E2E.intercept("updateHotkeys", ["hotkeys": hotkeys]) { return }  // Fork: E2E records it
     guard let hotkeys = hotkeys as? [String: String] else { return }

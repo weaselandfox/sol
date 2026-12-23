@@ -6,7 +6,6 @@ import Sparkle
 @objc
 class AppDelegate: RCTAppDelegate {
   private var updaterController: SPUStandardUpdaterController!
-  private var mediaKeyForwarder: MediaKeyForwarder!
 
   override init() {
     // Fork: the updater is never started. Its feed (Info.plist SUFeedURL) is
@@ -65,12 +64,7 @@ class AppDelegate: RCTAppDelegate {
 
     PanelManager.shared.setRootView(rootView)
 
-    // Fork: the E2E build starts its test bridge and never forwards media keys.
-    if E2E.isOn {
-      E2E.start()
-    } else {
-      mediaKeyForwarder = MediaKeyForwarder()
-    }
+    E2E.start()  // Fork: the E2E build starts its test bridge
 
     PanelManager.shared.showWindow()
   }
@@ -82,14 +76,6 @@ class AppDelegate: RCTAppDelegate {
       alert.informativeText =
         "This build comes from a fork of Sol. Pull upstream into the fork and rebuild to get new versions."
       alert.runModal()
-    }
-  }
-
-  func setMediaKeyForwardingEnabled(_ enabled: Bool) {
-    if enabled {
-      mediaKeyForwarder?.startEventSession()
-    } else {
-      mediaKeyForwarder?.stopEventSession()
     }
   }
 

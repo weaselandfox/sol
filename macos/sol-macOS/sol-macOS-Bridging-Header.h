@@ -1,4 +1,3 @@
-#import "MediaKeyForwarder.h"
 #import <AppKit/AppKit.h>
 #import <RCTAppDelegate.h>
 #import <React/RCTBridge.h>

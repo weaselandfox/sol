@@ -176,8 +176,6 @@ export const createUIStore = (root: IRootStore) => {
 					store.globalShortcut = src.globalShortcut ?? "option";
 					store.showWindowOn = src.showWindowOn ?? "screenWithFrontmost";
 					store.launchAtLogin = src.launchAtLogin ?? true;
-					store.mediaKeyForwardingEnabled =
-						src.mediaKeyForwardingEnabled ?? true;
 					store.searchEngine = src.searchEngine ?? "google";
 					store.emojiSkinTone = normalizeEmojiSkinTone(src.emojiSkinTone);
 					store.customSearchUrl =
@@ -205,7 +203,6 @@ export const createUIStore = (root: IRootStore) => {
 				solNative.setLaunchAtLogin(src.launchAtLogin ?? true);
 				solNative.setGlobalShortcut(src.globalShortcut);
 				solNative.setShowWindowOn(src.showWindowOn ?? "screenWithFrontmost");
-				solNative.setMediaKeyForwardingEnabled(store.mediaKeyForwardingEnabled);
 				solNative.updateHotkeys(toJS(store.shortcuts));
 
 				store.username = solNative.userName();
@@ -253,9 +250,6 @@ export const createUIStore = (root: IRootStore) => {
 					store.showWindowOn = jsonConfig.showWindowOn;
 				if (jsonConfig.launchAtLogin !== undefined)
 					store.launchAtLogin = jsonConfig.launchAtLogin;
-				if (jsonConfig.mediaKeyForwardingEnabled !== undefined)
-					store.mediaKeyForwardingEnabled =
-						jsonConfig.mediaKeyForwardingEnabled;
 				if (jsonConfig.searchEngine !== undefined)
 					store.searchEngine = jsonConfig.searchEngine;
 				store.emojiSkinTone = normalizeEmojiSkinTone(jsonConfig.emojiSkinTone);
@@ -275,7 +269,6 @@ export const createUIStore = (root: IRootStore) => {
 			solNative.setLaunchAtLogin(store.launchAtLogin);
 			solNative.setGlobalShortcut(store.globalShortcut);
 			solNative.setShowWindowOn(store.showWindowOn);
-			solNative.setMediaKeyForwardingEnabled(store.mediaKeyForwardingEnabled);
 			solNative.updateHotkeys(toJS(store.shortcuts));
 		} finally {
 			isHydrating = false;
@@ -322,7 +315,6 @@ export const createUIStore = (root: IRootStore) => {
 		launchAtLogin: true,
 		hasFullDiskAccess: false,
 		bookmarks: [] as Item[],
-		mediaKeyForwardingEnabled: true,
 		targetHeight: 64,
 		isDarkMode: Appearance.getColorScheme() === "dark",
 		history: [] as string[],
@@ -895,11 +887,6 @@ export const createUIStore = (root: IRootStore) => {
 				console.error(`Could not read ${source.id} bookmarks: ${e}`);
 				return [];
 			}
-		},
-
-		setMediaKeyForwardingEnabled: (enabled: boolean) => {
-			store.mediaKeyForwardingEnabled = enabled;
-			solNative.setMediaKeyForwardingEnabled(enabled);
 		},
 
 		setTargetHeight: (height: number) => {

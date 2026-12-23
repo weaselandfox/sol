@@ -64,7 +64,6 @@ RCT_EXTERN_METHOD(getSafariBookmarks : (RCTPromiseResolveBlock)
                       resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(quit)
 RCT_EXTERN_METHOD(relaunch) // Fork
-RCT_EXTERN_METHOD(setMediaKeyForwardingEnabled : (BOOL)v)
 RCT_EXPORT_METHOD(restart) {
   if ([NSThread isMainThread]) {
     [self loadBundle];

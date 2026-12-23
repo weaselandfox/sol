@@ -11,7 +11,6 @@ export const PORTABLE_KEYS = [
 	"globalShortcut",
 	"showWindowOn",
 	"launchAtLogin",
-	"mediaKeyForwardingEnabled",
 	"searchEngine",
 	"emojiSkinTone",
 	"customSearchUrl",
