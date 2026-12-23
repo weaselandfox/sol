@@ -16,6 +16,7 @@ interface Props {
 
 const SHORTCUTS = [
 	{
+		key: "option",
 		label: ({ style }: { style?: any; className: string }) => (
 			<Text style={style}>
 				<Text className="font-bold text-base" style={style}>
@@ -29,6 +30,7 @@ const SHORTCUTS = [
 		),
 	},
 	{
+		key: "control",
 		label: ({ style }: { style?: any; className: string }) => (
 			<Text style={style}>
 				<Text className="font-bold text-base" style={style}>
@@ -42,6 +44,7 @@ const SHORTCUTS = [
 		),
 	},
 	{
+		key: "command",
 		label: ({ style }: { style?: any; className: string }) => (
 			<Text style={style}>
 				<Text className="font-bold text-base" style={style}>
@@ -131,7 +134,7 @@ export const OnboardingWidget: FC<Props> = observer(({ style }) => {
 							const selected = store.ui.selectedIndex === index;
 
 							return (
-								<View key={`${index}-button`} className="items-center">
+								<View key={item.key} className="items-center">
 									<View
 										className={clsx("flex-row items-center px-3 py-2 rounded", {
 											"bg-accent-strong": selected,
