@@ -11,7 +11,9 @@ session.
   in a few lines. **9 of 11 turn the suite red; 2 are known survivors** (below), races that
   no black-box test can catch deterministically: `loadingbar-js-driver` (a rare crash) and
   `reset-skips-index-wait` (a search can't get ahead of the indexing). The runner marks them
-  as such and reports them on every run.
+  as such and reports them on every run. (Spec 6 has since removed `reset-skips-index-wait` and
+  `clipboard-history-not-recorded` with their features; `loadingbar-js-driver` is the only known
+  survivor left.)
 - **Runner** (`scripts/sabotage.sh`): builds the unpatched app and requires a green suite,
   then for each patch applies it, builds, runs the suite the way the gate does
   (`scripts/e2e-run.sh`: random order, quarantined tests apart and non-gating, acceptance
@@ -101,7 +103,7 @@ The runner:
 **Known survivors.** A line `Known survivor: <reason>` in a patch's comment marks a patch no
 black-box test can catch. It stays in the set and is built and run every time, so a change
 that makes it catchable shows up as `RED (known)`; it doesn't fail the run. Decided on
-2026-12-20 for the two races below; a new mark needs the same kind of argument in this doc.
+2026-12-20 for the two races below, of which spec 6 removed one; a new mark needs the same kind of argument in this doc.
 
 Tested (each time `git status` clean afterwards, no temp file, the lock gone):
 
@@ -198,7 +200,8 @@ Choices the task left open:
 ### The two known survivors
 
 Both patches break a wait that guards a race, not a behaviour a user or a test can see on
-demand. Both stay in the set, marked as known survivors.
+demand. Both stayed in the set, marked as known survivors. Since spec 6 only `loadingbar-js-driver`
+is left: `reset-skips-index-wait` went with file search, and what is said about it here is history.
 
 - **`loadingbar-js-driver`.** The crash it brings back is a data race in React Native 0.81,
   about 1 in 2,000–3,000 tests (`e2e-step3.md`, *The app crashes*). Through the protocol the

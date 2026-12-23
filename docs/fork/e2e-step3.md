@@ -6,19 +6,21 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
 
 ## Result
 
-- **Characterization tests** (`e2e/characterization/`, 63 tests) pin today's behaviour, bugs
+- **Characterization tests** (`e2e/characterization/`, 63 tests in this step) pin today's behaviour, bugs
   included, for every area in spec 0 § C. A test whose name starts with "Today:" pins
   something a spec or a bug fix is expected to change; that PR updates the test. Tests not
   marked so assert nothing a spec is meant to change: where a spec changes an order or a
   copied text, they use rows whose order holds under the spec too (keyboard navigation), or
-  read the copy back instead of writing it out (`clipboard.test.ts`).
+  read the copy back instead of writing it out (`calculator.test.ts`).
+
+  The files of these areas now (counts after spec 6, 2026-12-23; later specs added more files):
 
   | Area | File | Tests |
   |---|---|---|
-  | App search and launch | `search.test.ts` | 5 |
+  | App search and launch | `search.test.ts` | 6 |
   | Keyboard navigation (arrows, Ctrl+N/P, Enter, Esc, history, ⌘1–9) | `search.test.ts` | 10 |
-  | Web-search fallback | `search.test.ts` | 6 |
-  | Calculator | `calculator.test.ts` | 4 |
+  | Web-search fallback | `search.test.ts` | 5 |
+  | Calculator | `calculator.test.ts` | 5 |
   | Unit and timezone conversion | `calculator.test.ts` | 5 |
   | Copying a result | `calculator.test.ts` | 4 |
   | Quick links (create, open, edit, delete) | `quick-links.test.ts` | 7 |

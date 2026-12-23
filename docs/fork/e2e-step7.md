@@ -557,6 +557,7 @@ Red→green proof (§ F): the demo above, repeated on the final code after the r
   first, so with the main thread blocked past the driver's 5 s it could still click late, into a
   later step. Not seen; the fix is the same as protocol 7's.
 - **Two known sabotage survivors** (above). The maintainer accepted both on 2026-12-21: no action.
+  Spec 6 has since removed one, `reset-skips-index-wait`, with file search.
 - **The search race for real users** is fixed in the app for Enter and Escape in the search, unless
   a result is showing. After a hide from another screen, text typed while the app is still busy can
   be lost; after a hide with a result showing, or one that native starts (the hotkey, clicking away,
