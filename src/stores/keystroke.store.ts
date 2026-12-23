@@ -97,15 +97,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 					}
 					break;
 				}
-				// tab key
-				case 48: {
-					switch (root.ui.focusedWidget) {
-						case Widget.SCRATCHPAD:
-							root.ui.rotateScratchPadColor();
-					}
-
-					break;
-				}
 
 				// enter key
 				case 36: {
@@ -184,11 +175,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						case Widget.EMOJIS: {
 							// Fork: ⌘ and ⌥ copy
 							root.emoji.insert(root.ui.selectedIndex, { meta, alt });
-							break;
-						}
-
-						// Enter listener is disabled while using the scratch pad
-						case Widget.SCRATCHPAD: {
 							break;
 						}
 
@@ -389,7 +375,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 					switch (root.ui.focusedWidget) {
 						case Widget.SEARCH:
 						case Widget.EMOJIS:
-						case Widget.SCRATCHPAD:
 						case Widget.CLIPBOARD:
 						case Widget.GOOGLE_MAP:
 							solNative.hideWindow();
@@ -477,9 +462,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 				// up key
 				case 126: {
 					switch (root.ui.focusedWidget) {
-						case Widget.SCRATCHPAD:
-							break;
-
 						case Widget.EMOJIS:
 							root.ui.selectedIndex = Math.max(
 								root.ui.selectedIndex - EMOJI_ROW_SIZE,

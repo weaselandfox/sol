@@ -25,6 +25,8 @@ const REMOVED_COMMANDS = new Set([
 	"move_center",
 	// Calendar
 	"agenda",
+	// Scratchpad
+	"scratchpad",
 ]);
 
 /** The shortcuts without those of removed commands. */

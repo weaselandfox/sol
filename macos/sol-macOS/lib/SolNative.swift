@@ -265,22 +265,6 @@ class SolNative: RCTEventEmitter {
     HotKeyManager.shared.catchHorizontalArrowsPress = false
   }
 
-  @objc func turnOnVerticalArrowsListeners() {
-    HotKeyManager.shared.catchVerticalArrowsPress = true
-  }
-
-  @objc func turnOffVerticalArrowsListeners() {
-    HotKeyManager.shared.catchVerticalArrowsPress = false
-  }
-
-  @objc func turnOnEnterListener() {
-    HotKeyManager.shared.catchEnterPress = true
-  }
-
-  @objc func turnOffEnterListener() {
-    HotKeyManager.shared.catchEnterPress = false
-  }
-
   @objc func checkForUpdates() {
     appDelegate?.checkForUpdates()
   }

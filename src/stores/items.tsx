@@ -139,16 +139,6 @@ export function createBaseItems(store: IRootStore) {
 			preventClose: true,
 		},
 		{
-			id: "scratchpad",
-			icon: "🗒️",
-			name: "Scratchpad",
-			preventClose: true,
-			type: ItemType.CONFIGURATION,
-			callback: () => {
-				store.ui.showScratchpad();
-			},
-		},
-		{
 			id: "emoji_picker",
 			icon: "😎",
 			name: "Emoji Picker",

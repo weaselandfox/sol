@@ -12,7 +12,6 @@ export const PORTABLE_KEYS = [
 	"showWindowOn",
 	"launchAtLogin",
 	"mediaKeyForwardingEnabled",
-	"scratchPadColor",
 	"searchFolders",
 	"searchEngine",
 	"emojiSkinTone",
@@ -30,7 +29,6 @@ export const RUNTIME_CONFIG_KEYS = [
 	"selectionTimestamps",
 	"openingTimestamps", // Fork: the last 10 openings per item (lib/searchRanking)
 	"history",
-	"note",
 	"onboardingStep",
 	// Cached application list so search works before the first scan finishes
 	"apps",

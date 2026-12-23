@@ -52,7 +52,6 @@ export function normalizeShortcutMap(shortcuts: Record<string, string>) {
 export const defaultShortcuts = {
   // 'option+space': 'sol'
   lock: 'command+option+q',
-  scratchpad: 'command+shift+space',
   emoji_picker: 'command+control+space',
   clipboard_manager: 'command+option+v',
 }

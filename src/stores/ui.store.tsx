@@ -82,7 +82,6 @@ export enum Widget {
 	SETTINGS = "SETTINGS",
 	CREATE_ITEM = "CREATE_ITEM",
 	GOOGLE_MAP = "GOOGLE_MAP",
-	SCRATCHPAD = "SCRATCHPAD",
 	EMOJIS = "EMOJIS",
 	CLIPBOARD = "CLIPBOARD",
 	PROCESSES = "PROCESSES",
@@ -99,12 +98,6 @@ export enum ItemType {
 	BOOKMARK = "BOOKMARK",
 	PREFERENCE_PANE = "PREFERENCE_PANE",
 	EMOJI = "EMOJI", // Fork
-}
-
-export enum ScratchPadColor {
-	SYSTEM = "SYSTEM",
-	BLUE = "BLUE",
-	ORANGE = "ORANGE",
 }
 
 // Fork: the home directory from native, not /Users/<name> (a fixture's in the E2E build).
@@ -124,7 +117,6 @@ const itemsThatShouldShowWindow = [
 	"emoji_picker",
 	"clipboard_manager",
 	"process_manager",
-	"scratchpad",
 ];
 
 export const createUIStore = (root: IRootStore) => {
@@ -182,12 +174,6 @@ export const createUIStore = (root: IRootStore) => {
 					}
 					// Config-backed UI state
 					store.onboardingStep = src.onboardingStep ?? "v1_start";
-					store.note = src.note ?? "";
-					if (src.notes) {
-						store.note = src.notes.reduce((acc: string, n: string) => {
-							return `${acc}\n${n}`;
-						}, "");
-					}
 					store.history = src.history ?? [];
 					// Restore the last known apps so search works immediately on launch.
 					// A fresh scan (store.getApps) replaces them once it completes.
@@ -209,7 +195,6 @@ export const createUIStore = (root: IRootStore) => {
 					store.launchAtLogin = src.launchAtLogin ?? true;
 					store.mediaKeyForwardingEnabled =
 						src.mediaKeyForwardingEnabled ?? true;
-					store.scratchPadColor = src.scratchPadColor ?? ScratchPadColor.SYSTEM;
 					store.searchFolders = src.searchFolders ?? defaultSearchFolders;
 					store.searchEngine = src.searchEngine ?? "google";
 					store.emojiSkinTone = normalizeEmojiSkinTone(src.emojiSkinTone);
@@ -273,7 +258,6 @@ export const createUIStore = (root: IRootStore) => {
 					);
 				if (jsonConfig.history !== undefined)
 					store.history = jsonConfig.history;
-				if (jsonConfig.note !== undefined) store.note = jsonConfig.note;
 				if (jsonConfig.onboardingStep !== undefined)
 					store.onboardingStep = jsonConfig.onboardingStep;
 				if (jsonConfig.firstTranslationLanguage !== undefined)
@@ -292,8 +276,6 @@ export const createUIStore = (root: IRootStore) => {
 				if (jsonConfig.mediaKeyForwardingEnabled !== undefined)
 					store.mediaKeyForwardingEnabled =
 						jsonConfig.mediaKeyForwardingEnabled;
-				if (jsonConfig.scratchPadColor !== undefined)
-					store.scratchPadColor = jsonConfig.scratchPadColor;
 				if (jsonConfig.searchFolders !== undefined)
 					store.searchFolders = jsonConfig.searchFolders;
 				if (jsonConfig.searchEngine !== undefined)
@@ -335,7 +317,6 @@ export const createUIStore = (root: IRootStore) => {
 		//  | |__| | |_) \__ \  __/ |   \ V / (_| | |_) | |  __/\__ \
 		//   \____/|_.__/|___/\___|_|    \_/ \__,_|_.__/|_|\___||___/
 		username: "",
-		note: "",
 		isAccessibilityTrusted: false,
 		locationAuthorizationStatus: "notDetermined" as LocationAuthorizationStatus, // Fork
 		settingsPage: "GENERAL" as "GENERAL" | "ACCESS", // Fork: what Settings opens on
@@ -344,7 +325,6 @@ export const createUIStore = (root: IRootStore) => {
 		emojiSkinTone: normalizeEmojiSkinTone(undefined),
 		customSearchUrl: "https://google.com/search?q=%s" as string,
 		globalShortcut: "option" as "command" | "option" | "control",
-		scratchpadShortcut: "command" as "command" | "option" | "none",
 		clipboardManagerShortcut: "shift" as "shift" | "option" | "none",
 		showWindowOn: "screenWithFrontmost" as
 			| "screenWithFrontmost"
@@ -376,7 +356,6 @@ export const createUIStore = (root: IRootStore) => {
 		history: [] as string[],
 		historyPointer: 0,
 		recalledQuery: null as string | null, // Fork: what Up last put in the search
-		scratchPadColor: ScratchPadColor.SYSTEM,
 		searchFolders: [] as string[],
 		shortcuts: defaultShortcuts as Record<string, string>,
 		showInAppBrowserBookMarks: true,
@@ -531,15 +510,6 @@ export const createUIStore = (root: IRootStore) => {
 			store.hyperKeyEnabled = enabled;
 			solNative.setHyperKeyEnabled(enabled);
 		},
-		rotateScratchPadColor: () => {
-			if (store.scratchPadColor === ScratchPadColor.SYSTEM) {
-				store.scratchPadColor = ScratchPadColor.BLUE;
-			} else if (store.scratchPadColor === ScratchPadColor.BLUE) {
-				store.scratchPadColor = ScratchPadColor.ORANGE;
-			} else {
-				store.scratchPadColor = ScratchPadColor.SYSTEM;
-			}
-		},
 		recordItemSelection: (item: Item) => {
 			const time = now(); // Fork: lib/clock
 			// Fork: the last openings too, for the ranking
@@ -567,9 +537,6 @@ export const createUIStore = (root: IRootStore) => {
 		},
 		setSelectedIndex: (idx: number) => {
 			store.selectedIndex = idx;
-		},
-		setNote: (note: string) => {
-			store.note = note;
 		},
 		createCustomItem: (item: Item) => {
 			store.customItems.push(item);
@@ -809,10 +776,6 @@ export const createUIStore = (root: IRootStore) => {
 						store.showClipboardManager();
 						return;
 
-					case Widget.SCRATCHPAD:
-						store.showScratchpad();
-						return;
-
 					case Widget.EMOJIS:
 						store.showEmojiPicker();
 						return;
@@ -878,13 +841,6 @@ export const createUIStore = (root: IRootStore) => {
 					store.isAccessibilityTrusted = v;
 				});
 			});
-		},
-		showScratchpad: () => {
-			if (store.focusedWidget === Widget.SCRATCHPAD) {
-				store.focusWidget(Widget.SEARCH);
-			} else {
-				store.focusWidget(Widget.SCRATCHPAD);
-			}
 		},
 		showClipboardManager: () => {
 			store.query = "";

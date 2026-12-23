@@ -9,8 +9,6 @@ final class HotKeyManager {
   let controlNavKeys: [UInt16] = [38, 40, 45, 35]
   let numberchars: [String] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
   public var catchHorizontalArrowsPress = false
-  public var catchVerticalArrowsPress = true
-  public var catchEnterPress = true
   private var shiftPressed = false
   private var controlPressed = false
   private var f18Down = false
@@ -48,23 +46,12 @@ final class HotKeyManager {
         return $0
       }
 
-      if ($0.keyCode == 125 || $0.keyCode == 126)
-        && !self
-          .catchVerticalArrowsPress
-      {
-        return $0
-      }
-
       // Let the input method commit active marked text before treating Enter
       // as an action on the selected result.
       if $0.keyCode == 36,
         let textInputClient = $0.window?.firstResponder as? NSTextInputClient,
         textInputClient.hasMarkedText()
       {
-        return $0
-      }
-
-      if $0.keyCode == 36 && !self.catchEnterPress {
         return $0
       }
 
