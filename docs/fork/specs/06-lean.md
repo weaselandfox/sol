@@ -1,6 +1,6 @@
 # 6. A leaner Sol
 
-**Status:** done (2026-12-23)
+**Status:** done (PR #2)
 
 ## Goal
 
