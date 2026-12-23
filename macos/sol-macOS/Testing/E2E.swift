@@ -186,16 +186,6 @@ enum E2E {
     #endif
   }
 
-  /// In the E2E build: a window manager that records its commands instead of moving the
-  /// frontmost app's windows. Elsewhere nil, and the caller makes the real one.
-  static func windowManager() -> WindowManager? {
-    #if SOL_E2E
-      return E2EWindowManager()
-    #else
-      return nil
-    #endif
-  }
-
   /// The fixture's frozen time (`<configRoot>/e2e/clock.json`) at launch, for the JS side;
   /// nil outside E2E or without one.
   static var fixtureClock: String? {

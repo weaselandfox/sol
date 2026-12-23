@@ -83,7 +83,7 @@ export const Access: FC = observer(() => {
 			<AccessRow
 				id="accessibility"
 				title="Accessibility"
-				use="Moves windows and pastes into other apps."
+				use="Pastes into other apps."
 				granted={store.ui.isAccessibilityTrusted}
 				action="Grant accessibility access"
 				onPress={() => {

@@ -196,39 +196,6 @@ export const OnboardingWidget: FC<Props> = observer(({ style }) => {
 								<Key symbol="␣" className="ml-1" />
 							</View>
 						</View>
-
-						<View className="flex-row gap-2 mt-4 items-center">
-							<Text className="flex-1 text-right text">
-								Fullscreen front-most window
-							</Text>
-							<View className="flex-1 flex-row items-center gap-1">
-								<Key symbol="^" className="ml-2" />
-								<Key symbol="⌥" className="ml-1" />
-								<Key symbol="⏎" className="ml-1" />
-							</View>
-						</View>
-
-						<View className="flex-row gap-2 mt-4 items-center">
-							<Text className="flex-1 text-right text">
-								Resize front-most window to the right
-							</Text>
-							<View className="flex-1 flex-row items-center gap-1">
-								<Key symbol="^" className="ml-2" />
-								<Key symbol="⌥" className="ml-1" />
-								<Key symbol="→" className="ml-1" />
-							</View>
-						</View>
-
-						<View className="flex-row gap-2 mt-4 items-center">
-							<Text className="flex-1 text-right text">
-								Resize front-most window to the left
-							</Text>
-							<View className="flex-1 flex-row items-center gap-1">
-								<Key symbol="^" className="ml-2" />
-								<Key symbol="⌥" className="ml-1" />
-								<Key symbol="←" className="ml-1" />
-							</View>
-						</View>
 					</View>
 					<View className="flex-1" />
 

@@ -6,6 +6,7 @@ import { CONSTANTS } from "lib/constants";
 import { getShortcodeQuery } from "lib/emojiSearch";
 import type { EmojiSkinTone } from "lib/emojiSkinTones";
 import { normalizeEmojiSkinTone } from "lib/emojiSkinTones";
+import { withoutRemovedCommands } from "lib/removedCommands";
 import { solNative } from "lib/SolNative";
 import { getWebSearchLabel, type SearchEngine } from "lib/searchEngines";
 import {
@@ -154,7 +155,7 @@ export const createUIStore = (root: IRootStore) => {
 			return defaultShortcuts;
 		}
 
-		return normalizeShortcutMap(shortcuts);
+		return normalizeShortcutMap(withoutRemovedCommands(shortcuts)); // Fork
 	};
 
 	const hydrate = async () => {

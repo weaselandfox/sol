@@ -32,16 +32,6 @@ class SolNative extends NativeEventEmitter {
 	requestAccessibilityAccess: () => Promise<void>;
 	setLaunchAtLogin: (v: boolean) => void;
 	getAccessibilityStatus: () => Promise<boolean>;
-	resizeFrontmostRightHalf: () => void;
-	resizeFrontmostLeftHalf: () => void;
-	resizeFrontmostTopHalf: () => void;
-	resizeFrontmostBottomHalf: () => void;
-	resizeFrontmostFullscreen: () => void;
-	moveFrontmostNextScreen: () => void;
-	moveFrontmostPrevScreen: () => void;
-	moveFrontmostCenter: () => void;
-	moveFrontmostToNextSpace: () => void;
-	moveFrontmostToPreviousSpace: () => void;
 	pasteToFrontmostApp: (content: string) => void;
 	pasteImageToFrontmostApp: (path: string) => void;
 	insertToFrontmostApp: (content: string) => void;
@@ -57,15 +47,6 @@ class SolNative extends NativeEventEmitter {
 	resetWindowSize: typeof global.__SolProxy.resetWindowSize;
 	setWindowHeight: typeof global.__SolProxy.setHeight;
 	openFinderAt: (path: string) => void;
-	resizeTopLeft: () => void;
-	resizeTopRight: () => void;
-	resizeBottomLeft: () => void;
-	resizeBottomRight: () => void;
-	resizeLeftThird: () => void;
-	resizeCenterThird: () => void;
-	resizeRightThird: () => void;
-	resizeLeftTwoThirds: () => void;
-	resizeRightTwoThirds: () => void;
 	searchFilesIndexed: typeof global.__SolProxy.searchFilesIndexed;
 	hasIndexedContent: typeof global.__SolProxy.hasIndexedContent;
 	indexPaths: typeof global.__SolProxy.indexPaths;
@@ -150,15 +131,6 @@ class SolNative extends NativeEventEmitter {
 		this.requestCalendarAccess = global.__SolProxy.requestCalendarAccess;
 		this.setLaunchAtLogin = module.setLaunchAtLogin;
 		this.getAccessibilityStatus = module.getAccessibilityStatus;
-		this.resizeFrontmostRightHalf = module.resizeFrontmostRightHalf;
-		this.resizeFrontmostLeftHalf = module.resizeFrontmostLeftHalf;
-		this.resizeFrontmostTopHalf = module.resizeFrontmostTopHalf;
-		this.resizeFrontmostBottomHalf = module.resizeFrontmostBottomHalf;
-		this.resizeFrontmostFullscreen = module.resizeFrontmostFullscreen;
-		this.moveFrontmostNextScreen = module.moveFrontmostNextScreen;
-		this.moveFrontmostNextScreen = module.moveFrontmostNextScreen;
-		this.moveFrontmostPrevScreen = module.moveFrontmostPrevScreen;
-		this.moveFrontmostCenter = module.moveFrontmostCenter;
 		this.pasteToFrontmostApp = module.pasteToFrontmostApp;
 		this.pasteImageToFrontmostApp = module.pasteImageToFrontmostApp;
 		this.insertToFrontmostApp = module.insertToFrontmostApp;
@@ -174,15 +146,6 @@ class SolNative extends NativeEventEmitter {
 		this.setWindowRelativeSize = module.setWindowRelativeSize;
 		this.setWindowHeight = module.setWindowHeight;
 		this.openFinderAt = module.openFinderAt;
-		this.resizeTopLeft = module.resizeTopLeft;
-		this.resizeTopRight = module.resizeTopRight;
-		this.resizeBottomLeft = module.resizeBottomLeft;
-		this.resizeBottomRight = module.resizeBottomRight;
-		this.resizeLeftThird = module.resizeLeftThird;
-		this.resizeCenterThird = module.resizeCenterThird;
-		this.resizeRightThird = module.resizeRightThird;
-		this.resizeLeftTwoThirds = module.resizeLeftTwoThirds;
-		this.resizeRightTwoThirds = module.resizeRightTwoThirds;
 		this.toggleDND = module.toggleDND;
 		this.searchFilesIndexed = global.__SolProxy.searchFilesIndexed;
 		this.hasIndexedContent = global.__SolProxy.hasIndexedContent;
@@ -247,9 +210,6 @@ class SolNative extends NativeEventEmitter {
 
 		this.showWifiQR = module.showWifiQR;
 		this.updateHotkeys = module.updateHotkeys;
-
-		this.moveFrontmostToNextSpace = module.moveFrontmostToNextSpace;
-		this.moveFrontmostToPreviousSpace = module.moveFrontmostToPreviousSpace;
 		this.log = global.__SolProxy.log;
 		this.getApplications = global.__SolProxy.getApplications;
 		this.setHyperKeyEnabled = module.setHyperKeyEnabled;

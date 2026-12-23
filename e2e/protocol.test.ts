@@ -198,15 +198,6 @@ describe("recorded instead of performed", () => {
 		]);
 	});
 
-	test("a window-manager command", async () => {
-		await sol().type("resize window to right-half");
-		await sol().expectRow(0, { text: "Resize window to right-half" });
-		await sol().press("enter");
-		await sol().expectEffects([
-			{ kind: "windowManager", command: "moveHalf", argument: "right" },
-		]);
-	});
-
 	test("a modal alert", async () => {
 		await sol().type("check for sol updates");
 		await sol().expectRow(0, { text: "Check for Sol updates" });

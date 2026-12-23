@@ -58,7 +58,6 @@
 		70A25D4C2D3A000000165270 /* StatusBarCalendarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D4D2D3A000000165270 /* StatusBarCalendarManager.swift */; };
 		70AAC12029F7AB9B004AD3E7 /* GradientView.m in Sources */ = {isa = PBXBuildFile; fileRef = 70AAC11F29F7AB9B004AD3E7 /* GradientView.m */; };
 		70AAC12229F7AC17004AD3E7 /* GradientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70AAC12129F7AC17004AD3E7 /* GradientView.swift */; };
-		70B2D5902824254B0005D80A /* WindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B2D58F2824254B0005D80A /* WindowManager.swift */; };
 		70B78361279BE866008660F5 /* Panel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B78360279BE866008660F5 /* Panel.swift */; };
 		70B9275F2930A4F700F883A0 /* ShellHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B9275E2930A4F700F883A0 /* ShellHelper.swift */; };
 		70B927612930ADC100F883A0 /* Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B927602930ADC100F883A0 /* Toast.swift */; };
@@ -144,7 +143,6 @@
 		70A25D4D2D3A000000165270 /* StatusBarCalendarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarCalendarManager.swift; sourceTree = "<group>"; };
 		70AAC11F29F7AB9B004AD3E7 /* GradientView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GradientView.m; sourceTree = "<group>"; };
 		70AAC12129F7AC17004AD3E7 /* GradientView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradientView.swift; sourceTree = "<group>"; };
-		70B2D58F2824254B0005D80A /* WindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManager.swift; sourceTree = "<group>"; };
 		70B78360279BE866008660F5 /* Panel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panel.swift; sourceTree = "<group>"; };
 		70B9275E2930A4F700F883A0 /* ShellHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellHelper.swift; sourceTree = "<group>"; };
 		70B927602930ADC100F883A0 /* Toast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Toast.swift; sourceTree = "<group>"; };
@@ -316,7 +314,6 @@
 				70BED7CA27F4C1A600906E41 /* FileConstants.swift */,
 				701EC4602822E33B00597D99 /* AccessibilityElement.swift */,
 				7034503F28238AAB00240BDD /* ScreenDetector.swift */,
-				70B2D58F2824254B0005D80A /* WindowManager.swift */,
 				700DF99928266F0B00C5FD0B /* ClipboardHelper.swift */,
 				70911D4C28BB22620005FD0E /* JSIBindings.mm */,
 				70911D4D28BB22620005FD0E /* JSIBindings.hpp */,
@@ -670,7 +667,6 @@
 				70BED7CB27F4C1A600906E41 /* FileConstants.swift in Sources */,
 				700A99F22C33D6E30049831F /* QRGenerator.swift in Sources */,
 				70E80B5F294C6EDE0094F1B5 /* MetadataExtractorError.swift in Sources */,
-				70B2D5902824254B0005D80A /* WindowManager.swift in Sources */,
 				4063E3EEE796D6A93FFD4395 /* E2E.swift in Sources */,
 				F5DF38DBEEAA8FF8CDF4E5C3 /* E2EBridge.swift in Sources */,
 				875D6B89A4531E9094E60A6D /* E2ESeams.swift in Sources */,

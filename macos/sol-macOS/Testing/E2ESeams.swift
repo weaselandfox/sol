@@ -253,30 +253,6 @@
     }
   }
 
-  // MARK: - Window manager
-
-  /// Records window-manager commands instead of moving the frontmost app's windows through
-  /// Accessibility (which a test process may hold through its terminal). The AX calls are C
-  /// functions, so the seam is the manager itself (`WindowManager.sharedInstance`).
-  final class E2EWindowManager: WindowManager {
-    private func record(_ command: String, _ argument: Any? = nil) {
-      var payload: [String: Any] = ["command": command]
-      if let argument { payload["argument"] = String(describing: argument) }
-      E2E.record("windowManager", payload)
-    }
-
-    override func moveHalf(_ half: ScreenHalf) { record("moveHalf", half) }
-    override func moveQuarter(_ corner: Quarter) { record("moveQuarter", corner) }
-    override func moveThird(_ third: Third) { record("moveThird", third) }
-    override func moveTwoThirds(_ twoThirds: TwoThirds) { record("moveTwoThirds", twoThirds) }
-    override func fullscreen() { record("fullscreen") }
-    override func moveToNextScreen() { record("moveToNextScreen") }
-    override func moveToPrevScreen() { record("moveToPrevScreen") }
-    override func center() { record("center") }
-    override func moveFrontmostToPreviousSpace() { record("moveToPreviousSpace") }
-    override func moveFrontmostToNextSpace() { record("moveToNextSpace") }
-  }
-
   // MARK: - Fixtures
 
   /// Files the fixture puts under `<configRoot>/e2e/` (format in e2e/PROTOCOL.md).

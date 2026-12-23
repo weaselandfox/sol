@@ -130,30 +130,31 @@ describe("app search and launch", () => {
 });
 
 describe("keyboard navigation", () => {
-	// Both rows start with the query and sort alphabetically, today and under spec 4, and only
-	// rows 0 and 1 are used, so the test doesn't depend on what else is listed.
 	test("Down and Up move the selection; Enter runs the selected row @smoke", async () => {
-		await sol().type("move window to previous");
-		await sol().expectRow(0, { text: "Move window to previous screen" });
-		await sol().expectRow(1, { text: "Move window to previous space" });
+		await sol().reset(CALENDAR_APPS);
+		await sol().type("cal");
+		await sol().expectRow(0, { text: "Calculator" });
+		await sol().expectRow(1, { text: "Calendar" });
+		await sol().expectRow(2, { text: "Notion Calendar" });
 		await sol().press("down");
 		await sol().press("up");
 		await sol().press("down");
 		await sol().press("enter");
-		await sol().expectEffects([{ kind: "windowManager", command: "moveToPreviousSpace" }, { kind: "hide" }]);
+		await sol().expectEffects([{ kind: "openFile", path: /\/Applications\/Calendar\.app/ }, { kind: "hide" }]);
 	});
 
 	test("Ctrl+N and Ctrl+P move the selection like Down and Up", async () => {
-		await sol().type("move window to previous");
-		await sol().expectRow(1, { text: "Move window to previous space" });
+		await sol().reset(CALENDAR_APPS);
+		await sol().type("cal");
+		await sol().expectRow(2, { text: "Notion Calendar" });
 		await sol().press("ctrl+n");
 		await sol().press("ctrl+p");
 		await sol().press("ctrl+n");
 		await sol().settled();
 		// The letters never reach the field.
-		expect(await sol().textsOf("search-input")).toContain("move window to previous");
+		expect(await sol().textsOf("search-input")).toContain("cal");
 		await sol().press("enter");
-		await sol().expectEffects([{ kind: "windowManager", command: "moveToPreviousSpace" }]);
+		await sol().expectEffects([{ kind: "openFile", path: /\/Applications\/Calendar\.app/ }]);
 	});
 
 	test("Escape hides Sol and clears the query", async () => {
@@ -231,22 +232,25 @@ describe("keyboard navigation", () => {
 
 	test("Today: with a disabled item, Down moves past the last row and Enter then does nothing", async () => {
 		// keystroke.store bounds Down by all matches, the disabled one included.
-		await sol().reset({ config: { disabledItemIds: ["move_to_previous_space"] } });
-		await sol().type("previous");
-		await sol().expectRow(0, { text: "Move window to previous screen" });
+		await sol().reset({
+			...CALENDAR_APPS,
+			config: { disabledItemIds: ["file:///Applications/Notion%20Calendar.app/"] },
+		});
+		await sol().type("calendar");
+		await sol().expectRow(0, { text: "Calendar" });
 		await sol().expectGone("search-row-1");
 		await sol().press("down");
 		await sol().press("enter");
 		await sol().settled();
 		expect(await sol().effects()).toEqual([]);
 		// Without the disabled item, Down stops at the last row and Enter runs it.
-		await sol().reset();
-		await sol().type("previous");
-		await sol().expectRow(1, { text: "Move window to previous space" });
+		await sol().reset(CALENDAR_APPS);
+		await sol().type("calendar");
+		await sol().expectRow(1, { text: "Notion Calendar" });
 		await sol().press("down");
 		await sol().press("down");
 		await sol().press("enter");
-		await sol().expectEffects([{ kind: "windowManager", command: "moveToPreviousSpace" }]);
+		await sol().expectEffects([{ kind: "openFile", path: /\/Notion Calendar\.app/ }]);
 	});
 });
 

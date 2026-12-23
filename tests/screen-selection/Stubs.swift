@@ -11,9 +11,6 @@ final class NSScreen {
 }
 
 final class AccessibilityElement {
-  let rect: CGRect
-  init(_ rect: CGRect) { self.rect = rect }
-  func rectOfElement() -> CGRect { rect }
   static var focusedRect: CGRect?
   static func frontmostWindowRect() -> CGRect? { focusedRect }
 }
