@@ -29,6 +29,8 @@ const REMOVED_COMMANDS = new Set([
 	"scratchpad",
 	// Kill process
 	"process_manager",
+	// Hide/Restore Notch
+	"hide_notch",
 ]);
 
 /** The shortcuts without those of removed commands. */

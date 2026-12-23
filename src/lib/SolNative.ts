@@ -61,7 +61,6 @@ class SolNative extends NativeEventEmitter {
 	readFile: typeof global.__SolProxy.readFile;
 	writeFile: typeof global.__SolProxy.writeFile;
 	userName: typeof global.__SolProxy.userName;
-	hideNotch: () => void;
 	hasFullDiskAccess: () => Promise<boolean>;
 	getSafariBookmarks: () => Promise<any>;
 	quit: () => void;
@@ -163,7 +162,6 @@ class SolNative extends NativeEventEmitter {
 		this.configRoot = constants.configRoot;
 		this.homeDirectory = constants.homeDirectory;
 
-		this.hideNotch = module.hideNotch;
 		this.hasFullDiskAccess = module.hasFullDiskAccess;
 		this.getSafariBookmarks = module.getSafariBookmarks;
 

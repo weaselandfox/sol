@@ -59,11 +59,11 @@
     }
   }
 
-  // MARK: - Opening URLs, files and apps, revealing in Finder, the wallpaper
+  // MARK: - Opening URLs, files and apps, revealing in Finder
 
   /// `NSWorkspace` is where every "open" ends up: React Native's `Linking.openURL`,
-  /// `SolNative.openFile` (apps and files), `openWithFinder`, `openFinderAt`, and the
-  /// notch helper's wallpaper. Each is recorded and reported as done.
+  /// `SolNative.openFile` (apps and files), `openWithFinder` and `openFinderAt`. Each is
+  /// recorded and reported as done.
   enum E2EWorkspace {
     static func install() {
       let ws: AnyClass = NSWorkspace.self
@@ -86,9 +86,6 @@
       E2ESeams.exchange(
         ws, "activateFileViewerSelectingURLs:",
         #selector(NSWorkspace.e2e_activateFileViewerSelecting(_:)))
-      E2ESeams.exchange(
-        ws, "setDesktopImageURL:forScreen:options:error:",
-        #selector(NSWorkspace.e2e_setDesktopImageURL(_:for:options:)))
     }
   }
 
@@ -141,12 +138,6 @@
 
     @objc func e2e_activateFileViewerSelecting(_ urls: [URL]) {
       for url in urls { E2E.record("revealInFinder", ["path": url.path]) }
-    }
-
-    @objc func e2e_setDesktopImageURL(
-      _ url: URL, for screen: NSScreen, options: [NSWorkspace.DesktopImageOptionKey: Any]
-    ) throws {
-      E2E.record("setDesktopImage", ["url": url.absoluteString])
     }
   }
 

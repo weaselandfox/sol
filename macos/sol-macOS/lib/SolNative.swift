@@ -329,10 +329,6 @@ class SolNative: RCTEventEmitter {
     //    appDelegate?.useBackgroundOverlay = v
   }
 
-  @objc func hideNotch() {
-    NotchHelper.shared.hideNotch()
-  }
-
   @objc func showWifiQR(_ SSID: String, password: String) {
     let image = WifiQR(name: SSID, password: password)
     DispatchQueue.main.async {

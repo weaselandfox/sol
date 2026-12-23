@@ -213,16 +213,6 @@ describe("recorded instead of performed", () => {
 		await sol().type("ip", "insert");
 		await sol().expectElement("search-temporary-result", { text: "192.0.2.1" });
 	});
-
-	test("Hide/Restore Notch", async () => {
-		await sol().type("hide/restore notch");
-		await sol().expectRow(0, { text: "Hide/Restore Notch" });
-		await sol().press("enter");
-		await sol().expectEffects([
-			{ kind: "hideNotch" },
-			{ kind: "toast", text: "Notch hidden" },
-		]);
-	});
 });
 
 describe("network", () => {

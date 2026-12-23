@@ -64,7 +64,6 @@
 		70D1220228DA95C500179A1D /* Overlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D1220128DA95C500179A1D /* Overlay.swift */; };
 		70E15D082931FC57007FFE5F /* FS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E15D072931FC57007FFE5F /* FS.swift */; };
 		70E15D0A293290E9007FFE5F /* JSIUtils.mm in Sources */ = {isa = PBXBuildFile; fileRef = 70E15D09293290E9007FFE5F /* JSIUtils.mm */; };
-		70E80B5C294C699E0094F1B5 /* NotchHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E80B5B294C699E0094F1B5 /* NotchHelper.swift */; };
 		70E80B5F294C6EDE0094F1B5 /* MetadataExtractorError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E80B5E294C6EDE0094F1B5 /* MetadataExtractorError.swift */; };
 		70E80B61294C71520094F1B5 /* NSImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E80B60294C71520094F1B5 /* NSImage.swift */; };
 		70E80B63294C719C0094F1B5 /* CGImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E80B62294C719C0094F1B5 /* CGImage.swift */; };
@@ -146,7 +145,6 @@
 		70E15D09293290E9007FFE5F /* JSIUtils.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = JSIUtils.mm; sourceTree = "<group>"; };
 		70E15D0B293290F7007FFE5F /* JSIUtils.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JSIUtils.h; sourceTree = "<group>"; };
 		70E233692A8F4A20008E88D9 /* ITunesApplicationApplication.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ITunesApplicationApplication.h; sourceTree = "<group>"; };
-		70E80B5B294C699E0094F1B5 /* NotchHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchHelper.swift; sourceTree = "<group>"; };
 		70E80B5E294C6EDE0094F1B5 /* MetadataExtractorError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataExtractorError.swift; sourceTree = "<group>"; };
 		70E80B60294C71520094F1B5 /* NSImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NSImage.swift; sourceTree = "<group>"; };
 		70E80B62294C719C0094F1B5 /* CGImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CGImage.swift; sourceTree = "<group>"; };
@@ -311,7 +309,6 @@
 				70E15D072931FC57007FFE5F /* FS.swift */,
 				70E15D09293290E9007FFE5F /* JSIUtils.mm */,
 				70E15D0B293290F7007FFE5F /* JSIUtils.h */,
-				70E80B5B294C699E0094F1B5 /* NotchHelper.swift */,
 				7008230C296A9D5800E8978A /* BookmarkHelper.swift */,
 				703EB24C2BED4E1E00F7B391 /* NSString+Score.m */,
 				703EB24E2BED4E3C00F7B391 /* NSString+Score.h */,
@@ -604,7 +601,6 @@
 				70B9275F2930A4F700F883A0 /* ShellHelper.swift in Sources */,
 				70911D4E28BB22620005FD0E /* JSIBindings.mm in Sources */,
 				70969E1727966ECD00BE3F1C /* SolNative.swift in Sources */,
-				70E80B5C294C699E0094F1B5 /* NotchHelper.swift in Sources */,
 				70E80B63294C719C0094F1B5 /* CGImage.swift in Sources */,
 				7071D43727B3211700F8A4DC /* DarkMode.swift in Sources */,
 				700F266D29F52A25002CA8F1 /* CAGradiendLayer.swift in Sources */,
