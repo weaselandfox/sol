@@ -165,11 +165,11 @@ full run on that base (105 tests, random order). Earlier runs had the same count
 | `enter-not-swallowed` | The key monitor stops swallowing Enter (`handledKeys` in `HotKeyManager.swift`) | 65 | Enter reaches the field, which loses the focus; the next test's `reset` then can't focus the search field (62 of the 65 fail there; the count depends on the order) |
 | `onhide-not-emitted` | `hideWindow` no longer emits `onHide` (native, `PanelManager.swift`) | 3 | keyboard navigation: Escape hides Sol and clears the query; clipboard history: typing filters…; emoji: a used emoji comes first… |
 | `config-root-ignored` | `config.json` and `state.json` go to the default location, `~/.config/sol` of the home directory (`src/stores/config.ts`) | 104 | The fixture's config isn't read, so Sol starts with onboarding and `reset` can't focus the search field; only 1 test passes |
-| `reset-skips-index-wait` | `reset` no longer waits for the file index (`src/testing/bridge.ts`: no `await` on `indexPaths`, no `hasIndexedContent`) | 0 | known survivor (below) |
+| `reset-skips-index-wait` (removed with its feature, spec 6) | `reset` no longer waits for the file index (`src/testing/bridge.ts`: no `await` on `indexPaths`, no `hasIndexedContent`) | 0 | known survivor (below) |
 | `loadingbar-js-driver` | `LoadingBar` back on the JS driver (`useNativeDriver: false`) | 0 | known survivor (below) |
-| `escape-does-not-hide` | Escape no longer hides from search, emoji, scratchpad, clipboard (`keystroke.store.ts`) | 3 | Escape hides Sol and clears the query; scratchpad: … Escape hides and keeps it; spike: Escape goes through the native key handler |
+| `escape-does-not-hide` | Escape no longer hides from search and emoji (`keystroke.store.ts`; run again for spec 6, 2026-12-23) | 10 | Escape hides Sol and clears the query; spike: Escape goes through the native key handler; reopening Sol: the six that press Escape; the app's own hide (Escape) keeps its order… (two) |
 | `down-does-not-move` | Down (and Ctrl+N/J) no longer moves the search selection | 4 | Down and Up move…; Ctrl+N and Ctrl+P…; prefix matches…; Today: with a disabled item… |
-| `clipboard-history-not-recorded` | Copied text no longer enters the clipboard history (`clipboard.store.tsx`) | 4 | the four clipboard-history tests that copy |
+| `clipboard-history-not-recorded` (removed with its feature, spec 6) | Copied text no longer enters the clipboard history (`clipboard.store.tsx`) | 4 | the four clipboard-history tests that copy |
 | `quick-link-not-saved` | Create in the quick-link form saves nothing (`createCustomItem`) | 2 | create: the form adds a quick link…; settings… survive a relaunch |
 | `no-web-search-fallback` | Enter with no results no longer searches the web (only ⌘Enter does) | 8 | the four web-search fallback tests that press Enter; Up recalls the last query; settings: the search engine…; reset after a hidden panel… |
 | `three-digits-read-as-decimals` | One separator before three digits is a decimal one again, so `1.000` is 1 (`findDecimalSeparator`; added with spec 1, 2026-12-21, 138 tests) | 5 | calculator: thousands separators are read…, a separator after more than three digits…; spec 1: `1.000 * 3`, `2,500 / 2`, `1.000 + 2,5` |
@@ -230,8 +230,9 @@ demand. Both stay in the set, marked as known survivors.
   point at the cause. A test that checks the field still has the focus after Enter, and one
   that loads a fixture setting right after launch, would name them. Not added: both areas'
   tests already catch the patches, and new tests need their own burn-in.
-- No test presses Escape in the clipboard or emoji widget, so a patch that broke Escape
-  there only would survive (this patch is caught through search and the scratchpad).
+- No test pressed Escape in the clipboard or emoji widget, so a patch that broke Escape there only
+  would have survived. Since step 5 `reopen.test.ts` does in the emoji picker; the clipboard widget
+  is gone (spec 6).
 
 ## Mutation testing
 

@@ -23,11 +23,9 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
   | Copying a result | `calculator.test.ts` | 4 |
   | Quick links (create, open, edit, delete) | `quick-links.test.ts` | 7 |
   | Scripts | `scripts.test.ts` | 3 |
-  | Clipboard history | `clipboard.test.ts` | 4 |
   | Emoji picker | `emoji.test.ts` | 5 |
   | Settings, persisted under the config root (`@relaunch`) | `settings.test.ts` | 3 |
-  | File search over a fixture folder | `file-search.test.ts` | 3 |
-  | Translate and the flight lookup (replayed network) | `network.test.ts` | 3 |
+  | Translate (replayed network); typing asks the network nothing | `network.test.ts` | 3 |
 
 - **Smoke set:** 11 tests tagged `@smoke` (one or more per core area).
   `bun test e2e -t @smoke` takes about 10 s wall time (9.4–9.8 s measured), launches included:
@@ -46,6 +44,8 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
   (`network.test.ts`); clipboard history is fast; the stale JSDoc, the `beforeEach` limit
   (now 40 s, above reset's own) and the JS idle deadline (100 ms under native's) are fixed.
   `filePicker` is now tested (Settings → Add folder).
+  (Spec 6 has since removed the flight lookup, the clipboard history, file search and Add folder,
+  with their tests and seams; what this document says about them is history.)
 
 ## Writing a test
 

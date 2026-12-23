@@ -63,20 +63,18 @@ In test mode the app must:
   one;
 - **record instead of performing** what reaches into other apps or the user's session
   (see *Effects*): opening URLs, files and apps, running scripts and AppleScript,
-  Do Not Disturb, pasting or typing into the frontmost app, toasts, modal alerts and file panels, recording a shortcut (a
+  pasting or typing into the frontmost app, toasts, modal alerts, recording a shortcut (a
   session-wide key tap), reloading or restarting itself, quitting (the app keeps running; only
   the `quit` command ends it), and the Accessibility and Location prompts;
 - never contact a development server (Metro, its `/status` probe, the inspector), even
   one the user runs;
-- keep its files under the config root (config, state, scripts, clipboard images and the
-  file index), and secrets in memory instead of the Keychain;
+- keep its files under the config root (config, state and scripts);
 - read its inputs from the fixture, never the machine: the app list, browser bookmarks
   (under the fixture's home directory), what macOS allows it (`e2e/permissions.json`),
   the clock (from launch on), network responses (an
   HTTP request without a recording fails and is reported as a test error), the OS version
   and appearance; the IP address it shows is always `192.0.2.1`;
-- report no crashes or analytics (Sentry is off), never forward media keys, never check for
-  updates;
+- report no crashes or analytics (Sentry is off), never check for updates;
 - exit when the process that launched it exits.
 
 **Not yet isolated:** read-only things that depend on the machine and that no test may
@@ -84,7 +82,6 @@ depend on:
 
 - system preference panes listed from `/System/Library/PreferencePanes` and
   `/Library/PreferencePanes` (the user's own come from the fixture's home);
-- now-playing media info (MediaRemote);
 - JS `WebSocket` connections, which bypass the network replay (Sol opens none).
 
 Once listening, the app writes `<configRoot>/e2e-bridge.json`:
@@ -142,11 +139,10 @@ without relaunching it:
    recorded over a further settle; at most 3 s). Test errors reported since the last
    `errors` check are then taken out and returned as `lateErrors`; the driver fails on them
    (the previous test left work behind that went wrong);
-2. its in-memory state goes (query, history, selection counts, clipboard history, emoji
-   use, the file index, pressed modifiers), and the effects recorded so far are dropped;
-3. the config root is emptied (except `e2e-bridge.json`, the logs and the file index's
-   database) and the fixture directory is copied in, then `files` are written over it; the
-   clipboard and in-memory secrets are cleared;
+2. its in-memory state goes (query, history, selection counts, emoji use, pressed
+   modifiers), and the effects recorded so far are dropped;
+3. the config root is emptied (except `e2e-bridge.json` and the logs) and the fixture
+   directory is copied in, then `files` are written over it; the clipboard is cleared;
 4. the app loads the fixture as it does at launch (config, state, scripts, apps, bookmarks,
    clock);
 5. once the panel is shown with an empty search field that has the focus, the effects are
@@ -168,8 +164,8 @@ about to wait; the bridge sends its own requests to JS from that same moment, af
 Under load, a request sent at once overtook the typed text: see
 `docs/fork/e2e-step5.md`, "The settled flake". A native rewrite has the same duty for
 whatever its UI framework queues.) The same holds for `click`, which settles first, and for
-`reset`. `settled` first runs the app's clipboard check (normally on a 1 s timer), so a copy
-is already in the clipboard history. Work that waits on something outside the app (a network
+`reset`.
+Work that waits on something outside the app (a network
 response, a timer, a file watcher) may finish later: wait for its result instead.
 
 Commands that deliver input or change the panel (`key`, `type`, `show`, `hide`, and `click`,
@@ -257,18 +253,14 @@ them (`expectErrors`):
 | `openURL` | `url`, `app`? | Opening a URL (in its default app, or `app`) |
 | `openFile` | `path`, `app`? | Opening a file or app bundle |
 | `openApp` | `path` | Launching an app |
-| `revealInFinder` | `path` | Showing a file in Finder |
 | `appleScript` | `source` | Running an AppleScript |
 | `shell` | `script` | Running a shell script (in its output window) |
-| `toggleDoNotDisturb` | | Toggling Do Not Disturb |
 | `getWifiPassword` | | Reading the Wi-Fi password (the call then fails) |
 | `alert` | `message`, `informative`, `buttons` | Showing a modal alert (answered with its first button) |
 | `recordShortcut` | | Recording a shortcut through a session-wide key tap (nothing is recorded) |
-| `filePicker` | `panel` (`open` or `save`), `message` | Showing a modal open or save panel (answered as cancelled) |
 | `reload` | `reason`? | Reloading the JS |
 | `restart` | | Restarting the JS after an appearance change |
 | `paste` | `text` | Pasting into the frontmost app |
-| `pasteImage` | `path` | Pasting an image |
 | `insert` | `text` | Typing into the frontmost app |
 | `toast` | `text`, `variant` | Showing a toast |
 | `requestAccessibilityAccess` | | The Accessibility prompt |
@@ -293,7 +285,7 @@ write single files over it (`reset`'s `files`).
 | `e2e/clock.json` | `{"now": ISO 8601}`: the time the clock is frozen at from launch on, and again after each reset. Absent or `{}`: the real clock. |
 | `e2e/network.json` | Recorded HTTP responses, first match wins, each usable any number of times: `[{"method"?: string, "url"?: string, "urlRegex"?: string, "bodyRegex"?: string, "status"?: n, "headers"?: {}, "body"?: string, "bodyBase64"?: string}]`. `url` (exact) or `urlRegex` is required; the status defaults to 200; without a `Content-Type` header one is chosen from the body (JSON, HTML or plain text). |
 | `e2e/permissions.json` | What macOS allows the app, read again at every check: `{"accessibility"?: status, "location"?: status}`, a status being `authorized`, `denied`, `restricted` or `notDetermined`. Left out: Accessibility is `authorized`, Location `notDetermined`. A test may rewrite the file while the app runs, as a user changes System Settings. Full Disk Access follows from `Library/Safari/Bookmarks.plist` in `e2e/home/`: granted when it can be read. |
-| `e2e/home/` | The user's home directory: browser bookmarks (`Library/Application Support/Google/Chrome/Default/Bookmarks` and the other Chromium browsers, `Library/Safari/Bookmarks.plist`), preference panes (`Library/PreferencePanes`) and the default search folders. |
+| `e2e/home/` | The user's home directory: browser bookmarks (`Library/Application Support/Google/Chrome/Default/Bookmarks` and the other Chromium browsers, `Library/Safari/Bookmarks.plist`) and preference panes (`Library/PreferencePanes`). |
 
 ## Element identifiers
 
@@ -303,7 +295,7 @@ Stable identifiers, the `id` in `tree`. Rows count from 0 at the top of the list
 |---|---|
 | `search-input` | The main search field |
 | `search-row-<n>` | Result row `n` of the main search, including the calculator/temporary row |
-| `search-temporary-result` | The calculator, conversion, timezone or flight result inside its row |
+| `search-temporary-result` | The calculator, conversion or timezone result inside its row |
 | `search-footer` | The footer with the actions for the selected row |
 | `quick-link-name`, `quick-link-link` | The Name and Link fields of the Create Quick Link form (also when editing one) |
 | `access-bar` | The bar on the empty search when access is missing |

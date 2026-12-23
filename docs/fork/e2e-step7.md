@@ -219,11 +219,6 @@ never run locally.
 
 ### What it doesn't cover, and why
 
-- **Pasting from the clipboard history** (⌘⌥V, Enter): Sol adds a copy to its history from
-  a 1 s poller, and the history's rows aren't in the Accessibility tree, so a test couldn't
-  wait for the copy without sleeping. The paste itself is the same `pasteToFrontmostApp`
-  that Paste as JSON exercises; the history flow stays covered by the contract tests
-  (recorded paste).
 - **Inserting an emoji** (`insertToFrontmostApp`, a CGEvent with a Unicode string): possible on
   the runner, but it would be a fifth test for a less central path.
 - **Mouse clicks:** focus loss comes from bringing another app to the front (`open -a
@@ -241,8 +236,8 @@ never run locally.
   hotkeys, never becomes key, uses a private pasteboard and records pastes, so it can't show
   any of this. Debug is the closest to the real Sol that CI can sign (Release would need the
   team's certificate).
-- **Paste as JSON instead of the clipboard history** for the paste test (*What it doesn't
-  cover*). It reads the clipboard when it runs, so its result is known exactly.
+- **Paste as JSON** for the paste test (the clipboard history, the other candidate, was removed
+  by spec 6). It reads the clipboard when it runs, so its result is known exactly.
 - **DerivedData saved per dependency set and month, from `main` only** (*Timings*), not per
   commit or branch: a per-commit save would upload 1.5 GB twice per push, and per-branch
   saves would overflow the repository's 10 GB cache budget.
