@@ -397,21 +397,6 @@ void install(jsi::Runtime &rt,
     return jsi::Value(success);
   });
 
-  auto del = HOSTFN("del", []) {
-    NSString *path = sol::jsiValueToNSString(rt, arguments[0]);
-    NSError *error = nil;
-
-    BOOL success = [[NSFileManager defaultManager] removeItemAtPath:path
-                                                              error:&error];
-
-    if (!success || error) {
-      throw jsi::JSError(
-          rt, sol::NSStringToJsiValue(rt, error.localizedDescription));
-    }
-
-    return jsi::Value(success);
-  });
-
   auto writeFile = HOSTFN("writeFile", []) {
     NSString *path = sol::jsiValueToNSString(rt, arguments[0]);
     NSString *contents = sol::jsiValueToNSString(rt, arguments[1]);
@@ -449,7 +434,6 @@ void install(jsi::Runtime &rt,
   module.setProperty(rt, "getApplications", std::move(getApplications));
   module.setProperty(rt, "mkdir", std::move(mkdir));
   module.setProperty(rt, "cp", std::move(cp));
-  module.setProperty(rt, "del", std::move(del));
   module.setProperty(rt, "createFolderWatcher", std::move(createFolderWatcher));
 
   rt.global().setProperty(rt, "__SolProxy", std::move(module));

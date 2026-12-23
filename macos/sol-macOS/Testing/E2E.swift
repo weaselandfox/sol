@@ -74,8 +74,8 @@ enum E2E {
   /// - the app may never activate, so it can't take the user's focus;
   /// - `NSPasteboard.general` is this instance's private pasteboard, for native code and
   ///   React Native's Clipboard alike, so the user's clipboard is never read or written;
-  /// - opening URLs, files and apps, AppleScript and setting the wallpaper are recorded
-  ///   instead of performed, network requests are replayed from the fixture, and the
+  /// - opening URLs, files and apps and AppleScript are recorded instead of performed,
+  ///   network requests are replayed from the fixture, and the
   ///   appearance is pinned (E2ESeams.swift);
   /// - the app exits when the process that launched it does, so no instance is orphaned.
   static func configureProcess() {

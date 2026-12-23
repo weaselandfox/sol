@@ -636,8 +636,8 @@
     /// Back to the state right after launch, with the given fixture, without relaunching:
     /// whatever the previous test started settles first (its late effects are dropped and
     /// its late test errors are returned as `lateErrors`), JS forgets its in-memory state,
-    /// the config root's files are replaced by the fixture's, JS loads them, and the effects,
-    /// clipboard start empty. Test errors raised by the reset itself stay for the next
+    /// the config root's files are replaced by the fixture's, JS loads them, and the effects
+    /// and clipboard start empty. Test errors raised by the reset itself stay for the next
     /// `errors`. A failure names its step.
     private func reset(_ request: [String: Any], _ done: @escaping (Result<Any, Error>) -> Void) {
       let start = now()
