@@ -202,7 +202,7 @@ it checks the app, not the bridge: it says what the user must see once `settled`
 Two things `settled` (and `reset`, which uses it) does not wait for:
 
 - **Native promises.** A call into native code that resolves later (`getApplications`) is
-  not awaited; wait for what it shows.
+  not awaited; wait for what it shows. `reset` itself awaits the app scan it starts.
 - **Layout after the commit.** An animation, or a layout that moves views after the
   rendered commit (a dropdown opening, a row sliding in), may still be running. `tree`
   shows where things are now; `click` retries for up to a second while its element is

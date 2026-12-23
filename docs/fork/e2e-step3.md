@@ -16,7 +16,7 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
   | Area | File | Tests |
   |---|---|---|
   | App search and launch | `search.test.ts` | 5 |
-  | Keyboard navigation (arrows, Ctrl+N/P, Enter, Esc, history, ⌘1–9) | `search.test.ts` | 6 |
+  | Keyboard navigation (arrows, Ctrl+N/P, Enter, Esc, history, ⌘1–9) | `search.test.ts` | 10 |
   | Web-search fallback | `search.test.ts` | 6 |
   | Calculator | `calculator.test.ts` | 4 |
   | Unit and timezone conversion | `calculator.test.ts` | 5 |
