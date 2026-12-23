@@ -109,16 +109,6 @@ describe("reopening Sol while the app is busy", () => {
 		await expectNoOldText(sol());
 	});
 
-	test("Escape from the clipboard manager leaves none of its text", async () => {
-		await open(sol(), "Clipboard Manager", "[ ]");
-		await sol().type("smi");
-		await sol().settled();
-		await sol().press("cmd+1");
-		await sol().press("escape");
-		await hidden(sol());
-		await expectNoOldText(sol());
-	});
-
 	test("after a hide by the hotkey, old text isn't kept in front of what is typed next", async () => {
 		await sol().type("ca");
 		await sol().settled();
@@ -164,7 +154,7 @@ describe("reopening Sol while the app is busy", () => {
 // only after it has handled the hide, when another screen's field is gone, and its text with it.
 describe("reopening Sol while the app and its main thread are busy", () => {
 	const sol = setupSol(
-		{ config: { searchFolders: undefined }, files: { "e2e/home/Documents/report-2026.txt": "" } },
+		{},
 		{
 			env: {
 				SOL_E2E_INPUT_AT_ONCE: "1",
@@ -185,10 +175,9 @@ describe("reopening Sol while the app and its main thread are busy", () => {
 		await expectQuery(sol(), "saf");
 	});
 
-	test("Enter in the file search leaves none of its text", async () => {
-		await open(sol(), "File Search", "No items");
-		await sol().type("rep");
-		await sol().waitForText("report-2026.txt");
+	test("Enter in the emoji picker leaves none of its text", async () => {
+		await open(sol(), "Emoji Picker", "😀");
+		await sol().type("smi");
 		await sol().settled();
 		await sol().press("enter");
 		await hidden(sol());

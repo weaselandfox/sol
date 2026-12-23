@@ -32,11 +32,22 @@ const REMOVED = {
 	scratchpad: "Scratchpad",
 	process_manager: "Kill process",
 	hide_notch: "Hide/Restore Notch",
+	file_search: "File Search",
+	clipboard_manager: "Clipboard Manager",
+	kill_all_apps: "Kill all apps",
+	generate_nano_id: "Generate Nano ID",
+	generate_uuid: "Generate UUID",
+	generate_lorem_ipsum: "Generate Lorem Ipsum",
+	start_google_meet: "Start Google Meet",
+	check_for_updates: "Check for Sol updates",
 };
 
 /** A different combination for each removed command, as Sol saves them. */
 const removedShortcuts = Object.fromEntries(
-	Object.keys(REMOVED).map((id, index) => [id, `control+option+${String.fromCharCode(97 + index)}`]),
+	Object.keys(REMOVED).map((id, index) => [
+		id,
+		`control+${index < 26 ? "option" : "shift"}+${String.fromCharCode(97 + (index % 26))}`,
+	]),
 );
 
 /** Commands that stay, and what Sol may not know (yet): an app, a script and a bookmark. */
@@ -63,6 +74,19 @@ async function registered(mark = 0) {
 
 async function texts() {
 	return (await sol().tree()).filter((node) => !node.hidden).map((node) => node.text ?? "");
+}
+
+/** Searches for `name`: the texts in the rows that are exactly that. */
+async function rowsNamed(name: string) {
+	await sol().press("cmd+a");
+	await sol().type(name, "insert");
+	await sol().settled();
+	const shown: string[] = [];
+	for (let index = 0; ; index++) {
+		const row = await sol().textsOf(`search-row-${index}`);
+		if (!row) return shown.filter((text) => text === name);
+		shown.push(...row);
+	}
 }
 
 async function openSettings() {
@@ -101,22 +125,18 @@ describe("removed commands", () => {
 		await openDownloads();
 	});
 
-	test("none is found by its name", async () => {
-		const found: string[] = [];
-		for (const name of Object.values(REMOVED)) {
-			await sol().press("cmd+a");
-			await sol().type(name, "insert");
-			await sol().settled();
-			for (let index = 0; ; index++) {
-				const row = await sol().textsOf(`search-row-${index}`);
-				if (!row) break;
-				if (row.includes(name)) found.push(name);
-			}
+	test("without saved shortcuts, the default ones hold none of them @relaunch", async () => {
+		await sol().relaunch();
+		for (const hotkeys of await registered()) {
+			expect(hotkeys).toEqual({ lock: "command+option+q", emoji_picker: "command+control+space" });
 		}
-		expect(found).toEqual([]);
 	}, 30_000);
 
-	test("Settings has no page or switch for the calendar and the hyper key", async () => {
+	test("none is found by its name", async () => {
+		for (const name of Object.values(REMOVED)) expect(await rowsNamed(name)).toEqual([]);
+	}, 30_000);
+
+	test("Settings has no page or switch for the removed features", async () => {
 		await openSettings();
 		for (const [page, shows] of [
 			["General", "Search Engine"],
@@ -126,14 +146,21 @@ describe("removed commands", () => {
 			await sol().click({ text: page });
 			await sol().waitForText(shows);
 			await sol().settled();
-			expect((await texts()).filter((text) => /calendar|upcoming|hyper key/i.test(text))).toEqual([]);
+			expect((await texts()).filter((text) => /calendar|upcoming|hyper key|file search|clipboard history|media keys/i.test(text))).toEqual([]);
 		}
 	});
 
 	test("their old settings don't get in the way, and the scratchpad's note stays in the file", async () => {
 		await sol().reset({
-			config: { calendarEnabled: true, showUpcomingEvent: true, scratchPadColor: "BLUE", hyperKeyEnabled: true },
-			state: { note: "remember the milk", calendar: { id: "x" } },
+			config: {
+				calendarEnabled: true,
+				showUpcomingEvent: true,
+				scratchPadColor: "BLUE",
+				hyperKeyEnabled: true,
+				searchFolders: ["/not/there"],
+				mediaKeyForwardingEnabled: false,
+			},
+			state: { note: "remember the milk", calendar: { id: "x" }, clipboard: { saveHistory: true } },
 		});
 		// Opening something saves the state again.
 		await openDownloads();

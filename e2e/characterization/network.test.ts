@@ -1,9 +1,9 @@
 // Characterization (spec 0, step 3): features that use the network, against replayed
-// responses: translate, and the flight lookup. An unrecorded request fails and is a test
-// error, which is how the flight test sees every request made.
+// responses: translate. Nothing else asks the network, typing included: an unrecorded request
+// fails and is a test error.
 
 import { describe, expect, test } from "bun:test";
-import { setupSol, waitFor } from "../driver";
+import { setupSol } from "../driver";
 
 /** A batchexecute response as Google Translate sends it, translating to `text`. */
 function translation(text: string, from: string): string {
@@ -56,26 +56,16 @@ describe("translate", () => {
 	});
 });
 
-describe("flight lookup", () => {
-	test("Today: typing a flight number asks the web once per prefix that parses as one", async () => {
+describe("typing", () => {
+	test("asks the network nothing, also for what looks like a flight number", async () => {
 		await sol().type("KL1234");
-		// Each of KL12, KL123 and KL1234 asks DuckDuckGo, then (no recording here, so it
-		// fails) Google. KL and KL1 ask nothing.
-		const errors = await waitFor(async () => {
-			const found = await sol().errors();
-			return found.length >= 6 ? found : undefined;
-		}, "six unrecorded requests");
 		await sol().settled();
-		const requests = (await sol().errors(true)).map((e) => `${e.method} ${e.url}`);
-		expect(requests.length).toBe(errors.length);
-		expect(requests.sort()).toEqual([
-			"GET https://duckduckgo.com/html/?q=KL12+flight+status+gate+terminal+departure+time",
-			"GET https://duckduckgo.com/html/?q=KL123+flight+status+gate+terminal+departure+time",
-			"GET https://duckduckgo.com/html/?q=KL1234+flight+status+gate+terminal+departure+time",
-			"GET https://www.google.com/search?q=KL12+flight+status+gate+terminal+departure+time&hl=en",
-			"GET https://www.google.com/search?q=KL123+flight+status+gate+terminal+departure+time&hl=en",
-			"GET https://www.google.com/search?q=KL1234+flight+status+gate+terminal+departure+time&hl=en",
-		]);
 		await sol().expectGone("search-temporary-result");
+		// A reset waits for the requests still on their way, and fails if one had no recording.
+		const requests = await sol().reset().then(
+			() => "none",
+			(error) => `requests: ${error}`,
+		);
+		expect(requests).toBe("none");
 	});
 });

@@ -49,12 +49,6 @@ describe("settings", () => {
 		expect(opened.url).toBe("https://duckduckgo.com/?q=qwxzv");
 	});
 
-	test("Add folder shows a folder picker (recorded, answered as cancelled)", async () => {
-		await openSettings();
-		await sol().click({ text: "Add folder" });
-		await sol().expectEffects([{ kind: "filePicker", panel: "open" }]);
-	});
-
 	test("settings and quick links survive a relaunch @relaunch", async () => {
 		// The search engine, through the settings.
 		await openSettings();
