@@ -24,8 +24,9 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
   | Quick links (create, open, edit, delete) | `quick-links.test.ts` | 7 |
   | Scripts | `scripts.test.ts` | 3 |
   | Emoji picker | `emoji.test.ts` | 5 |
-  | Settings, persisted under the config root (`@relaunch`) | `settings.test.ts` | 3 |
+  | Settings, persisted under the config root (`@relaunch`) | `settings.test.ts` | 2 |
   | Translate (replayed network); typing asks the network nothing | `network.test.ts` | 3 |
+  | Paste as JSON, pasting into the frontmost app (added by spec 6) | `paste-as-json.test.ts` | 2 |
 
 - **Smoke set:** 11 tests tagged `@smoke` (one or more per core area).
   `bun test e2e -t @smoke` takes about 10 s wall time (9.4–9.8 s measured), launches included:

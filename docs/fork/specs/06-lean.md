@@ -63,8 +63,9 @@ An older Sol may have left these. This version neither reads nor deletes them:
   `@sol.clipboard_history_v2`; copied images in `~/.config/sol/images_pasteboard/`;
 - the file index: `~/Library/Application Support/Sol/filesearch.db`;
 - wallpapers made by *Hide/Restore Notch*;
-- a Caps Lock remap of an older Sol that crashed or was force-quit, until the Mac restarts, as
-  before.
+- the Caps Lock remap of the hyper key, if an older Sol had it on: quitting that Sol never undid
+  it either, so it stays until the Mac restarts. Sooner:
+  `hidutil property --set '{"UserKeyMapping":[]}'`, which also clears any other `hidutil` mapping.
 
 ## Acceptance criteria
 

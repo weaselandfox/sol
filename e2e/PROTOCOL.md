@@ -10,7 +10,8 @@ Version 2 (spec 0, step 2) adds `reset`, `settled`, `screenshot`, `clock`, `erro
 and records everything that would act outside the app. `coverage` comes with step 4.
 
 Version 3 (spec 0, step 3) adds `click` and the quick-link form's identifiers; `settled`
-now also runs the app's clipboard check, and `reset` shows a hidden panel before it waits.
+now also runs the app's clipboard check (removed since, with the clipboard manager: spec 6), and
+`reset` shows a hidden panel before it waits.
 
 Version 4 (spec 0, step 5) adds the launch knob `SOL_E2E_BUSY_AFTER_INPUT_MS`, and input
 keeps its order: `key`, `type` and `click` act after the input sent before them, and
@@ -200,9 +201,8 @@ it checks the app, not the bridge: it says what the user must see once `settled`
 
 Two things `settled` (and `reset`, which uses it) does not wait for:
 
-- **Native promises.** A call into native code that resolves later (indexing a folder)
-  is not awaited; wait for what it shows. `reset` itself awaits the
-  folder indexing it starts.
+- **Native promises.** A call into native code that resolves later (`getApplications`) is
+  not awaited; wait for what it shows.
 - **Layout after the commit.** An animation, or a layout that moves views after the
   rendered commit (a dropdown opening, a row sliding in), may still be running. `tree`
   shows where things are now; `click` retries for up to a second while its element is
@@ -256,7 +256,7 @@ them (`expectErrors`):
 | `appleScript` | `source` | Running an AppleScript |
 | `shell` | `script` | Running a shell script (in its output window) |
 | `getWifiPassword` | | Reading the Wi-Fi password (the call then fails) |
-| `alert` | `message`, `informative`, `buttons` | Showing a modal alert (answered with its first button) |
+| `alert` | `message`, `informative`, `buttons` | Showing a modal alert (answered with its first button). Nothing in Sol shows one since spec 6, so no test covers it; it stays as a guard, since a real one would block the app |
 | `recordShortcut` | | Recording a shortcut through a session-wide key tap (nothing is recorded) |
 | `reload` | `reason`? | Reloading the JS |
 | `restart` | | Restarting the JS after an appearance change |

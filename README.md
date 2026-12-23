@@ -76,8 +76,6 @@ git pull --rebase --autostash
 ./scripts/install-local.sh
 ```
 
-*Check for updates* inside the app only tells you that updates are off.
-
 ### Go back to the original
 
 Quit Sol, move `/Applications/Sol.app` to the Trash, then:

@@ -161,7 +161,7 @@ The last one needs the Accessibility grant (below); the others need none for Sol
   = -`, also per SDK, which the command line can't set; no team; hardened runtime off, as in
   the E2E configuration). No new app seams. `~/.config/sol/config.json` is seeded (the
   runner is a fresh VM; the helper refuses a folder it didn't seed): ⌥Space, onboarding
-  skipped, no login item, calendar, media keys, hyper key or file index. Sol is opened with
+  skipped, no login item. Sol is opened with
   `open -g`, and the tests wait until it writes `state.json`, which it does right after
   loading its settings and registering the hotkeys.
 - Waits poll (100 ms) for up to 10 s through the driver's `waitFor`; there are no sleeps.

@@ -78,7 +78,7 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
    - Otherwise `rankItems` (`lib/searchRanking.ts`, fork spec 4) matches name, localizedName and alias and sorts: strong matches (exact, prefix, word start, initials) before loose ones (letters in order), then frecency, kind of match, name. The items' normalized text is prepared once per list (`ui.searchEntries`). It then prepends an "Open URL" pseudo item (when the query looks like a URL) and the temporary result row.
    - Fork spec 5: when the query is a `:shortcode` (`ui.isEmojiMode`: a colon and two or more characters), `ui.items` holds only emoji (`emoji.suggestions`), `setQuery` skips the conversions above, and without a match the list shows a "No emoji" row that does nothing.
 3. `ui.searchItems` filters out `disabledItemIds`. `SearchWidget` renders it with `LegendList`.
-4. Enter (`keystroke.store.ts:121-430`, SEARCH branch ~252-428): emoji mode (fork spec 5) -> paste, ⌘ copy, ⌥ copy the shortcode. Otherwise: empty query -> Settings → Access when needed access is missing (fork) / getting-started page / join the upcoming meeting. Shift+Enter -> translate. Cmd+Enter or no results -> web search (`lib/searchEngines.ts`); without results the list shows a row for it (`ui.webSearchItem`, fork spec 3). Temporary result -> copy. Otherwise record the selection, hide (unless `preventClose`), then `metaCallback` | `callback` | `openFile(url)` | custom item (AppleScript or URL).
+4. Enter (`keystroke.store.ts:121-430`, SEARCH branch ~252-428): emoji mode (fork spec 5) -> paste, ⌘ copy, ⌥ copy the shortcode. Otherwise: empty query -> Settings → Access when needed access is missing (fork) / getting-started page / nothing. Shift+Enter -> translate. Cmd+Enter or no results -> web search (`lib/searchEngines.ts`); without results the list shows a row for it (`ui.webSearchItem`, fork spec 3). Temporary result -> copy. Otherwise record the selection, hide (unless `preventClose`), then `metaCallback` | `callback` | `openFile(url)` | custom item (AppleScript or URL).
 5. One source has a separate widget: **emoji** (`lib/emojiSearch.ts`, then its own MiniSearch for categories and typos; the main list has them too in emoji mode).
 6. **Apps.** JSI `getApplications` -> `ApplicationSearcher.getAllApplications` (`ApplicationSearcher.swift:264-338`) walks `/Applications`, `/System/Applications`, `~/Applications` (plus a few fixed CoreServices apps), resolves aliases and symlinks, and reads `kMDItemDisplayName` for the localized name. It is called at hydrate **and on every `onShow`** (`ui.store.tsx:878`). The last app list is cached in state.json (`apps` key) for instant search after login.
 
@@ -210,7 +210,7 @@ Notes:
 - Shared schemes: `macos/sol.xcodeproj/xcshareddata/xcschemes/debug.xcscheme` and `release.xcscheme`.
 - Debug: `PRODUCT_NAME = sol-debug`, `PRODUCT_BUNDLE_IDENTIFIER = com.ospfranco.sol.debug`. Release: `sol` / `com.ospfranco.sol` (pbxproj 696-697, 735-736).
 - `CODE_SIGN_STYLE = Automatic`, `CODE_SIGN_IDENTITY = Apple Development`, `ENABLE_HARDENED_RUNTIME = YES`, `CODE_SIGN_ENTITLEMENTS = sol-macOS/sol-macOS.entitlements`. Upstream `DEVELOPMENT_TEAM = 24CMR7378R` (Oscar Franco). The fork uses its own team id.
-- Entitlements used (`sol-macOS.entitlements`): apple-events automation, network client, user-selected read-only files, location, temporary-exception apple-events for System Events / System Preferences. **Not sandboxed** (no app-sandbox key), which is required for AX, reading browser bookmark files, etc.
+- Entitlements used (`sol-macOS.entitlements`): apple-events automation, network client, location, temporary-exception apple-events for System Events / System Preferences. **Not sandboxed** (no app-sandbox key), which is required for AX, reading browser bookmark files, etc.
 - Version: `CFBundleShortVersionString 2.1.365`, `CFBundleVersion 574` hard-coded in `Info.plist` (pbxproj `MARKETING_VERSION 1.1.0` is unused).
 - Build phases: Sentry `sentry-xcode.sh` around the bundle step (uses `$PROJECT_DIR/sentry.properties`, gitignored), `sentry-xcode-debug-files.sh` (dSYM upload), the LaunchAtLogin helper copy, and Metro packager start. Without `sentry.properties`, release builds may fail or warn at the upload step; set `SENTRY_DISABLE_AUTO_UPLOAD=true` for fork builds.
 
@@ -285,7 +285,7 @@ Notes:
 19. **Fixed width of 700 px** (`PanelManager.swift:9`). The height follows JS layout on every `onLayout` (each call does a `setFrame`), which can cause jank. `setRelativeSize` uses `NSScreen.main` and not the panel's screen (lines 82-96).
 20. **Appearance change restarts the whole JS runtime** (`ui.store.tsx:1105-1127`, issue #283) and loses transient state. It is the source of the crash fixed in Nov 2026 (`AsyncJS.h`).
 21. **Clicking the Sol logo calls `DevSettings.reload()`** (`components/MainInput.tsx:22-24,39-46`), even in release builds.
-22. Moving windows between Spaces works by synthesizing a mouse-down on the title bar plus Ctrl+arrow (`WindowManager.swift:416-513`). It is fragile with apps without a standard title bar and with "Displays have separate Spaces".
+22. *Moving windows between Spaces: removed (spec 6).*
 
 ### Clipboard
 23. *The clipboard manager: removed (spec 6).*
@@ -304,7 +304,7 @@ Notes:
 
 ## 9. Suggested first moves for the fork (derived from the above)
 1. **Make builds independent of upstream:** your own bundle id (e.g. `com.weaselandfox.sol`), team id, Sparkle feed and EdDSA key (or Sparkle off), `SENTRY_DISABLE_AUTO_UPLOAD=true`, remove the dev Sentry email, fix or remove the `bun dev` script, and add `test`/`lint` scripts. Keep these edits small so upstream merges stay easy.
-2. **Quick bug fixes with high value:** down-arrow bounds (8.10), the process-kill crash (8.26), the `getWifiInfo` leak and crash (8.25).
+2. **Quick bug fixes with high value:** down-arrow bounds (8.10), the `getWifiInfo` leak and crash (8.25).
 3. **Performance:** event-driven app list instead of a rescan per show (8.5).
 4. **Privacy:** local favicons (8.9).
 5. **UX:** an arbitrary main hotkey via the existing recorder (8.12), item hotkeys on key-down (8.14), non-colliding defaults (8.13), configurable panel width.
