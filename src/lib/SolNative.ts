@@ -29,7 +29,6 @@ class SolNative extends NativeEventEmitter {
 	setLaunchAtLogin: (v: boolean) => void;
 	getAccessibilityStatus: () => Promise<boolean>;
 	pasteToFrontmostApp: (content: string) => void;
-	pasteImageToFrontmostApp: (path: string) => void;
 	insertToFrontmostApp: (content: string) => void;
 
 	turnOnHorizontalArrowsListeners: () => void;
@@ -41,8 +40,6 @@ class SolNative extends NativeEventEmitter {
 	setShowWindowOn: (on: "screenWithFrontmost" | "screenWithCursor") => void;
 	useBackgroundOverlay: (v: boolean) => void;
 	toggleDND: () => void;
-	securelyStore: (key: string, value: string) => Promise<void>;
-	securelyRetrieve: (key: string) => Promise<string | null>;
 	executeBashScript: (script: string) => Promise<void>;
 	showToast: (
 		text: string,
@@ -104,7 +101,6 @@ class SolNative extends NativeEventEmitter {
 		this.setLaunchAtLogin = module.setLaunchAtLogin;
 		this.getAccessibilityStatus = module.getAccessibilityStatus;
 		this.pasteToFrontmostApp = module.pasteToFrontmostApp;
-		this.pasteImageToFrontmostApp = module.pasteImageToFrontmostApp;
 		this.insertToFrontmostApp = module.insertToFrontmostApp;
 		this.turnOnHorizontalArrowsListeners =
 			module.turnOnHorizontalArrowsListeners;
@@ -124,9 +120,6 @@ class SolNative extends NativeEventEmitter {
 		this.typedSinceHide = global.__SolProxy.typedSinceHide;
 		this.setShowWindowOn = module.setShowWindowOn;
 		this.useBackgroundOverlay = module.useBackgroundOverlay;
-
-		this.securelyRetrieve = module.securelyRetrieve;
-		this.securelyStore = module.securelyStore;
 
 		this.showToast = (text: string, variant = "success", timeout = 4) =>
 			module.showToast(text, variant, timeout);

@@ -33,6 +33,8 @@ const REMOVED_COMMANDS = new Set([
 	"hide_notch",
 	// File search
 	"file_search",
+	// Clipboard manager
+	"clipboard_manager",
 ]);
 
 /** The shortcuts without those of removed commands. */

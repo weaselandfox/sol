@@ -4,7 +4,6 @@ import {observer} from 'mobx-react-lite'
 import {Text, TouchableOpacity, View} from 'react-native'
 import {useStore} from 'store'
 import {Widget} from 'stores/ui.store'
-import {ClipboardWidget} from 'widgets/clipboard.widget'
 import {CreateItemWidget} from 'widgets/createItem.widget'
 import {EmojisWidget} from 'widgets/emojis.widget'
 import {OnboardingWidget} from 'widgets/onboarding.widget'
@@ -26,14 +25,6 @@ export const RootContainer = observer(() => {
       <PermissionsBar />
     </View>
   )
-
-  if (widget === Widget.CLIPBOARD) {
-    subWindow = (
-      <View className="fullWindow">
-        <ClipboardWidget />
-      </View>
-    )
-  }
 
   if (widget === Widget.EMOJIS) {
     subWindow = (

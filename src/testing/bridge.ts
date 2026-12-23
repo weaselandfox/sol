@@ -113,7 +113,7 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 
 	/** Forgets in-memory state, before native replaces the config root's files. */
 	async resetBegin() {
-		const { ui, clipboard, keystroke, emoji } = root();
+		const { ui, keystroke, emoji } = root();
 		runInAction(() => {
 			ui.closeConfirm();
 			ui.closeKeyboardRecorder();
@@ -134,13 +134,6 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 			keystroke.controlPressed = false;
 			emoji.frequentlyUsedEmojis = {};
 		});
-		// Without history, persisting the clipboard writes state.json synchronously; a write
-		// already waiting on the keychain lands before the round trip below returns, so no
-		// write reaches the config root after native has replaced it.
-		clipboard.setSaveHistory(false);
-		clipboard.deleteAllItems();
-		const { solNative } = require("lib/SolNative");
-		await solNative.securelyRetrieve("@sol.e2e_reset_fence");
 		await settle();
 		return {};
 	},
@@ -148,14 +141,10 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 	/** Loads the fixture native has written, as the app does at launch. */
 	async resetLoad({ clock }) {
 		freezeFixtureClock(clock, "e2e/clock.json at reset");
-		const { ui, clipboard, emoji, scripts } = root();
+		const { ui, emoji, scripts } = root();
 		const { solNative } = require("lib/SolNative");
-		const { readPersistedStore } = require("stores/persisted-config");
 		await ui.hydrate();
 		await emoji.hydrate();
-		const clipboardState = await readPersistedStore("clipboard");
-		clipboard.setSaveHistory(clipboardState?.saveHistory ?? false);
-		clipboard.deleteAllItems(); // a copy the poller reported just before the reset
 		scripts.loadScripts();
 		ui.updateApps(await solNative.getApplications());
 		await ui.readPermissions(); // e2e/permissions.json
@@ -181,7 +170,7 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 
 	/** For debugging failures only: tests must not assert on it (scripts/check.sh). */
 	async state() {
-		const { ui, clipboard } = root();
+		const { ui } = root();
 		return {
 			query: ui.query,
 			focusedWidget: ui.focusedWidget,
@@ -193,7 +182,6 @@ const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 				.map((item) => ({ id: item.id, name: item.name, type: item.type })),
 			apps: ui.apps.length,
 			bookmarks: ui.bookmarks.length,
-			clipboardItems: clipboard.items.length,
 			now: new Date(now()).toISOString(),
 		};
 	},

@@ -2,8 +2,6 @@ import Foundation
 import HotKey
 import LaunchAtLogin
 
-private let keychain = Keychain(service: "Sol")
-
 @objc(SolNative)
 class SolNative: RCTEventEmitter {
   let appDelegate = NSApp.delegate as? AppDelegate
@@ -58,8 +56,6 @@ class SolNative: RCTEventEmitter {
       "keyUp",
       "onShow",
       "onHide",
-      "onTextCopied",
-      "onFileCopied",
       "hotkey",
       "applicationsChanged",
       "e2eRequest",  // Fork: the E2E test bridge's requests to JS (src/testing/)
@@ -248,10 +244,6 @@ class SolNative: RCTEventEmitter {
     ClipboardHelper.pasteToFrontmostApp(content)
   }
 
-  @objc func pasteImageToFrontmostApp(_ path: String) {
-    ClipboardHelper.pasteImageFileToFrontmostApp(path)
-  }
-
   @objc func insertToFrontmostApp(_ content: String) {
     ClipboardHelper.insertToFrontmostApp(content)
   }
@@ -287,28 +279,6 @@ class SolNative: RCTEventEmitter {
 
   @objc func toggleDND() {
     DoNotDisturb.toggle()
-  }
-
-  @objc func securelyStore(
-    _ key: NSString,
-    payload: NSString,
-    resolver: RCTPromiseResolveBlock,
-    rejecter _: RCTPromiseRejectBlock
-  ) {
-    // Fork: an in-memory keychain in the E2E build (Testing/E2E.swift).
-    if E2E.storeSecret(key as String, payload as String) { resolver(true); return }
-    keychain[key as String] = payload as String
-    resolver(true)
-  }
-
-  @objc func securelyRetrieve(
-    _ key: NSString,
-    resolver resolve: RCTPromiseResolveBlock,
-    rejecter _: RCTPromiseRejectBlock
-  ) {
-    // Fork: an in-memory keychain in the E2E build (Testing/E2E.swift).
-    let value = E2E.isOn ? E2E.secret(key as String) : keychain[key as String]
-    return resolve(value)
   }
 
   @objc func showToast(_ text: String, variant: String, timeout: NSNumber) {

@@ -66,23 +66,4 @@ class SolEmitter {
   func onHide() {
     dispatch(name: "onHide", body: [])
   }
-
-  func textCopied(_ txt: String, _ bundle: String?) {
-    dispatch(
-      name: "onTextCopied",
-      body: [
-        "text": txt,
-        "bundle": bundle,
-      ])
-  }
-
-  func fileCopied(_ text: String, _ url: String, _ bundle: String?) {
-    dispatch(
-      name: "onFileCopied",
-      body: [
-        "text": text,
-        "url": url,
-        "bundle": bundle,
-      ])
-  }
 }

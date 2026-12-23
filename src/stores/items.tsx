@@ -158,16 +158,6 @@ export function createBaseItems(store: IRootStore) {
 			},
 		},
 		{
-			id: "clipboard_manager",
-			icon: "📋",
-			name: "Clipboard Manager",
-			type: ItemType.CONFIGURATION,
-			callback: () => {
-				store.ui.showClipboardManager();
-			},
-			preventClose: true,
-		},
-		{
 			id: "downloads_folder",
 			IconComponent: (...props: any[]) => (
 				<FileIcon {...props} url="~/Downloads" className="w-6 h-6" />

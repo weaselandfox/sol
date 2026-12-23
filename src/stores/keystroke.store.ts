@@ -11,20 +11,6 @@ import { formatTemporaryResultForClipboard } from "./ui.store.helpers";
 let keyDownListener: EmitterSubscription | undefined;
 let keyUpListener: EmitterSubscription | undefined;
 
-function isImageClipboardPath(path: string | null | undefined) {
-	if (!path) {
-		return false;
-	}
-	const lower = path.toLowerCase();
-	return (
-		lower.endsWith(".png") ||
-		lower.endsWith(".jpg") ||
-		lower.endsWith(".jpeg") ||
-		lower.endsWith(".tif") ||
-		lower.endsWith(".tiff")
-	);
-}
-
 export type KeystrokeStore = ReturnType<typeof createKeystrokeStore>;
 
 export const createKeystrokeStore = (root: IRootStore) => {
@@ -75,13 +61,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						root.ui.deleteCustomItem(root.ui.currentItem.id);
 						return;
 					}
-
-					if (root.ui.focusedWidget === Widget.CLIPBOARD) {
-						if (shift) {
-							root.clipboard.deleteItem(root.ui.selectedIndex);
-						}
-						return;
-					}
 					break;
 				}
 				// "e" key
@@ -107,40 +86,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 
 					root.ui.setHistoryPointer(0);
 					switch (root.ui.focusedWidget) {
-						case Widget.CLIPBOARD: {
-							if (root.clipboard.clipboardItems.length === 0) {
-								return;
-							}
-
-							const entry =
-								root.clipboard.clipboardItems[root.ui.selectedIndex];
-
-							const originalIndex = root.clipboard.clipboardItems.findIndex(
-								(e) => entry === e,
-							);
-
-							root.clipboard.popToTop(originalIndex);
-
-							if (entry) {
-								if (meta) {
-									try {
-										Linking.openURL(entry.text);
-									} catch (e) {
-										// console.log('could not open in browser')
-									}
-									solNative.hideWindow();
-								} else {
-									if (isImageClipboardPath(entry.url)) {
-										solNative.pasteImageToFrontmostApp(entry.url as string);
-									} else {
-										solNative.pasteToFrontmostApp(entry.text);
-									}
-								}
-							}
-
-							break;
-						}
-
 						case Widget.EMOJIS: {
 							// Fork: ⌘ and ⌥ copy
 							root.emoji.insert(root.ui.selectedIndex, { meta, alt });
@@ -344,7 +289,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 					switch (root.ui.focusedWidget) {
 						case Widget.SEARCH:
 						case Widget.EMOJIS:
-						case Widget.CLIPBOARD:
 						case Widget.GOOGLE_MAP:
 							solNative.hideWindow();
 							break;
@@ -485,14 +429,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 				// down key
 				case 125: {
 					switch (root.ui.focusedWidget) {
-						case Widget.CLIPBOARD: {
-							root.ui.selectedIndex = Math.min(
-								root.ui.selectedIndex + 1,
-								root.clipboard.items.length - 1,
-							);
-							break;
-						}
-
 						case Widget.ONBOARDING:
 							root.ui.selectedIndex = Math.min(2, root.ui.selectedIndex + 1);
 

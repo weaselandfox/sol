@@ -82,7 +82,6 @@ export enum Widget {
 	CREATE_ITEM = "CREATE_ITEM",
 	GOOGLE_MAP = "GOOGLE_MAP",
 	EMOJIS = "EMOJIS",
-	CLIPBOARD = "CLIPBOARD",
 }
 
 export enum ItemType {
@@ -101,7 +100,7 @@ const home = solNative.homeDirectory;
 
 export type UIStore = ReturnType<typeof createUIStore>;
 
-const itemsThatShouldShowWindow = ["emoji_picker", "clipboard_manager"];
+const itemsThatShouldShowWindow = ["emoji_picker"];
 
 export const createUIStore = (root: IRootStore) => {
 	// Guards against spurious writes during hydrate/reload
@@ -301,7 +300,6 @@ export const createUIStore = (root: IRootStore) => {
 		emojiSkinTone: normalizeEmojiSkinTone(undefined),
 		customSearchUrl: "https://google.com/search?q=%s" as string,
 		globalShortcut: "option" as "command" | "option" | "control",
-		clipboardManagerShortcut: "shift" as "shift" | "option" | "none",
 		showWindowOn: "screenWithFrontmost" as
 			| "screenWithFrontmost"
 			| "screenWithCursor",
@@ -715,10 +713,6 @@ export const createUIStore = (root: IRootStore) => {
 			setImmediate(store.readPermissions); // Fork: on every show, also with a target
 			if (target != null) {
 				switch (target) {
-					case Widget.CLIPBOARD:
-						store.showClipboardManager();
-						return;
-
 					case Widget.EMOJIS:
 						store.showEmojiPicker();
 						return;
@@ -783,14 +777,6 @@ export const createUIStore = (root: IRootStore) => {
 					store.isAccessibilityTrusted = v;
 				});
 			});
-		},
-		showClipboardManager: () => {
-			store.query = "";
-			if (store.focusedWidget === Widget.CLIPBOARD) {
-				store.focusWidget(Widget.SEARCH);
-			} else {
-				store.focusWidget(Widget.CLIPBOARD);
-			}
 		},
 		setLaunchAtLogin: (v: boolean) => {
 			store.launchAtLogin = v;

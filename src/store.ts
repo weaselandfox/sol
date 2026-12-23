@@ -1,9 +1,5 @@
 import { createContext, useContext } from "react";
 import {
-	type ClipboardStore,
-	createClipboardStore,
-} from "stores/clipboard.store";
-import {
 	createKeystrokeStore,
 	type KeystrokeStore,
 } from "stores/keystroke.store";
@@ -13,7 +9,6 @@ import { type ScriptsStore, createScriptsStore } from "stores/scripts.store";
 
 export interface IRootStore {
 	ui: UIStore;
-	clipboard: ClipboardStore;
 	keystroke: KeystrokeStore;
 	emoji: EmojiStore;
 	scripts: ScriptsStore;
@@ -24,14 +19,12 @@ const createRootStore = (): IRootStore => {
 	const store: any = {};
 
 	store.ui = createUIStore(store);
-	store.clipboard = createClipboardStore(store);
 	store.keystroke = createKeystrokeStore(store);
 	store.scripts = createScriptsStore(store);
 	store.emoji = createEmojiStore(store);
 	(store as IRootStore).cleanUp = () => {
 		store.ui.cleanUp();
 		store.keystroke.cleanUp();
-		store.clipboard.cleanUp();
 	};
 
 	return store;

@@ -53,7 +53,6 @@ export const defaultShortcuts = {
   // 'option+space': 'sol'
   lock: 'command+option+q',
   emoji_picker: 'command+control+space',
-  clipboard_manager: 'command+option+v',
 }
 
 export function renderToKeys(shortcut: string) {

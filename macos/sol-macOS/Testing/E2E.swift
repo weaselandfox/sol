@@ -87,42 +87,6 @@ enum E2E {
     #endif
   }
 
-  #if SOL_E2E
-    private static let secretsLock = NSLock()
-    private static var secrets: [String: String] = [:]
-
-    /// Forgets the in-memory secrets (the bridge's `reset`).
-    static func clearSecrets() {
-      secretsLock.lock()
-      defer { secretsLock.unlock() }
-      secrets = [:]
-    }
-  #endif
-
-  /// In the E2E build: keeps a secret in memory instead of the user's Keychain, and returns
-  /// true. Elsewhere returns false, and the caller uses the Keychain.
-  static func storeSecret(_ key: String, _ value: String) -> Bool {
-    #if SOL_E2E
-      secretsLock.lock()
-      defer { secretsLock.unlock() }
-      secrets[key] = value
-      return true
-    #else
-      return false
-    #endif
-  }
-
-  /// The in-memory secret for `key` (E2E build only; nil elsewhere).
-  static func secret(_ key: String) -> String? {
-    #if SOL_E2E
-      secretsLock.lock()
-      defer { secretsLock.unlock() }
-      return secrets[key]
-    #else
-      return nil
-    #endif
-  }
-
   /// In the E2E build: records a side effect the user could see (the action still happens).
   static func record(_ kind: String, _ payload: [String: Any] = [:]) {
     #if SOL_E2E
