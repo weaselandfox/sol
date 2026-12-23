@@ -1,11 +1,11 @@
 Sabotage: a query without results shows `[ ]` again instead of the web-search row (spec 3).
 
 diff --git a/src/widgets/search.widget.tsx b/src/widgets/search.widget.tsx
-index 0cf4c0f..799116b 100644
+index 1372ba1..3de4391 100644
 --- a/src/widgets/search.widget.tsx
 +++ b/src/widgets/search.widget.tsx
-@@ -271,3 +271,3 @@ const EmptyComponent = observer(() => {
- 	const store = useStore();
+@@ -310,3 +310,3 @@ const EmptyComponent = observer(() => {
+ 	}
 -	return <ItemRow item={store.ui.webSearchItem} index={0} />;
 +	return store.ui.query ? <Text>[ ]</Text> : null;
  });

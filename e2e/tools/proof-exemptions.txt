@@ -13,7 +13,7 @@ e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > 0,125 * 8 shows
 e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > max(1, 2) shows 2 # commas between arguments, which spec 1 must keep
 e2e/acceptance/spec-01.test.ts > spec 1: calculator separators > timezone conversion still works # what spec 1 must not break
 e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > Escape from the emoji picker leaves none of its text # what keeping typed text must not break: old text stays gone
-e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > Escape from the scratchpad leaves none of the text that opened it # what keeping typed text must not break: old text stays gone
+e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > Escape from the clipboard manager leaves none of its text # what keeping typed text must not break: old text stays gone
 e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > after a hide by the hotkey, old text isn't kept in front of what is typed next # what keeping typed text must not break: old text stays gone
 e2e/characterization/reopen.test.ts > reopening Sol while the app and its main thread are busy > Enter in the file search leaves none of its text # what keeping typed text must not break: old text stays gone
 e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > without typing, the field is empty: Escape # what keeping typed text must not break
@@ -21,3 +21,10 @@ e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > with
 e2e/characterization/reopen.test.ts > reopening Sol while the app is busy > a calculator result's query is kept # what emptying the field must not break
 e2e/acceptance/spec-04.test.ts > spec 4: frecency and matching > nc (initials) puts Notion Calendar first # initials matched already
 e2e/acceptance/spec-04.test.ts > spec 4: frecency and matching > a never-opened exact match ranks above never-opened partial matches # exact matches came first already
+e2e/characterization/search.test.ts > keyboard navigation > Down and Up move the selection; Enter runs the selected row @smoke # spec 6 removed the feature it used as an example, not the behaviour
+e2e/characterization/search.test.ts > keyboard navigation > Ctrl+N and Ctrl+P move the selection like Down and Up # spec 6 removed the feature it used as an example, not the behaviour
+e2e/characterization/search.test.ts > keyboard navigation > Today: with a disabled item, Down moves past the last row and Enter then does nothing # spec 6 removed the feature it used as an example, not the behaviour
+e2e/characterization/quit.test.ts > quit and restart > ⌘Q quits Sol from the search, with or without text, and from other screens # spec 6 removed the feature it used as an example, not the behaviour
+e2e/characterization/settings.test.ts > settings > settings and quick links survive a relaunch @relaunch # spec 6 removed the feature it used as an example, not the behaviour
+e2e/characterization/web-search-row.test.ts > web-search row > the web-search row is highlighted, and stays so after Down # spec 6 removed the feature it used as an example, not the behaviour
+e2e/characterization/removed-commands.test.ts > removed commands > their old settings don't get in the way, and the scratchpad's note stays in the file # what removing the scratchpad must not do: erase its note
