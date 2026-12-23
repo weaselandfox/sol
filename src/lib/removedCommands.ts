@@ -42,6 +42,7 @@ const REMOVED_COMMANDS = new Set([
 	"generate_lorem_ipsum",
 	"start_google_meet",
 	"check_for_updates",
+	"developer_folder",
 ]);
 
 /** The shortcuts without those of removed commands. */

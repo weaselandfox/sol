@@ -189,24 +189,6 @@ export function createBaseItems(store: IRootStore) {
 			},
 		},
 		{
-			id: "developer_folder",
-			IconComponent: (...props: any[]) => (
-				<FileIcon {...props} url="~/Developer" className="w-6 h-6" />
-			),
-			name: "Developer",
-			type: ItemType.CONFIGURATION,
-			callback: async () => {
-				try {
-					await Linking.openURL("~/Developer");
-				} catch (e) {
-					solNative.showToast(
-						"Developer folder not found, try creating ~/Developer 😉",
-						"error",
-					);
-				}
-			},
-		},
-		{
 			id: "documents_folder",
 			IconComponent: (...props: any[]) => (
 				<FileIcon {...props} url="~/Documents" className="w-6 h-6" />

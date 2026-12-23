@@ -40,6 +40,7 @@ const REMOVED = {
 	generate_lorem_ipsum: "Generate Lorem Ipsum",
 	start_google_meet: "Start Google Meet",
 	check_for_updates: "Check for Sol updates",
+	developer_folder: "Developer",
 };
 
 /** A different combination for each removed command, as Sol saves them. */

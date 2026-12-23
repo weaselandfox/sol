@@ -254,8 +254,8 @@
 
   // MARK: - Network replay
 
-  /// Every HTTP(S) request the app makes (React Native's fetch and XMLHttpRequest, which
-  /// axios uses, run on NSURLSession) is answered from `<configRoot>/e2e/network.json`. A
+  /// Every HTTP(S) request the app makes (React Native's fetch and XMLHttpRequest run on
+  /// NSURLSession) is answered from `<configRoot>/e2e/network.json`. A
   /// request without a recording fails and is reported as a test error, so a test can't
   /// silently depend on the network.
   enum E2ENetwork {
