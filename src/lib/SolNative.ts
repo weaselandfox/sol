@@ -33,7 +33,6 @@ class SolNative extends NativeEventEmitter {
 
 	turnOnHorizontalArrowsListeners: () => void;
 	turnOffHorizontalArrowsListeners: () => void;
-	checkForUpdates: () => void;
 	setWindowRelativeSize: (relativeSize: number) => void;
 	resetWindowSize: typeof global.__SolProxy.resetWindowSize;
 	setWindowHeight: typeof global.__SolProxy.setHeight;
@@ -105,7 +104,6 @@ class SolNative extends NativeEventEmitter {
 			module.turnOnHorizontalArrowsListeners;
 		this.turnOffHorizontalArrowsListeners =
 			module.turnOffHorizontalArrowsListeners;
-		this.checkForUpdates = module.checkForUpdates;
 		this.setWindowRelativeSize = module.setWindowRelativeSize;
 		this.setWindowHeight = module.setWindowHeight;
 		this.toggleDND = module.toggleDND;

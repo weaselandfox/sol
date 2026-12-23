@@ -68,15 +68,4 @@ class AppDelegate: RCTAppDelegate {
 
     PanelManager.shared.showWindow()
   }
-
-  func checkForUpdates() {
-    DispatchQueue.main.async {
-      let alert = NSAlert()
-      alert.messageText = "Updates are off in this fork"
-      alert.informativeText =
-        "This build comes from a fork of Sol. Pull upstream into the fork and rebuild to get new versions."
-      alert.runModal()
-    }
-  }
-
 }

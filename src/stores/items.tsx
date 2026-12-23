@@ -1,15 +1,10 @@
 import { Assets } from "assets";
-import Chance from "chance";
 import { FileIcon } from "components/FileIcon";
 import { solNative } from "lib/SolNative";
-import { nanoid } from "nanoid";
 import { Clipboard, Linking } from "react-native";
 import type { IRootStore } from "store";
-import { v4 as uuidv4 } from "uuid";
 import { systemPreferenceItems } from "./systemPreferences";
 import { ItemType, Widget } from "./ui.store";
-
-const chance = new Chance();
 
 export function createBaseItems(store: IRootStore) {
 	const items: Item[] = [
@@ -149,15 +144,6 @@ export function createBaseItems(store: IRootStore) {
 			},
 		},
 		{
-			id: "check_for_updates",
-			icon: "🆙",
-			name: "Check for Sol updates",
-			type: ItemType.CONFIGURATION,
-			callback: () => {
-				solNative.checkForUpdates();
-			},
-		},
-		{
 			id: "downloads_folder",
 			IconComponent: (...props: any[]) => (
 				<FileIcon {...props} url="~/Downloads" className="w-6 h-6" />
@@ -232,98 +218,6 @@ export function createBaseItems(store: IRootStore) {
 			},
 		},
 		{
-			id: "start_google_meet",
-			iconImage: Assets.googleLogo,
-			name: "Start Google Meet",
-			type: ItemType.CONFIGURATION,
-			callback: async () => {
-				await Linking.openURL(`https://meet.google.com/new`);
-
-				solNative.executeAppleScript(`if application "Safari" is running then
-          delay 3
-          tell application "Safari"
-            set myurl to URL of front document as string
-          end tell
-
-          set baseUrl to "https://meet.google.com/new"
-
-          if (myurl contains baseUrl) then
-            delay 3
-            tell application "Safari"
-              set myurl to URL of front document as string
-            end tell
-          else
-            set the clipboard to myurl as string
-            display notification "Google Meet link copied to clipboard" with title "Link Copied" sound name "Frog"
-            return
-          end if
-
-          if (myurl contains baseUrl) then
-            delay 3
-            tell application "Safari"
-              set myurl to URL of front document as string
-            end tell
-          else
-            set the clipboard to myurl as string
-            display notification "Google Meet link copied to clipboard" with title "Link Copied" sound name "Frog"
-            return
-          end if
-
-          if (myurl contains baseUrl) then
-            delay 3
-            tell application "Safari"
-              set myurl to URL of front document as string
-            end tell
-          else
-            set the clipboard to myurl as string
-            display notification "Google Meet link copied to clipboard" with title "Link Copied" sound name "Frog"
-            return
-          end if
-          
-          if (myurl contains baseUrl) then
-            display notification "Google Meet could not be copied" with title "Couldn't copy Google Meet link" sound name "Frog"
-          else
-            set the clipboard to myurl as string
-            display notification "Google Meet link copied to clipboard" with title "Link Copied" sound name "Frog"
-          end if
-        end if
-        `);
-			},
-		},
-		{
-			id: "generate_nano_id",
-			icon: "🍔",
-			name: "Generate Nano ID",
-			type: ItemType.CONFIGURATION,
-			callback: async () => {
-				const id = nanoid();
-				solNative.pasteToFrontmostApp(id);
-				solNative.showToast("Generated and pasted", "success");
-			},
-		},
-		{
-			id: "generate_uuid",
-			icon: "🍔",
-			name: "Generate UUID",
-			type: ItemType.CONFIGURATION,
-			callback: async () => {
-				const id = uuidv4();
-				solNative.pasteToFrontmostApp(id);
-				solNative.showToast("Generated and pasted", "success");
-			},
-		},
-		{
-			id: "generate_lorem_ipsum",
-			icon: "👴",
-			name: "Generate Lorem Ipsum",
-			type: ItemType.CONFIGURATION,
-			callback: async () => {
-				const paragraph = chance.paragraph();
-				solNative.pasteToFrontmostApp(paragraph);
-				solNative.showToast("Generated", "success");
-			},
-		},
-		{
 			id: "quit_sol",
 			icon: "💀",
 			name: "Quit/Exit Sol",
@@ -362,37 +256,6 @@ export function createBaseItems(store: IRootStore) {
 						solNative.pasteToFrontmostApp(latestString);
 						solNative.showToast("Not a valid JSON", "error");
 					}
-			},
-		},
-		{
-			id: "kill_all_apps",
-			icon: "☠️",
-			name: "Kill all apps",
-			type: ItemType.CONFIGURATION,
-			callback: async () => {
-				try {
-					solNative.executeAppleScript(`-- get list of open apps
-          tell application "System Events"
-            set allApps to displayed name of (every process whose background only is false) as list
-          end tell
-          
-          -- leave some apps open 
-          set exclusions to {"AppleScript Editor", "Automator", "Finder", "LaunchBar"}
-          
-          -- quit each app
-          repeat with thisApp in allApps
-            set thisApp to thisApp as text
-            if thisApp is not in exclusions then
-              tell application thisApp to quit
-            end if
-          end repeat
-          `);
-				} catch (e) {
-					solNative.showToast(
-						`Could not kill all apps: ${e}. Be sure to give accessibility access`,
-						"error",
-					);
-				}
 			},
 		},
 		...systemPreferenceItems,

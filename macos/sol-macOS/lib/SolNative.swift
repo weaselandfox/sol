@@ -4,8 +4,6 @@ import LaunchAtLogin
 
 @objc(SolNative)
 class SolNative: RCTEventEmitter {
-  let appDelegate = NSApp.delegate as? AppDelegate
-
   override init() {
     super.init()
     SolEmitter.sharedInstance.registerEmitter(emitter: self)
@@ -254,10 +252,6 @@ class SolNative: RCTEventEmitter {
 
   @objc func turnOffHorizontalArrowsListeners() {
     HotKeyManager.shared.catchHorizontalArrowsPress = false
-  }
-
-  @objc func checkForUpdates() {
-    appDelegate?.checkForUpdates()
   }
 
   @objc func setWindowRelativeSize(_ relative: NSNumber) {

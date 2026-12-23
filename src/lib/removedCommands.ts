@@ -35,6 +35,13 @@ const REMOVED_COMMANDS = new Set([
 	"file_search",
 	// Clipboard manager
 	"clipboard_manager",
+	// Commands
+	"kill_all_apps",
+	"generate_nano_id",
+	"generate_uuid",
+	"generate_lorem_ipsum",
+	"start_google_meet",
+	"check_for_updates",
 ]);
 
 /** The shortcuts without those of removed commands. */
