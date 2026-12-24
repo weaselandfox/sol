@@ -1,5 +1,4 @@
 import Airdrop from "./assets/airdrop.png";
-import Calendar from "./assets/calendar.png";
 import Cake from "./assets/Cake.png";
 import CheckIcon from "./assets/Check.png";
 import CheckCircleIcon from "./assets/CheckCircleIcon.png";
@@ -161,7 +160,6 @@ import toggle from "./assets/toggle.png";
 import terminal from "./assets/terminal.png";
 
 export const Assets = {
-	Calendar,
 	Brave,
 	Safari,
 	googleLogo,
@@ -232,7 +230,6 @@ export const Icons = {
 	Brush,
 	Bucket,
 	Bug,
-	Calendar,
 	Camera,
 	Car,
 	Cart,

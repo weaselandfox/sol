@@ -33,8 +33,8 @@ would help everyone can go back to Oscar as a PR from a public fork.
 Kept small, so upstream merges stay easy:
 
 - **Updates are off.** Sparkle is never started (`AppDelegate.swift`): its feed is upstream's, so
-  an update would replace the fork with Oscar's release. *Check for updates* shows a note instead.
-  To get upstream's changes, merge `upstream/main` and rebuild.
+  an update would replace the fork with Oscar's release. To get upstream's changes, merge
+  `upstream/main` and rebuild.
 - **Signing** uses the fork's own Apple team (`DEVELOPMENT_TEAM`), and **Sentry uploads are off**
   (`SENTRY_DISABLE_AUTO_UPLOAD`); with an empty DSN in `src/env.ts`, Sentry sends nothing.
 - **An E2E build for black-box tests** ([spec 0](docs/fork/specs/00-e2e-test-suite.md)): the
@@ -45,21 +45,20 @@ Kept small, so upstream merges stay easy:
   E2E build (`scripts/check.sh` checks the Debug build). Metro bundles `src/testing/` into
   every JS bundle, but it stays inert unless the native side reports the E2E build.
   Upstream files get only small hooks marked `// Fork:`:
-  - `AppDelegate`, `Panel`, `PanelManager`, `HotKeyManager`, `ClipboardHelper`,
-    `CalendarHelper.mm`, `FileSearchIndex` and `SolNative` (`.swift`, `.mm`): the config root,
+  - `AppDelegate`, `Panel`, `PanelManager`, `HotKeyManager`, `ClipboardHelper`
+    and `SolNative` (`.swift`, `.mm`): the config root,
     process isolation, the bridge's events and key delivery;
-  - `WindowManager.sharedInstance`, `NotchHelper`, `ShellHelper`, `DoNotDisturb`,
-    `AccessibilityElement`, `ApplicationSearcher`, `BookmarkHelper`,
-    `KeyboardShortcutRecorder`, `JSIBindings.mm` (`killProcess`, `getWifiPassword`,
-    `getWifiInfo`, the calendar and location access): recorded instead of performed, or read from
+  - `ShellHelper`, `ApplicationSearcher`, `BookmarkHelper`,
+    `KeyboardShortcutRecorder`, `JSIBindings.mm` (`getWifiPassword`, `getWifiInfo`,
+    location access): recorded instead of performed, or read from
     the fixture;
   - `index.js` (imports `src/testing/install`), `src/config.ts`
-    (no Sentry in E2E), the config root in `src/stores/` (`config.ts`, `scripts.store.tsx`,
-    `clipboard.store.tsx`), the `testID`s in `search.widget.tsx`, `MainInput.tsx` and
+    (no Sentry in E2E), the config root in `src/stores/` (`config.ts`, `scripts.store.tsx`),
+    the `testID`s in `search.widget.tsx`, `MainInput.tsx` and
     `createItem.widget.tsx` (`Input.tsx` passes `testID` on), and `hydrate` exposed on the UI
     and emoji stores.
 - **Access in one place:** the empty search shows one bar while Sol lacks access it needs
-  (Accessibility, and Calendar while the in-app calendar is on). It opens Settings → Access
+  (Accessibility). It opens Settings → Access
   (`settings/access.tsx`), which lists all access and asks for it. Statuses are read again on
   every show, Location when the page opens. Asking for Accessibility first removes Sol's own entry
   when macOS doesn't accept it (`tccutil`): after a change of signature, such as from upstream's
@@ -69,9 +68,18 @@ Kept small, so upstream merges stay easy:
 - **Emoji by shortcode** ([spec 5](docs/fork/specs/05-emoji-shortcodes.md)): `:thu` in the search
   bar lists emoji with Slack's names. Those come from iamcal's emoji-data (MIT; its notice is in
   `src/lib/slackShortcodes.ts`). Native key events now also say whether ⌥ is held.
+- **Removed features** ([spec 6](docs/fork/specs/06-lean.md)): window management (the 19 *Resize
+  window* and *Move window* commands), the calendar (agenda, meeting links, menu bar event,
+  settings page and access), the scratchpad, *Kill process*, the hyper key, *Hide/Restore
+  Notch*, file search, the clipboard manager, media key forwarding, the flight lookup, seven more
+  commands (*Kill all apps*, the generators, *Start Google Meet*, *Check for Sol updates*,
+  *Developer*) and unused code, with their native code. When merging upstream, keep them
+  deleted: take the deletion when upstream changed one of their files, and leave out new code
+  that belongs to them. A command removed later goes in `src/lib/removedCommands.ts`, so a
+  shortcut saved for it is dropped.
 - **Small fixes the tests needed**, useful in every build: time comes from `src/lib/clock.ts`;
-  the home directory comes from native instead of `/Users/<name>` (bookmarks, default search
-  folders, preference panes); the scripts settings page shows the real scripts folder.
+  the home directory comes from native instead of `/Users/<name>` (bookmarks,
+  preference panes); the scripts settings page shows the real scripts folder.
 - **A crash fix:** `LoadingBar.tsx` animates its border colour on the native driver. On the JS
   driver each frame went through `setNativeProps`, which races the main thread's layout in
   React Native 0.81 and could crash Sol (`docs/fork/e2e-step3.md`, *The app crashes*).

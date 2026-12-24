@@ -161,7 +161,7 @@ The last one needs the Accessibility grant (below); the others need none for Sol
   = -`, also per SDK, which the command line can't set; no team; hardened runtime off, as in
   the E2E configuration). No new app seams. `~/.config/sol/config.json` is seeded (the
   runner is a fresh VM; the helper refuses a folder it didn't seed): ⌥Space, onboarding
-  skipped, no login item, calendar, media keys, hyper key or file index. Sol is opened with
+  skipped, no login item. Sol is opened with
   `open -g`, and the tests wait until it writes `state.json`, which it does right after
   loading its settings and registering the hotkeys.
 - Waits poll (100 ms) for up to 10 s through the driver's `waitFor`; there are no sleeps.
@@ -185,9 +185,8 @@ What was found, on `xcode-27` (macOS 27.0.1):
 - What needs no grant: the global hotkeys (Carbon), showing and hiding the panel, reading
   the general pasteboard; and for the driving side, System Events typing and Accessibility
   reads, `pbcopy`, `pbpaste`, `open` (all pre-granted by the image).
-- Not exercised: the CGEvent **tap** (`HotKeyManager.swift:298`), which serves only the hyper
-  key (Caps Lock); the grant includes Input Monitoring for it, but no test turns the hyper
-  key on (below).
+- The grant includes Input Monitoring, meant for the hyper key's event tap, which spec 6 removed.
+  No test needs that one.
 
 ### The guard: never on a developer's Mac
 
@@ -220,14 +219,8 @@ never run locally.
 
 ### What it doesn't cover, and why
 
-- **Pasting from the clipboard history** (⌘⌥V, Enter): Sol adds a copy to its history from
-  a 1 s poller, and the history's rows aren't in the Accessibility tree, so a test couldn't
-  wait for the copy without sleeping. The paste itself is the same `pasteToFrontmostApp`
-  that Paste as JSON exercises; the history flow stays covered by the contract tests
-  (recorded paste).
-- **Inserting an emoji** (`insertToFrontmostApp`, a CGEvent with a Unicode string) and the
-  **hyper key** (an event tap plus `hidutil`, which changes the system keyboard mapping):
-  possible on the runner, but each would be a fifth test for a less central path.
+- **Inserting an emoji** (`insertToFrontmostApp`, a CGEvent with a Unicode string): possible on
+  the runner, but it would be a fifth test for a less central path.
 - **Mouse clicks:** focus loss comes from bringing another app to the front (`open -a
   Finder`, as the Dock or ⌘Tab would), not a click on another window.
 - Release builds, notarization, updates (off in the fork), several screens or Spaces.
@@ -243,8 +236,8 @@ never run locally.
   hotkeys, never becomes key, uses a private pasteboard and records pastes, so it can't show
   any of this. Debug is the closest to the real Sol that CI can sign (Release would need the
   team's certificate).
-- **Paste as JSON instead of the clipboard history** for the paste test (*What it doesn't
-  cover*). It reads the clipboard when it runs, so its result is known exactly.
+- **Paste as JSON** for the paste test (the clipboard history, the other candidate, was removed
+  by spec 6). It reads the clipboard when it runs, so its result is known exactly.
 - **DerivedData saved per dependency set and month, from `main` only** (*Timings*), not per
   commit or branch: a per-commit save would upload 1.5 GB twice per push, and per-branch
   saves would overflow the repository's 10 GB cache budget.
@@ -564,6 +557,7 @@ Red→green proof (§ F): the demo above, repeated on the final code after the r
   first, so with the main thread blocked past the driver's 5 s it could still click late, into a
   later step. Not seen; the fix is the same as protocol 7's.
 - **Two known sabotage survivors** (above). The maintainer accepted both on 2026-12-21: no action.
+  Spec 6 has since removed one, `reset-skips-index-wait`, with file search.
 - **The search race for real users** is fixed in the app for Enter and Escape in the search, unless
   a result is showing. After a hide from another screen, text typed while the app is still busy can
   be lost; after a hide with a result showing, or one that native starts (the hotkey, clicking away,

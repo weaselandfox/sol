@@ -6,6 +6,7 @@ import { CONSTANTS } from "lib/constants";
 import { getShortcodeQuery } from "lib/emojiSearch";
 import type { EmojiSkinTone } from "lib/emojiSkinTones";
 import { normalizeEmojiSkinTone } from "lib/emojiSkinTones";
+import { withoutRemovedCommands } from "lib/removedCommands";
 import { solNative } from "lib/SolNative";
 import { getWebSearchLabel, type SearchEngine } from "lib/searchEngines";
 import {
@@ -47,12 +48,10 @@ import {
 } from "./persisted-config";
 import {
 	createTextTemporaryResult,
-	fetchFlightInfoFromWeb,
 	formatExpressionResult,
 	type BookmarkNode,
 	getInitials,
 	normalizeCalculatorQuery,
-	parseFlightIdentifier,
 	parseTimezoneConversion,
 	parseUnitConversion,
 	type TemporaryResult,
@@ -63,7 +62,6 @@ const exprParser = new Parser();
 
 let onShowListener: EmitterSubscription | undefined;
 let onHideListener: EmitterSubscription | undefined;
-let onFileSearchListener: EmitterSubscription | undefined;
 let onHotkeyListener: EmitterSubscription | undefined;
 let onAppsChangedListener: EmitterSubscription | undefined;
 let appareanceListener: NativeEventSubscription | undefined;
@@ -77,20 +75,14 @@ let configDisposer: IReactionDisposer | undefined;
 export enum Widget {
 	ONBOARDING = "ONBOARDING",
 	SEARCH = "SEARCH",
-	CALENDAR = "CALENDAR",
 	TRANSLATION = "TRANSLATION",
 	SETTINGS = "SETTINGS",
 	CREATE_ITEM = "CREATE_ITEM",
 	GOOGLE_MAP = "GOOGLE_MAP",
-	SCRATCHPAD = "SCRATCHPAD",
 	EMOJIS = "EMOJIS",
-	CLIPBOARD = "CLIPBOARD",
-	PROCESSES = "PROCESSES",
-	FILE_SEARCH = "FILE_SEARCH",
 }
 
 export enum ItemType {
-	FILE = "FILE",
 	APPLICATION = "APPLICATION",
 	CONFIGURATION = "CONFIGURATION",
 	CUSTOM = "CUSTOM",
@@ -101,31 +93,12 @@ export enum ItemType {
 	EMOJI = "EMOJI", // Fork
 }
 
-export enum ScratchPadColor {
-	SYSTEM = "SYSTEM",
-	BLUE = "BLUE",
-	ORANGE = "ORANGE",
-}
-
 // Fork: the home directory from native, not /Users/<name> (a fixture's in the E2E build).
 const home = solNative.homeDirectory;
-const defaultSearchFolders = [
-	`${home}/Downloads`,
-	`${home}/Documents`,
-	`${home}/Desktop`,
-	`${home}/Pictures`,
-	`${home}/Movies`,
-	`${home}/Music`,
-];
 
 export type UIStore = ReturnType<typeof createUIStore>;
 
-const itemsThatShouldShowWindow = [
-	"emoji_picker",
-	"clipboard_manager",
-	"process_manager",
-	"scratchpad",
-];
+const itemsThatShouldShowWindow = ["emoji_picker"];
 
 export const createUIStore = (root: IRootStore) => {
 	// Guards against spurious writes during hydrate/reload
@@ -154,7 +127,7 @@ export const createUIStore = (root: IRootStore) => {
 			return defaultShortcuts;
 		}
 
-		return normalizeShortcutMap(shortcuts);
+		return normalizeShortcutMap(withoutRemovedCommands(shortcuts)); // Fork
 	};
 
 	const hydrate = async () => {
@@ -182,12 +155,6 @@ export const createUIStore = (root: IRootStore) => {
 					}
 					// Config-backed UI state
 					store.onboardingStep = src.onboardingStep ?? "v1_start";
-					store.note = src.note ?? "";
-					if (src.notes) {
-						store.note = src.notes.reduce((acc: string, n: string) => {
-							return `${acc}\n${n}`;
-						}, "");
-					}
 					store.history = src.history ?? [];
 					// Restore the last known apps so search works immediately on launch.
 					// A fresh scan (store.getApps) replaces them once it completes.
@@ -206,14 +173,7 @@ export const createUIStore = (root: IRootStore) => {
 					store.customItems = src.customItems ?? [];
 					store.globalShortcut = src.globalShortcut ?? "option";
 					store.showWindowOn = src.showWindowOn ?? "screenWithFrontmost";
-					store.calendarEnabled = src.calendarEnabled ?? true;
-					store.showAllDayEvents = src.showAllDayEvents ?? true;
 					store.launchAtLogin = src.launchAtLogin ?? true;
-					store.mediaKeyForwardingEnabled =
-						src.mediaKeyForwardingEnabled ?? true;
-					store.showUpcomingEvent = src.showUpcomingEvent ?? true;
-					store.scratchPadColor = src.scratchPadColor ?? ScratchPadColor.SYSTEM;
-					store.searchFolders = src.searchFolders ?? defaultSearchFolders;
 					store.searchEngine = src.searchEngine ?? "google";
 					store.emojiSkinTone = normalizeEmojiSkinTone(src.emojiSkinTone);
 					store.customSearchUrl =
@@ -223,7 +183,6 @@ export const createUIStore = (root: IRootStore) => {
 						src.showInAppBrowserBookMarks ?? true;
 					store.hasDismissedGettingStarted =
 						src.hasDismissedGettingStarted ?? false;
-					store.hyperKeyEnabled = src.hyperKeyEnabled ?? false;
 					store.disabledItemIds = src.disabledItemIds ?? [];
 
 					// If JSON had portable data, user completed onboarding
@@ -242,8 +201,6 @@ export const createUIStore = (root: IRootStore) => {
 				solNative.setLaunchAtLogin(src.launchAtLogin ?? true);
 				solNative.setGlobalShortcut(src.globalShortcut);
 				solNative.setShowWindowOn(src.showWindowOn ?? "screenWithFrontmost");
-				solNative.setMediaKeyForwardingEnabled(store.mediaKeyForwardingEnabled);
-				solNative.setHyperKeyEnabled(store.hyperKeyEnabled);
 				solNative.updateHotkeys(toJS(store.shortcuts));
 
 				store.username = solNative.userName();
@@ -276,7 +233,6 @@ export const createUIStore = (root: IRootStore) => {
 					);
 				if (jsonConfig.history !== undefined)
 					store.history = jsonConfig.history;
-				if (jsonConfig.note !== undefined) store.note = jsonConfig.note;
 				if (jsonConfig.onboardingStep !== undefined)
 					store.onboardingStep = jsonConfig.onboardingStep;
 				if (jsonConfig.firstTranslationLanguage !== undefined)
@@ -290,21 +246,8 @@ export const createUIStore = (root: IRootStore) => {
 					store.globalShortcut = jsonConfig.globalShortcut;
 				if (jsonConfig.showWindowOn !== undefined)
 					store.showWindowOn = jsonConfig.showWindowOn;
-				if (jsonConfig.calendarEnabled !== undefined)
-					store.calendarEnabled = jsonConfig.calendarEnabled;
-				if (jsonConfig.showAllDayEvents !== undefined)
-					store.showAllDayEvents = jsonConfig.showAllDayEvents;
 				if (jsonConfig.launchAtLogin !== undefined)
 					store.launchAtLogin = jsonConfig.launchAtLogin;
-				if (jsonConfig.mediaKeyForwardingEnabled !== undefined)
-					store.mediaKeyForwardingEnabled =
-						jsonConfig.mediaKeyForwardingEnabled;
-				if (jsonConfig.showUpcomingEvent !== undefined)
-					store.showUpcomingEvent = jsonConfig.showUpcomingEvent;
-				if (jsonConfig.scratchPadColor !== undefined)
-					store.scratchPadColor = jsonConfig.scratchPadColor;
-				if (jsonConfig.searchFolders !== undefined)
-					store.searchFolders = jsonConfig.searchFolders;
 				if (jsonConfig.searchEngine !== undefined)
 					store.searchEngine = jsonConfig.searchEngine;
 				store.emojiSkinTone = normalizeEmojiSkinTone(jsonConfig.emojiSkinTone);
@@ -315,8 +258,6 @@ export const createUIStore = (root: IRootStore) => {
 				if (jsonConfig.showInAppBrowserBookMarks !== undefined)
 					store.showInAppBrowserBookMarks =
 						jsonConfig.showInAppBrowserBookMarks;
-				if (jsonConfig.hyperKeyEnabled !== undefined)
-					store.hyperKeyEnabled = jsonConfig.hyperKeyEnabled;
 				if (jsonConfig.customItems !== undefined)
 					store.customItems = jsonConfig.customItems;
 				if (jsonConfig.disabledItemIds !== undefined)
@@ -326,8 +267,6 @@ export const createUIStore = (root: IRootStore) => {
 			solNative.setLaunchAtLogin(store.launchAtLogin);
 			solNative.setGlobalShortcut(store.globalShortcut);
 			solNative.setShowWindowOn(store.showWindowOn);
-			solNative.setMediaKeyForwardingEnabled(store.mediaKeyForwardingEnabled);
-			solNative.setHyperKeyEnabled(store.hyperKeyEnabled);
 			solNative.updateHotkeys(toJS(store.shortcuts));
 		} finally {
 			isHydrating = false;
@@ -344,32 +283,25 @@ export const createUIStore = (root: IRootStore) => {
 		//  | |__| | |_) \__ \  __/ |   \ V / (_| | |_) | |  __/\__ \
 		//   \____/|_.__/|___/\___|_|    \_/ \__,_|_.__/|_|\___||___/
 		username: "",
-		note: "",
 		isAccessibilityTrusted: false,
-		calendarAuthorizationStatus: null as CalendarAuthorizationStatus | null,
-		locationAuthorizationStatus: "notDetermined" as CalendarAuthorizationStatus, // Fork
+		locationAuthorizationStatus: "notDetermined" as LocationAuthorizationStatus, // Fork
 		settingsPage: "GENERAL" as "GENERAL" | "ACCESS", // Fork: what Settings opens on
 		onboardingStep: "v1_start" as OnboardingStep,
 		searchEngine: "google" as SearchEngine,
 		emojiSkinTone: normalizeEmojiSkinTone(undefined),
 		customSearchUrl: "https://google.com/search?q=%s" as string,
 		globalShortcut: "option" as "command" | "option" | "control",
-		scratchpadShortcut: "command" as "command" | "option" | "none",
-		clipboardManagerShortcut: "shift" as "shift" | "option" | "none",
 		showWindowOn: "screenWithFrontmost" as
 			| "screenWithFrontmost"
 			| "screenWithCursor",
 		query: "",
 		selectedIndex: 0,
 		focusedWidget: Widget.SEARCH,
-		events: [] as INativeEvent[],
 		customItems: [] as Item[],
 		disabledItemIds: [] as string[],
 		editingCustomItem: null as Item | null,
 		apps: [] as Item[],
 		isLoading: false,
-		isIndexing: false,
-		indexedFileResults: [] as Item[],
 		translationResults: [] as string[],
 		frequencies: {} as Record<string, number>,
 		selectionTimestamps: {} as Record<string, number>,
@@ -378,24 +310,16 @@ export const createUIStore = (root: IRootStore) => {
 		firstTranslationLanguage: "en" as string,
 		secondTranslationLanguage: "de" as string,
 		thirdTranslationLanguage: null as null | string,
-		calendarEnabled: true,
-		calendarTemporarilyVisible: false,
-		showAllDayEvents: true,
 		launchAtLogin: true,
 		hasFullDiskAccess: false,
 		bookmarks: [] as Item[],
-		mediaKeyForwardingEnabled: true,
 		targetHeight: 64,
 		isDarkMode: Appearance.getColorScheme() === "dark",
 		history: [] as string[],
 		historyPointer: 0,
 		recalledQuery: null as string | null, // Fork: what Up last put in the search
-		showUpcomingEvent: true,
-		scratchPadColor: ScratchPadColor.SYSTEM,
-		searchFolders: [] as string[],
 		shortcuts: defaultShortcuts as Record<string, string>,
 		showInAppBrowserBookMarks: true,
-		hoveredEventId: null as string | null,
 		hasDismissedGettingStarted: false,
 		isVisible: false,
 		showKeyboardRecorder: false,
@@ -405,7 +329,6 @@ export const createUIStore = (root: IRootStore) => {
 		confirmDialogShown: false,
 		confirmCallback: null as (() => any) | null,
 		confirmTitle: null as string | null,
-		hyperKeyEnabled: false,
 		//    _____                            _           _
 		//   / ____|                          | |         | |
 		//  | |     ___  _ __ ___  _ __  _   _| |_ ___  __| |
@@ -414,31 +337,6 @@ export const createUIStore = (root: IRootStore) => {
 		//   \_____\___/|_| |_| |_| .__/ \__,_|\__\___|\__,_|
 		//                        | |
 		//                        |_|
-		get files(): Item[] {
-			return store.indexedFileResults;
-		},
-		runFileSearch: async (query: string) => {
-			if (!query || store.focusedWidget !== Widget.FILE_SEARCH) {
-				runInAction(() => {
-					store.indexedFileResults = [];
-					store.isLoading = false;
-				});
-				return;
-			}
-			runInAction(() => {
-				store.isLoading = true;
-			});
-			const results = await solNative.searchFilesIndexed(query);
-			runInAction(() => {
-				store.indexedFileResults = results.map((f) => ({
-					id: f.path,
-					type: ItemType.FILE,
-					name: f.name,
-					url: f.path,
-				}));
-				store.isLoading = false;
-			});
-		},
 		// Fork: everything the main list searches, prepared again only when an item changes.
 		get searchEntries(): SearchEntry<Item>[] {
 			return prepareItems([
@@ -514,14 +412,9 @@ export const createUIStore = (root: IRootStore) => {
 		get searchItems(): Item[] {
 			return store.items.filter((item) => !store.isItemDisabled(item.id));
 		},
-		// Fork: whether Sol lacks access it needs. The calendar counts only while the in-app calendar
-		// is on; the menu bar's upcoming event doesn't run without that either.
+		// Fork: whether Sol lacks access it needs.
 		get isMissingAccess(): boolean {
-			return (
-				!store.isAccessibilityTrusted ||
-				(store.calendarEnabled &&
-					root.calendar.calendarAuthorizationStatus !== "authorized")
-			);
+			return !store.isAccessibilityTrusted;
 		},
 		get currentItem(): Item | undefined {
 			return store.searchItems[store.selectedIndex];
@@ -548,26 +441,6 @@ export const createUIStore = (root: IRootStore) => {
 		//    / /\ \ / __| __| |/ _ \| '_ \/ __|
 		//   / ____ \ (__| |_| | (_) | | | \__ \
 		//  /_/    \_\___|\__|_|\___/|_| |_|___/
-		setHoveredEventId: (id: string | null) => {
-			store.hoveredEventId = id;
-		},
-		setHyperKeyEnabled: (enabled: boolean) => {
-			store.hyperKeyEnabled = enabled;
-			solNative.setHyperKeyEnabled(enabled);
-		},
-		rotateScratchPadColor: () => {
-			if (store.scratchPadColor === ScratchPadColor.SYSTEM) {
-				store.scratchPadColor = ScratchPadColor.BLUE;
-			} else if (store.scratchPadColor === ScratchPadColor.BLUE) {
-				store.scratchPadColor = ScratchPadColor.ORANGE;
-			} else {
-				store.scratchPadColor = ScratchPadColor.SYSTEM;
-			}
-		},
-		setShowUpcomingEvent: (v: boolean) => {
-			store.showUpcomingEvent = v;
-			solNative.setUpcomingEventEnabled(v && store.calendarEnabled);
-		},
 		recordItemSelection: (item: Item) => {
 			const time = now(); // Fork: lib/clock
 			// Fork: the last openings too, for the ranking
@@ -595,9 +468,6 @@ export const createUIStore = (root: IRootStore) => {
 		},
 		setSelectedIndex: (idx: number) => {
 			store.selectedIndex = idx;
-		},
-		setNote: (note: string) => {
-			store.note = note;
 		},
 		createCustomItem: (item: Item) => {
 			store.customItems.push(item);
@@ -703,8 +573,6 @@ export const createUIStore = (root: IRootStore) => {
 				return;
 			}
 
-			store.calendarTemporarilyVisible = false;
-
 			if (store.focusedWidget === Widget.SEARCH && !store.isEmojiMode) {
 				const timezoneResult = parseTimezoneConversion(store.query);
 				if (timezoneResult != null) {
@@ -716,29 +584,6 @@ export const createUIStore = (root: IRootStore) => {
 				if (unitResult != null) {
 					store.temporaryResult = unitResult;
 					return;
-				}
-
-				const flightIdentifier = parseFlightIdentifier(store.query);
-				if (flightIdentifier != null) {
-					const querySnapshot = store.query;
-					void fetchFlightInfoFromWeb(flightIdentifier)
-						.then((result) => {
-							if (
-								result != null &&
-								store.focusedWidget === Widget.SEARCH &&
-								store.query === querySnapshot
-							) {
-								runInAction(() => {
-									store.temporaryResult = result;
-								});
-							}
-						})
-						.catch((error) => {
-							console.log(
-								`Flight info request failed for ${flightIdentifier}`,
-								error,
-							);
-						});
 				}
 
 				try {
@@ -835,14 +680,6 @@ export const createUIStore = (root: IRootStore) => {
 			setImmediate(store.readPermissions); // Fork: on every show, also with a target
 			if (target != null) {
 				switch (target) {
-					case Widget.CLIPBOARD:
-						store.showClipboardManager();
-						return;
-
-					case Widget.SCRATCHPAD:
-						store.showScratchpad();
-						return;
-
 					case Widget.EMOJIS:
 						store.showEmojiPicker();
 						return;
@@ -858,7 +695,6 @@ export const createUIStore = (root: IRootStore) => {
 		},
 		// Fork: what macOS allows now, whether it was granted before or not.
 		readPermissions: async () => {
-			root.calendar.getCalendarAccess();
 			await Promise.all([
 				store.getAccessibilityStatus(),
 				store.getFullDiskAccessStatus(),
@@ -873,7 +709,6 @@ export const createUIStore = (root: IRootStore) => {
 			store.isVisible = false;
 			store.focusedWidget = Widget.SEARCH;
 			store.editingCustomItem = null;
-			store.calendarTemporarilyVisible = false;
 			if (store.temporaryResult == null) {
 				store.setQuery("");
 			}
@@ -897,16 +732,11 @@ export const createUIStore = (root: IRootStore) => {
 		cleanUp: () => {
 			onShowListener?.remove();
 			onHideListener?.remove();
-			onFileSearchListener?.remove();
 			onHotkeyListener?.remove();
 			onAppsChangedListener?.remove();
 			appareanceListener?.remove();
 			if (restartTimer !== undefined) clearTimeout(restartTimer);
 			configDisposer?.();
-		},
-		getCalendarAccess: () => {
-			store.calendarAuthorizationStatus =
-				solNative.getCalendarAuthorizationStatus();
 		},
 		getAccessibilityStatus: () => {
 			return solNative.getAccessibilityStatus().then((v) => {
@@ -914,39 +744,6 @@ export const createUIStore = (root: IRootStore) => {
 					store.isAccessibilityTrusted = v;
 				});
 			});
-		},
-		showScratchpad: () => {
-			if (store.focusedWidget === Widget.SCRATCHPAD) {
-				store.focusWidget(Widget.SEARCH);
-			} else {
-				store.focusWidget(Widget.SCRATCHPAD);
-			}
-		},
-		showClipboardManager: () => {
-			store.query = "";
-			if (store.focusedWidget === Widget.CLIPBOARD) {
-				store.focusWidget(Widget.SEARCH);
-			} else {
-				store.focusWidget(Widget.CLIPBOARD);
-			}
-		},
-		showProcessManager: () => {
-			store.query = "";
-			store.focusWidget(Widget.PROCESSES);
-		},
-		showCalendar: () => {
-			store.query = "";
-			store.calendarTemporarilyVisible = true;
-		},
-		hideCalendar: () => {
-			store.calendarTemporarilyVisible = false;
-		},
-		setCalendarEnabled: (v: boolean) => {
-			store.calendarEnabled = v;
-			solNative.setUpcomingEventEnabled(v && store.showUpcomingEvent);
-		},
-		setShowAllDayEvents: (v: boolean) => {
-			store.showAllDayEvents = v;
 		},
 		setLaunchAtLogin: (v: boolean) => {
 			store.launchAtLogin = v;
@@ -967,7 +764,7 @@ export const createUIStore = (root: IRootStore) => {
 
 			const safariBookmarks = await store.getSafariBookmarks();
 
-			// Fork: under the home directory from native (see defaultSearchFolders).
+			// Fork: under the home directory from native (see `home`).
 			const sources = [
 				{ id: "brave", favicon: Assets.Brave, path: `${home}/Library/Application Support/BraveSoftware/Brave-Browser/Default/Bookmarks` },
 				{ id: "chrome", favicon: Assets.Chrome, path: `${home}/Library/Application Support/Google/Chrome/Default/Bookmarks` },
@@ -1067,11 +864,6 @@ export const createUIStore = (root: IRootStore) => {
 			}
 		},
 
-		setMediaKeyForwardingEnabled: (enabled: boolean) => {
-			store.mediaKeyForwardingEnabled = enabled;
-			solNative.setMediaKeyForwardingEnabled(enabled);
-		},
-
 		setTargetHeight: (height: number) => {
 			store.targetHeight = height;
 		},
@@ -1109,39 +901,6 @@ export const createUIStore = (root: IRootStore) => {
 				return;
 			}
 			store.historyPointer = pointer;
-		},
-
-		showFileSearch: () => {
-			store.focusWidget(Widget.FILE_SEARCH);
-			store.query = "";
-		},
-
-		addSearchFolder: (folder: string) => {
-			store.searchFolders.push(folder);
-			store.isIndexing = true;
-			void solNative.indexPaths([folder]).then(() => {
-				runInAction(() => {
-					store.isIndexing = false;
-				});
-			});
-		},
-
-		removeSearchFolder: (folder: string) => {
-			store.searchFolders = store.searchFolders.filter((f) => f !== folder);
-			void solNative.removeIndexedPath(folder);
-		},
-
-		reindexAll: () => {
-			solNative.clearIndex();
-			if (store.searchFolders.length === 0) return;
-			runInAction(() => {
-				store.isIndexing = true;
-			});
-			void solNative.indexPaths(toJS(store.searchFolders)).then(() => {
-				runInAction(() => {
-					store.isIndexing = false;
-				});
-			});
 		},
 
 		setSearchEngine: (engine: SearchEngine) => {
@@ -1327,27 +1086,7 @@ export const createUIStore = (root: IRootStore) => {
 			getPersistedUISnapshot();
 			persistToJson();
 		});
-		store.getCalendarAccess();
 		store.readPermissions(); // Fork
-		solNative.setUpcomingEventEnabled(
-			store.showUpcomingEvent && store.calendarEnabled,
-		);
-
-		if (store.searchFolders.length > 0) {
-			if (!solNative.hasIndexedContent()) {
-				runInAction(() => {
-					store.isIndexing = true;
-				});
-				void solNative.indexPaths(toJS(store.searchFolders)).then(() => {
-					runInAction(() => {
-						store.isIndexing = false;
-					});
-				});
-			} else {
-				// DB already populated — just start watching for changes
-				solNative.startWatchingPaths(toJS(store.searchFolders));
-			}
-		}
 	});
 
 	appareanceListener = Appearance.addChangeListener(store.onColorSchemeChange);

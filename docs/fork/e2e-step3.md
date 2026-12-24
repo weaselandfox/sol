@@ -6,30 +6,29 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
 
 ## Result
 
-- **Characterization tests** (`e2e/characterization/`, 63 tests) pin today's behaviour, bugs
+- **Characterization tests** (`e2e/characterization/`, 63 tests in this step) pin today's behaviour, bugs
   included, for every area in spec 0 § C. A test whose name starts with "Today:" pins
   something a spec or a bug fix is expected to change; that PR updates the test. Tests not
   marked so assert nothing a spec is meant to change: where a spec changes an order or a
   copied text, they use rows whose order holds under the spec too (keyboard navigation), or
-  read the copy back instead of writing it out (`clipboard.test.ts`).
+  read the copy back instead of writing it out (`calculator.test.ts`).
+
+  The files of these areas now (counts after spec 6, 2026-12-23; later specs added more files):
 
   | Area | File | Tests |
   |---|---|---|
-  | App search and launch | `search.test.ts` | 5 |
-  | Keyboard navigation (arrows, Ctrl+N/P, Enter, Esc, history, ⌘1–9) | `search.test.ts` | 6 |
-  | Web-search fallback | `search.test.ts` | 6 |
-  | Calculator | `calculator.test.ts` | 4 |
+  | App search and launch | `search.test.ts` | 6 |
+  | Keyboard navigation (arrows, Ctrl+N/P, Enter, Esc, history, ⌘1–9) | `search.test.ts` | 10 |
+  | Web-search fallback | `search.test.ts` | 5 |
+  | Calculator | `calculator.test.ts` | 5 |
   | Unit and timezone conversion | `calculator.test.ts` | 5 |
   | Copying a result | `calculator.test.ts` | 4 |
   | Quick links (create, open, edit, delete) | `quick-links.test.ts` | 7 |
   | Scripts | `scripts.test.ts` | 3 |
-  | Clipboard history | `clipboard.test.ts` | 4 |
   | Emoji picker | `emoji.test.ts` | 5 |
-  | Scratchpad | `scratchpad.test.ts` | 2 |
-  | Settings, persisted under the config root (`@relaunch`) | `settings.test.ts` | 3 |
-  | File search over a fixture folder | `file-search.test.ts` | 3 |
-  | Translate and the flight lookup (replayed network) | `network.test.ts` | 3 |
-  | Window-manager commands (recorded effects) | `window-manager.test.ts` | 3 |
+  | Settings, persisted under the config root (`@relaunch`) | `settings.test.ts` | 2 |
+  | Translate (replayed network); typing asks the network nothing | `network.test.ts` | 3 |
+  | Paste as JSON, pasting into the frontmost app (added by spec 6) | `paste-as-json.test.ts` | 2 |
 
 - **Smoke set:** 11 tests tagged `@smoke` (one or more per core area).
   `bun test e2e -t @smoke` takes about 10 s wall time (9.4–9.8 s measured), launches included:
@@ -48,6 +47,8 @@ contract is [`e2e/PROTOCOL.md`](../../e2e/PROTOCOL.md), now version 3.
   (`network.test.ts`); clipboard history is fast; the stale JSDoc, the `beforeEach` limit
   (now 40 s, above reset's own) and the JS idle deadline (100 ms under native's) are fixed.
   `filePicker` is now tested (Settings → Add folder).
+  (Spec 6 has since removed the flight lookup, the clipboard history, file search and Add folder,
+  with their tests and seams; what this document says about them is history.)
 
 ## Writing a test
 
@@ -133,7 +134,7 @@ report, command round trips from `SOL_E2E_TIMINGS` over the same run.
 | `@smoke` set (`bun test e2e -t @smoke`) | 9.6–9.9 s | |
 
 The slowest tests: the `@relaunch` test (1.5 s median: quit and relaunch), and the three
-window-manager tests (0.6–0.9 s: they run 5–7 commands each).
+window-manager tests (since removed, spec 6; 0.6–0.9 s: they run 5–7 commands each).
 
 Earlier burn-ins: 1920 of 1920 (round 1); 949 of 950 (the covered Add folder button, fixed
 with `click`'s retry); and two runs hit by the React Native crash below (1892 of 1900, and

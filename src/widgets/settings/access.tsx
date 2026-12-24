@@ -67,7 +67,6 @@ const AccessRow: FC<{
 
 export const Access: FC = observer(() => {
 	const store = useStore();
-	const calendar = store.calendar.calendarAuthorizationStatus;
 	const location = store.ui.locationAuthorizationStatus;
 
 	// Hiding Sol closes Settings, so each show of this page mounts it anew.
@@ -83,7 +82,7 @@ export const Access: FC = observer(() => {
 			<AccessRow
 				id="accessibility"
 				title="Accessibility"
-				use="Moves windows and pastes into other apps."
+				use="Pastes into other apps."
 				granted={store.ui.isAccessibilityTrusted}
 				action="Grant accessibility access"
 				onPress={() => {
@@ -91,29 +90,6 @@ export const Access: FC = observer(() => {
 						void solNative
 							.requestAccessibilityAccess()
 							.finally(store.ui.readPermissions);
-					});
-				}}
-			/>
-			<AccessRow
-				id="calendar"
-				title="Calendar"
-				use="Shows your upcoming events."
-				granted={calendar === "authorized"}
-				optional={!store.ui.calendarEnabled}
-				action={
-					calendar === "notDetermined"
-						? "Grant calendar access"
-						: "Open calendar settings"
-				}
-				onPress={() => {
-					if (calendar !== "notDetermined") {
-						openPrivacyPane("Calendars");
-						return;
-					}
-					onceHidden(() => {
-						void solNative
-							.requestCalendarAccess()
-							.finally(store.calendar.onShow);
 					});
 				}}
 			/>

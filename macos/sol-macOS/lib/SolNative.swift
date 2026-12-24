@@ -2,12 +2,8 @@ import Foundation
 import HotKey
 import LaunchAtLogin
 
-private let keychain = Keychain(service: "Sol")
-
 @objc(SolNative)
 class SolNative: RCTEventEmitter {
-  let appDelegate = NSApp.delegate as? AppDelegate
-
   override init() {
     super.init()
     SolEmitter.sharedInstance.registerEmitter(emitter: self)
@@ -58,10 +54,6 @@ class SolNative: RCTEventEmitter {
       "keyUp",
       "onShow",
       "onHide",
-      "onTextCopied",
-      "onFileCopied",
-      "onFileSearch",
-      "onStatusBarItemClick",
       "hotkey",
       "applicationsChanged",
       "e2eRequest",  // Fork: the E2E test bridge's requests to JS (src/testing/)
@@ -126,46 +118,6 @@ class SolNative: RCTEventEmitter {
   ) {
     let output = ShellHelper.shWithFloatingPanel(source)
     resolver(output)
-  }
-
-  @objc func getMediaInfo(
-    _ resolve: @escaping RCTPromiseResolveBlock,
-    rejecter _: RCTPromiseRejectBlock
-  ) {
-    MediaHelper.getCurrentMedia(callback: { information in
-      let pathUrl = NSWorkspace.shared
-        .urlForApplication(
-          withBundleIdentifier: information["bundleIdentifier"]! as! String
-        )?
-        .path
-      let imageData =
-        information["kMRMediaRemoteNowPlayingInfoArtworkData"] as? Data
-
-      if imageData == nil {
-        resolve([
-          "title": information["kMRMediaRemoteNowPlayingInfoTitle"],
-          "artist": information["kMRMediaRemoteNowPlayingInfoArtist"],
-          "bundleIdentifier": information["bundleIdentifier"],
-          "url": pathUrl,
-        ])
-      } else {
-        let bitmap = NSBitmapImageRep(data: imageData!)
-        let data = bitmap?.representation(using: .jpeg, properties: [:])
-        let base64 =
-          data != nil
-          ? "data:image/jpeg;base64,"
-            + data!
-            .base64EncodedString() : nil
-        resolve([
-          "title": information["kMRMediaRemoteNowPlayingInfoTitle"],
-          "artist": information["kMRMediaRemoteNowPlayingInfoArtist"],
-          "artwork": base64,
-          "bundleIdentifier": information["bundleIdentifier"],
-          "url": pathUrl,
-        ])
-      }
-
-    })
   }
 
   @objc func setGlobalShortcut(_ key: String) {
@@ -246,88 +198,8 @@ class SolNative: RCTEventEmitter {
     }
   }
 
-  @objc func resizeFrontmostTopHalf() {
-    WindowManager.sharedInstance.moveHalf(.top)
-  }
-
-  @objc func resizeFrontmostBottomHalf() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveHalf(.bottom) }
-  }
-
-  @objc func resizeFrontmostRightHalf() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveHalf(.right) }
-  }
-
-  @objc func resizeFrontmostLeftHalf() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveHalf(.left) }
-  }
-
-  @objc func resizeFrontmostFullscreen() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.fullscreen() }
-  }
-
-  @objc func resizeTopLeft() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveQuarter(.topLeft) }
-  }
-
-  @objc func resizeTopRight() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveQuarter(.topRight) }
-  }
-
-  @objc func resizeBottomLeft() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveQuarter(.bottomLeft) }
-  }
-
-  @objc func resizeBottomRight() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveQuarter(.bottomRight) }
-  }
-
-  @objc func resizeLeftThird() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveThird(.left) }
-  }
-
-  @objc func resizeCenterThird() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveThird(.center) }
-  }
-
-  @objc func resizeRightThird() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveThird(.right) }
-  }
-
-  @objc func resizeLeftTwoThirds() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveTwoThirds(.left) }
-  }
-
-  @objc func resizeRightTwoThirds() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveTwoThirds(.right) }
-  }
-
-  @objc func moveFrontmostNextScreen() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveToNextScreen() }
-  }
-
-  @objc func moveFrontmostPrevScreen() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveToPrevScreen() }
-  }
-
-  @objc func moveFrontmostCenter() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.center() }
-  }
-
-  @objc func moveFrontmostToNextSpace() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveFrontmostToNextSpace() }
-  }
-
-  @objc func moveFrontmostToPreviousSpace() {
-    DispatchQueue.main.async { WindowManager.sharedInstance.moveFrontmostToPreviousSpace() }
-  }
-
   @objc func pasteToFrontmostApp(_ content: String) {
     ClipboardHelper.pasteToFrontmostApp(content)
-  }
-
-  @objc func pasteImageToFrontmostApp(_ path: String) {
-    ClipboardHelper.pasteImageFileToFrontmostApp(path)
   }
 
   @objc func insertToFrontmostApp(_ content: String) {
@@ -342,34 +214,10 @@ class SolNative: RCTEventEmitter {
     HotKeyManager.shared.catchHorizontalArrowsPress = false
   }
 
-  @objc func turnOnVerticalArrowsListeners() {
-    HotKeyManager.shared.catchVerticalArrowsPress = true
-  }
-
-  @objc func turnOffVerticalArrowsListeners() {
-    HotKeyManager.shared.catchVerticalArrowsPress = false
-  }
-
-  @objc func turnOnEnterListener() {
-    HotKeyManager.shared.catchEnterPress = true
-  }
-
-  @objc func turnOffEnterListener() {
-    HotKeyManager.shared.catchEnterPress = false
-  }
-
-  @objc func checkForUpdates() {
-    appDelegate?.checkForUpdates()
-  }
-
   @objc func setWindowRelativeSize(_ relative: NSNumber) {
     DispatchQueue.main.async {
       PanelManager.shared.setRelativeSize(relative as! Double)
     }
-  }
-
-  @objc func openFinderAt(_ path: String) {
-    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
   }
 
   @objc func setShowWindowOn(_ on: String) {
@@ -383,32 +231,6 @@ class SolNative: RCTEventEmitter {
     }
   }
 
-  @objc func toggleDND() {
-    DoNotDisturb.toggle()
-  }
-
-  @objc func securelyStore(
-    _ key: NSString,
-    payload: NSString,
-    resolver: RCTPromiseResolveBlock,
-    rejecter _: RCTPromiseRejectBlock
-  ) {
-    // Fork: an in-memory keychain in the E2E build (Testing/E2E.swift).
-    if E2E.storeSecret(key as String, payload as String) { resolver(true); return }
-    keychain[key as String] = payload as String
-    resolver(true)
-  }
-
-  @objc func securelyRetrieve(
-    _ key: NSString,
-    resolver resolve: RCTPromiseResolveBlock,
-    rejecter _: RCTPromiseRejectBlock
-  ) {
-    // Fork: an in-memory keychain in the E2E build (Testing/E2E.swift).
-    let value = E2E.isOn ? E2E.secret(key as String) : keychain[key as String]
-    return resolve(value)
-  }
-
   @objc func showToast(_ text: String, variant: String, timeout: NSNumber) {
     // Fork: the E2E build records toasts instead of showing a window on the user's screen.
     if E2E.intercept("toast", ["text": text, "variant": variant]) { return }
@@ -416,14 +238,6 @@ class SolNative: RCTEventEmitter {
       ToastManager.shared.showToast(
         text, variant: variant, timeout: timeout, image: nil)
     }
-  }
-
-  @objc func useBackgroundOverlay(_ v: Bool) {
-    //    appDelegate?.useBackgroundOverlay = v
-  }
-
-  @objc func hideNotch() {
-    NotchHelper.shared.hideNotch()
   }
 
   @objc func showWifiQR(_ SSID: String, password: String) {
@@ -486,44 +300,10 @@ class SolNative: RCTEventEmitter {
     }
   }
 
-  @objc func setStatusBarItemTitle(_ title: String) {
-    if E2E.intercept("setStatusBarItemTitle", ["title": title]) { return }  // Fork: E2E records it
-    StatusBarItemManager.shared.setStatusBarTitle(title)
-  }
-
-  @objc func setMediaKeyForwardingEnabled(_ v: Bool) {
-    DispatchQueue.main.async {
-      self.appDelegate?.setMediaKeyForwardingEnabled(v)
-    }
-  }
-
-  @objc func openFilePicker(
-    _ resolve: @escaping RCTPromiseResolveBlock,
-    reject: @escaping RCTPromiseRejectBlock
-  ) {
-    DispatchQueue.main.async {
-      let panel = NSOpenPanel()
-      panel.allowsMultipleSelection = false
-      panel.canChooseDirectories = true
-      panel.canChooseFiles = false
-      if panel.runModal() == .OK {
-        let fileName = panel.url?.absoluteString
-        resolve(fileName)
-      } else {
-        reject(nil, nil, nil)
-      }
-    }
-  }
-
   @objc func updateHotkeys(_ hotkeys: NSDictionary) {
     if E2E.intercept("updateHotkeys", ["hotkeys": hotkeys]) { return }  // Fork: E2E records it
     guard let hotkeys = hotkeys as? [String: String] else { return }
     HotKeyManager.shared.updateHotkeys(hotkeyMap: hotkeys)
-  }
-
-  @objc func setUpcomingEventEnabled(_ enabled: Bool) {
-    if E2E.intercept("setUpcomingEventEnabled", ["enabled": enabled]) { return }  // Fork: E2E records it
-    StatusBarCalendarManager.shared.enabled = enabled
   }
 
   // Fork: the JS side of the E2E test bridge (src/testing/); no-ops outside the E2E build.
@@ -533,20 +313,6 @@ class SolNative: RCTEventEmitter {
 
   @objc func e2eRecord(_ json: String) {
     E2E.recordFromJS(json)
-  }
-
-  @objc func setHyperKeyEnabled(_ enabled: Bool) {
-    if E2E.intercept("setHyperKeyEnabled", ["enabled": enabled]) { return }  // Fork: E2E records it
-    if enabled {
-      DispatchQueue.main.async {
-        HotKeyManager.shared.setupCapsLockMonitoring()
-      }
-    } else {
-      DispatchQueue.main.async {
-
-        HotKeyManager.shared.resetCapsLockMonitoring()
-      }
-    }
   }
 
 }

@@ -176,12 +176,6 @@ export const Items = observer(() => {
             <Text className="text-blue-500 text-sm">Restore Defaults</Text>
           </TouchableOpacity>
         </View>
-        <View className="border-t border-lightBorder dark:border-darkBorder z-0" />
-        <View className='flex-row p-3 justify-between'>
-          <Text>Enable Hyper Key (Caps Lock into ⌘ + ⌥ + ⌃ + ⇧)</Text>
-          <MySwitch value={store.ui.hyperKeyEnabled}
-            onValueChange={store.ui.setHyperKeyEnabled} />
-        </View>
         <View className="border-t border-lightBorder dark:border-darkBorder z-0 mb-3" />
         <View className="flex-row items-center gap-2 ml-2">
           <Input

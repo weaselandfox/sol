@@ -62,37 +62,6 @@ function TemporaryResultView({
 		);
 	}
 
-	if (result.kind === "flight") {
-		return (
-			<View className="flex-1 px-4" testID="search-temporary-result">
-				<Text className="text-xl font-semibold">{result.flight}</Text>
-				<View className="mt-1 flex-row flex-wrap gap-x-3 gap-y-1">
-					{!!result.status && (
-						<Text className="text-sm darker-text">Status: {result.status}</Text>
-					)}
-					{!!result.departureTime && (
-						<Text className="text-sm darker-text">
-							Departure: {result.departureTime}
-						</Text>
-					)}
-					{!!result.arrivalTime && (
-						<Text className="text-sm darker-text">
-							Arrival: {result.arrivalTime}
-						</Text>
-					)}
-					{!!result.terminal && (
-						<Text className="text-sm darker-text">
-							Terminal: {result.terminal}
-						</Text>
-					)}
-					{!!result.gate && (
-						<Text className="text-sm darker-text">Gate: {result.gate}</Text>
-					)}
-				</View>
-			</View>
-		);
-	}
-
 	return (
 		<View
 			className={clsx("flex-1 px-4 flex-row items-center")}
@@ -269,16 +238,6 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 						})}
 					>
 						{item.subName}
-					</Text>
-				)}
-
-				{item.type === ItemType.FILE && !!item.url && (
-					<Text
-						className={clsx("darker-text text-xs", {
-							"text-white dark:text-white": isActive,
-						})}
-					>
-						{item.url.slice(0, 45)}
 					</Text>
 				)}
 

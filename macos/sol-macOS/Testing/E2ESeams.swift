@@ -14,7 +14,6 @@
       E2EAppleScript.install()
       E2ENetwork.install()
       E2EAlerts.install()
-      E2EFilePanels.install()
       E2EDevServer.install()
       E2EProcessSignals.install()
       E2ETermination.install()
@@ -59,11 +58,11 @@
     }
   }
 
-  // MARK: - Opening URLs, files and apps, revealing in Finder, the wallpaper
+  // MARK: - Opening URLs, files and apps
 
   /// `NSWorkspace` is where every "open" ends up: React Native's `Linking.openURL`,
-  /// `SolNative.openFile` (apps and files), `openWithFinder`, `openFinderAt`, and the
-  /// notch helper's wallpaper. Each is recorded and reported as done.
+  /// `SolNative.openFile` (apps and files) and `openWithFinder`. Each is recorded and
+  /// reported as done.
   enum E2EWorkspace {
     static func install() {
       let ws: AnyClass = NSWorkspace.self
@@ -80,15 +79,6 @@
       E2ESeams.exchange(
         ws, "openApplicationAtURL:configuration:completionHandler:",
         #selector(NSWorkspace.e2e_openApplication(at:configuration:completionHandler:)))
-      E2ESeams.exchange(
-        ws, "selectFile:inFileViewerRootedAtPath:",
-        #selector(NSWorkspace.e2e_selectFile(_:inFileViewerRootedAtPath:)))
-      E2ESeams.exchange(
-        ws, "activateFileViewerSelectingURLs:",
-        #selector(NSWorkspace.e2e_activateFileViewerSelecting(_:)))
-      E2ESeams.exchange(
-        ws, "setDesktopImageURL:forScreen:options:error:",
-        #selector(NSWorkspace.e2e_setDesktopImageURL(_:for:options:)))
     }
   }
 
@@ -133,28 +123,13 @@
       E2E.record("openApp", ["path": app.path])
       completionHandler?(nil, nil)
     }
-
-    @objc func e2e_selectFile(_ path: String?, inFileViewerRootedAtPath root: String) -> Bool {
-      E2E.record("revealInFinder", ["path": path ?? root])
-      return true
-    }
-
-    @objc func e2e_activateFileViewerSelecting(_ urls: [URL]) {
-      for url in urls { E2E.record("revealInFinder", ["path": url.path]) }
-    }
-
-    @objc func e2e_setDesktopImageURL(
-      _ url: URL, for screen: NSScreen, options: [NSWorkspace.DesktopImageOptionKey: Any]
-    ) throws {
-      E2E.record("setDesktopImage", ["url": url.absoluteString])
-    }
   }
 
   // MARK: - AppleScript
 
   /// Every AppleScript Sol runs (`executeAppleScript`, user scripts, system commands like
-  /// sleep or dark mode, Calendar's focus date) goes through `-[NSAppleScript
-  /// executeAndReturnError:]`; it is recorded and succeeds with an empty result.
+  /// sleep or dark mode) goes through `-[NSAppleScript executeAndReturnError:]`; it is
+  /// recorded and succeeds with an empty result.
   enum E2EAppleScript {
     static func install() {
       E2ESeams.exchange(
@@ -212,25 +187,6 @@
     }
   }
 
-  // MARK: - File panels
-
-  /// An open or save panel run modally would also put a window on the user's screen and
-  /// block the main thread: it is recorded and answered as cancelled. NSOpenPanel is
-  /// replaced too, in case it has its own `runModal`.
-  enum E2EFilePanels {
-    static func install() {
-      for cls in [NSSavePanel.self, NSOpenPanel.self] {
-        E2ESeams.replace(
-          NSStringFromClass(cls), "runModal", classMethod: false, types: "q@:",
-          block: { (panel: NSSavePanel) -> Int in
-            E2E.record(
-              "filePicker", ["panel": panel is NSOpenPanel ? "open" : "save", "message": panel.message ?? ""])
-            return NSApplication.ModalResponse.cancel.rawValue
-          } as @convention(block) (NSSavePanel) -> Int)
-      }
-    }
-  }
-
   // MARK: - Metro and the inspector
 
   /// The E2E build links React Native's debug pods (RCT_DEV), which reach for a Metro server
@@ -251,30 +207,6 @@
         block: { (_: AnyObject, _: NSURL?) -> AnyObject? in nil }
           as @convention(block) (AnyObject, NSURL?) -> AnyObject?)
     }
-  }
-
-  // MARK: - Window manager
-
-  /// Records window-manager commands instead of moving the frontmost app's windows through
-  /// Accessibility (which a test process may hold through its terminal). The AX calls are C
-  /// functions, so the seam is the manager itself (`WindowManager.sharedInstance`).
-  final class E2EWindowManager: WindowManager {
-    private func record(_ command: String, _ argument: Any? = nil) {
-      var payload: [String: Any] = ["command": command]
-      if let argument { payload["argument"] = String(describing: argument) }
-      E2E.record("windowManager", payload)
-    }
-
-    override func moveHalf(_ half: ScreenHalf) { record("moveHalf", half) }
-    override func moveQuarter(_ corner: Quarter) { record("moveQuarter", corner) }
-    override func moveThird(_ third: Third) { record("moveThird", third) }
-    override func moveTwoThirds(_ twoThirds: TwoThirds) { record("moveTwoThirds", twoThirds) }
-    override func fullscreen() { record("fullscreen") }
-    override func moveToNextScreen() { record("moveToNextScreen") }
-    override func moveToPrevScreen() { record("moveToPrevScreen") }
-    override func center() { record("center") }
-    override func moveFrontmostToPreviousSpace() { record("moveToPreviousSpace") }
-    override func moveFrontmostToNextSpace() { record("moveToNextSpace") }
   }
 
   // MARK: - Fixtures
@@ -306,9 +238,9 @@
       }
     }
 
-    /// `e2e/permissions.json`: `{"accessibility"?, "calendar"?, "location"?}`, each `authorized`,
-    /// `denied`, `restricted` or `notDetermined`. Left out: Accessibility is granted, the others
-    /// were never asked for.
+    /// `e2e/permissions.json`: `{"accessibility"?, "location"?}`, each `authorized`, `denied`,
+    /// `restricted` or `notDetermined`. Left out: Accessibility is granted, location was never
+    /// asked for.
     static func permission(_ name: String) -> String {
       let statuses = json("permissions.json") as? [String: Any]
       return statuses?[name] as? String ?? (name == "accessibility" ? "authorized" : "notDetermined")
@@ -322,8 +254,8 @@
 
   // MARK: - Network replay
 
-  /// Every HTTP(S) request the app makes (React Native's fetch and XMLHttpRequest, which
-  /// axios uses, run on NSURLSession) is answered from `<configRoot>/e2e/network.json`. A
+  /// Every HTTP(S) request the app makes (React Native's fetch and XMLHttpRequest run on
+  /// NSURLSession) is answered from `<configRoot>/e2e/network.json`. A
   /// request without a recording fails and is reported as a test error, so a test can't
   /// silently depend on the network.
   enum E2ENetwork {

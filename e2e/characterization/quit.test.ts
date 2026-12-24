@@ -38,8 +38,7 @@ describe("quit and restart", () => {
 		const screens = [
 			() => sol().type("safari"),
 			() => open("sol settings", "Sol Settings"),
-			() => open("clipboard", "Clipboard Manager"),
-			() => open("scratchpad", "Scratchpad"),
+			() => open("create quick link", "Create Quick Link"),
 			() => open("emoji", "Emoji Picker"),
 		];
 		for (const screen of screens) {

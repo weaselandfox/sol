@@ -39,17 +39,13 @@ async function openAccess() {
 }
 
 describe("access bar", () => {
-	test("shows only when access is missing that something switched on needs", async () => {
+	test("shows only while Accessibility is missing: the rest is optional, whatever old calendar settings say", async () => {
 		const cases: { permissions: Permissions; config?: Record<string, boolean>; bar: boolean }[] = [
 			{ permissions: { accessibility: "denied" }, bar: true },
-			{ permissions: { accessibility: "denied", calendar: "authorized" }, config: { calendarEnabled: true }, bar: true },
-			{ permissions: { calendar: "notDetermined" }, config: { calendarEnabled: true }, bar: true },
-			{ permissions: { calendar: "denied" }, config: { calendarEnabled: true, showUpcomingEvent: true }, bar: true },
-			// The menu bar's upcoming event doesn't run while the in-app calendar is off.
-			{ permissions: { calendar: "denied" }, config: { showUpcomingEvent: true }, bar: false },
-			{ permissions: { calendar: "authorized" }, config: { calendarEnabled: true, showUpcomingEvent: true }, bar: false },
-			// The calendar off; Location and Full Disk Access are always optional.
-			{ permissions: { calendar: "denied", location: "denied" }, bar: false },
+			{ permissions: { accessibility: "notDetermined", location: "authorized" }, bar: true },
+			{ permissions: { location: "denied" }, bar: false },
+			// Settings of the calendar this fork removed, still in config.json.
+			{ permissions: { calendar: "denied" }, config: { calendarEnabled: true, showUpcomingEvent: true }, bar: false },
 		];
 		for (const { permissions, config, bar } of cases) {
 			await sol().reset({ config, files: files(permissions) });
@@ -70,18 +66,14 @@ describe("access bar", () => {
 	});
 
 	test("is gone the next time Sol shows after access is given, and back after it is taken away", async () => {
-		await sol().reset({ config: { calendarEnabled: true }, files: files({ accessibility: "denied", calendar: "denied" }) });
+		await sol().reset({ config: { calendarEnabled: true }, files: files({ accessibility: "denied" }) });
 		await sol().waitForText(BAR);
 		await sol().hide();
-		setPermissions({ accessibility: "authorized", calendar: "denied" });
-		await sol().show();
-		await sol().waitForText(BAR); // the calendar is still missing
-		await sol().hide();
-		setPermissions({ accessibility: "authorized", calendar: "authorized" });
+		setPermissions({ accessibility: "authorized" });
 		await sol().show();
 		await sol().expectGone("access-bar");
 		await sol().hide();
-		setPermissions({ accessibility: "denied", calendar: "authorized" });
+		setPermissions({ accessibility: "denied" });
 		await sol().show();
 		await sol().waitForText(BAR);
 	});
@@ -134,31 +126,28 @@ describe("Access page", () => {
 
 	test("lists what is granted, what isn't and what is optional", async () => {
 		await sol().reset({
-			config: { calendarEnabled: false, showUpcomingEvent: true },
-			files: files({ accessibility: "denied", calendar: "denied" }),
+			files: files({ accessibility: "denied" }),
 		});
 		await openAccess();
 		await sol().expectElement("access-accessibility", { text: "Not granted" });
-		await sol().expectElement("access-calendar", { text: "Not granted" });
 		await sol().expectElement("access-full-disk-access", { text: "Not granted" });
 		await sol().expectElement("access-location", { text: "Not granted" });
 		expect(await sol().textsOf("access-accessibility")).not.toContain("Optional");
-		for (const id of ["access-calendar", "access-full-disk-access", "access-location"]) {
-			await sol().expectElement(id, { text: "Optional" }); // the calendar: it is off
+		for (const id of ["access-full-disk-access", "access-location"]) {
+			await sol().expectElement(id, { text: "Optional" });
 		}
+		expect((await texts()).filter((text) => /calendar/i.test(text))).toEqual([]);
 
 		await sol().reset({
-			config: { calendarEnabled: true },
 			files: {
-				...files({ accessibility: "authorized", calendar: "authorized", location: "authorized" }),
+				...files({ accessibility: "authorized", location: "authorized" }),
 				"e2e/home/Library/Safari/Bookmarks.plist": SAFARI_BOOKMARKS,
 			},
 		});
 		await openAccess();
-		for (const id of ["access-accessibility", "access-calendar", "access-full-disk-access", "access-location"]) {
+		for (const id of ["access-accessibility", "access-full-disk-access", "access-location"]) {
 			await sol().expectElement(id, { text: "Granted" });
 		}
-		expect(await sol().textsOf("access-calendar")).not.toContain("Optional");
 		expect((await texts()).filter((text) => /^(Grant |Open )/.test(text) && text !== "Granted")).toEqual([]);
 	});
 
@@ -177,16 +166,6 @@ describe("Access page", () => {
 		setPermissions({ accessibility: "authorized" });
 		const effects = await clickThenHidden("Grant accessibility access", { kind: "requestAccessibilityAccess" });
 		expect(effects.map((e) => e.kind)).not.toContain("clearAccessibilityEntry");
-	});
-
-	test("Calendar: asks the first time, opens System Settings once refused", async () => {
-		await openAccess();
-		await clickThenHidden("Grant calendar access", { kind: "requestCalendarAccess" });
-		for (const calendar of ["denied", "restricted"] as const) {
-			await sol().reset({ files: files({ calendar }) });
-			await openAccess();
-			await clickThenHidden("Open calendar settings", { kind: "openURL", url: `${PRIVACY}Calendars` });
-		}
 	});
 
 	test("Location: asks the first time, opens System Settings once refused", async () => {

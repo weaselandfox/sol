@@ -43,15 +43,6 @@ enum E2E {
     #endif
   }()
 
-  /// Application Support directory: the real one normally, under the config root in E2E.
-  static func applicationSupportPath(_ real: String) -> String {
-    #if SOL_E2E
-      return configRoot.appendingPathComponent("Application Support").path
-    #else
-      return real
-    #endif
-  }
-
   /// The user's Library directory: the real one normally, the fixture home's in E2E.
   static func libraryDirectory(_ real: URL) -> URL {
     #if SOL_E2E
@@ -83,8 +74,8 @@ enum E2E {
   /// - the app may never activate, so it can't take the user's focus;
   /// - `NSPasteboard.general` is this instance's private pasteboard, for native code and
   ///   React Native's Clipboard alike, so the user's clipboard is never read or written;
-  /// - opening URLs, files and apps, AppleScript and setting the wallpaper are recorded
-  ///   instead of performed, network requests are replayed from the fixture, and the
+  /// - opening URLs, files and apps and AppleScript are recorded instead of performed,
+  ///   network requests are replayed from the fixture, and the
   ///   appearance is pinned (E2ESeams.swift);
   /// - the app exits when the process that launched it does, so no instance is orphaned.
   static func configureProcess() {
@@ -93,42 +84,6 @@ enum E2E {
       E2EProcess.redirectGeneralPasteboard()
       E2ESeams.install()
       E2EProcess.exitWithParent()
-    #endif
-  }
-
-  #if SOL_E2E
-    private static let secretsLock = NSLock()
-    private static var secrets: [String: String] = [:]
-
-    /// Forgets the in-memory secrets (the bridge's `reset`).
-    static func clearSecrets() {
-      secretsLock.lock()
-      defer { secretsLock.unlock() }
-      secrets = [:]
-    }
-  #endif
-
-  /// In the E2E build: keeps a secret in memory instead of the user's Keychain, and returns
-  /// true. Elsewhere returns false, and the caller uses the Keychain.
-  static func storeSecret(_ key: String, _ value: String) -> Bool {
-    #if SOL_E2E
-      secretsLock.lock()
-      defer { secretsLock.unlock() }
-      secrets[key] = value
-      return true
-    #else
-      return false
-    #endif
-  }
-
-  /// The in-memory secret for `key` (E2E build only; nil elsewhere).
-  static func secret(_ key: String) -> String? {
-    #if SOL_E2E
-      secretsLock.lock()
-      defer { secretsLock.unlock() }
-      return secrets[key]
-    #else
-      return nil
     #endif
   }
 
@@ -181,16 +136,6 @@ enum E2E {
   static func fixtureApplications() -> [[String: Any]]? {
     #if SOL_E2E
       return E2EFixtures.applications()
-    #else
-      return nil
-    #endif
-  }
-
-  /// In the E2E build: a window manager that records its commands instead of moving the
-  /// frontmost app's windows. Elsewhere nil, and the caller makes the real one.
-  static func windowManager() -> WindowManager? {
-    #if SOL_E2E
-      return E2EWindowManager()
     #else
       return nil
     #endif

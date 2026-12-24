@@ -617,13 +617,10 @@
 
     // MARK: Settled
 
-    /// The clipboard poller has looked (it would within a second), JS has received the UI
-    /// events queued so far (typed text: askJS sends only once Fabric has passed them on),
-    /// JS reactions ran and React committed (src/testing/), then the main queue drained, so
-    /// Fabric has mounted what JS committed. A copy the poller reports reaches JS before the
-    /// `settled` request does (same emitter, in order).
+    /// JS has received the UI events queued so far (typed text: askJS sends only once Fabric
+    /// has passed them on), JS reactions ran and React committed (src/testing/), then the main
+    /// queue drained, so Fabric has mounted what JS committed.
     private func settle(_ done: @escaping (Result<Any, Error>) -> Void) {
-      ClipboardHelper.checkNow?()
       askJS("settled") { result in
         switch result {
         case .failure(let error):
@@ -639,9 +636,9 @@
     /// Back to the state right after launch, with the given fixture, without relaunching:
     /// whatever the previous test started settles first (its late effects are dropped and
     /// its late test errors are returned as `lateErrors`), JS forgets its in-memory state,
-    /// the config root's files are replaced by the fixture's, JS loads them, and the effects,
-    /// clipboard and in-memory secrets start empty. Test errors raised by the reset itself
-    /// stay for the next `errors`. A failure names its step.
+    /// the config root's files are replaced by the fixture's, JS loads them, and the effects
+    /// and clipboard start empty. Test errors raised by the reset itself stay for the next
+    /// `errors`. A failure names its step.
     private func reset(_ request: [String: Any], _ done: @escaping (Result<Any, Error>) -> Void) {
       let start = now()
       let fixture = request["fixture"] as? String
@@ -649,8 +646,6 @@
       func fail(_ step: String, _ error: Any) {
         done(.failure(BridgeError(description: "reset failed while \(step): \(error)")))
       }
-      // Cleared first: a copy the clipboard poller hasn't seen yet then reads as empty.
-      NSPasteboard.general.clearContents()
       // Shown before the quiesce, not after the fixture is written: showing makes JS reload
       // the apps and persist its config, which would otherwise overwrite the new fixture.
       if panel?.isVisible != true { PanelManager.shared.showWindow() }
@@ -665,7 +660,6 @@
           } catch {
             return fail("writing the fixture", error)
           }
-          E2E.clearSecrets()
           NSPasteboard.general.clearContents()
           let clock: Any = E2EFixtures.clock() ?? NSNull()
           self.askJS("resetLoad", ["clock": clock]) { loaded in
@@ -709,13 +703,10 @@
       round(counters())
     }
 
-    /// Files the bridge and the driver own survive a reset, and so does the file index's
-    /// open database (JS clears the index instead); everything else in the config root is
-    /// the app's and goes. The directories the app creates at launch are made again.
-    private static let kept: Set<String> = [
-      "e2e-bridge.json", "app.log", "app.err.log", "Application Support",
-    ]
-    private static let madeAtLaunch = ["scripts", "images_pasteboard"]
+    /// Files the bridge and the driver own survive a reset; everything else in the config
+    /// root is the app's and goes. The directories the app creates at launch are made again.
+    private static let kept: Set<String> = ["e2e-bridge.json", "app.log", "app.err.log"]
+    private static let madeAtLaunch = ["scripts"]
 
     private func replaceConfigRoot(fixture: String?, files: [String: String]) throws {
       let fm = FileManager.default

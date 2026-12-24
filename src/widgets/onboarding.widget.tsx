@@ -16,6 +16,7 @@ interface Props {
 
 const SHORTCUTS = [
 	{
+		key: "option",
 		label: ({ style }: { style?: any; className: string }) => (
 			<Text style={style}>
 				<Text className="font-bold text-base" style={style}>
@@ -29,6 +30,7 @@ const SHORTCUTS = [
 		),
 	},
 	{
+		key: "control",
 		label: ({ style }: { style?: any; className: string }) => (
 			<Text style={style}>
 				<Text className="font-bold text-base" style={style}>
@@ -42,6 +44,7 @@ const SHORTCUTS = [
 		),
 	},
 	{
+		key: "command",
 		label: ({ style }: { style?: any; className: string }) => (
 			<Text style={style}>
 				<Text className="font-bold text-base" style={style}>
@@ -131,7 +134,7 @@ export const OnboardingWidget: FC<Props> = observer(({ style }) => {
 							const selected = store.ui.selectedIndex === index;
 
 							return (
-								<View key={`${index}-button`} className="items-center">
+								<View key={item.key} className="items-center">
 									<View
 										className={clsx("flex-row items-center px-3 py-2 rounded", {
 											"bg-accent-strong": selected,
@@ -171,62 +174,11 @@ export const OnboardingWidget: FC<Props> = observer(({ style }) => {
 						</Text>
 
 						<View className="flex-row gap-2 mt-10 items-center">
-							<Text className="flex-1 text-right text">Clipboard Manager</Text>
-							<View className="flex-1 flex-row items-center gap-1">
-								<Key symbol="⌘" className="ml-2" />
-								<Key symbol="⇧" className="ml-1" />
-								<Key symbol="V" className="ml-1" />
-							</View>
-						</View>
-
-						<View className="flex-row gap-2 mt-4 items-center">
 							<Text className="flex-1 text-right text">Emoji Picker</Text>
 							<View className="flex-1 flex-row items-center gap-1">
 								<Key symbol="⌘" className="ml-2" />
 								<Key symbol="⌃" className="ml-1" />
 								<Key symbol="␣" className="ml-1" />
-							</View>
-						</View>
-
-						<View className="flex-row gap-2 mt-4 items-center">
-							<Text className="flex-1 text-right text">Note Scratchpad</Text>
-							<View className="flex-1 flex-row items-center gap-1">
-								<Key symbol="⌘" className="ml-2" />
-								<Key symbol="⇧" className="ml-1" />
-								<Key symbol="␣" className="ml-1" />
-							</View>
-						</View>
-
-						<View className="flex-row gap-2 mt-4 items-center">
-							<Text className="flex-1 text-right text">
-								Fullscreen front-most window
-							</Text>
-							<View className="flex-1 flex-row items-center gap-1">
-								<Key symbol="^" className="ml-2" />
-								<Key symbol="⌥" className="ml-1" />
-								<Key symbol="⏎" className="ml-1" />
-							</View>
-						</View>
-
-						<View className="flex-row gap-2 mt-4 items-center">
-							<Text className="flex-1 text-right text">
-								Resize front-most window to the right
-							</Text>
-							<View className="flex-1 flex-row items-center gap-1">
-								<Key symbol="^" className="ml-2" />
-								<Key symbol="⌥" className="ml-1" />
-								<Key symbol="→" className="ml-1" />
-							</View>
-						</View>
-
-						<View className="flex-row gap-2 mt-4 items-center">
-							<Text className="flex-1 text-right text">
-								Resize front-most window to the left
-							</Text>
-							<View className="flex-1 flex-row items-center gap-1">
-								<Key symbol="^" className="ml-2" />
-								<Key symbol="⌥" className="ml-1" />
-								<Key symbol="←" className="ml-1" />
 							</View>
 						</View>
 					</View>

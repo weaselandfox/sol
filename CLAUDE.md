@@ -34,7 +34,7 @@ One time: `./scripts/setup.sh`, then `bun install` and `cd macos && LANG=en_US.U
 - **E2E tests** (spec 0): see *Tests* below. Building the app they drive:
   `./scripts/e2e-build.sh` makes `sol-e2e.app` (own bundle id, JS bundled, never key, never
   active, private pasteboard, temp config root). It records what would act outside it (URLs,
-  apps, scripts, window manager, notch, alerts) and replays the network; what still reads the
+  apps, scripts, alerts) and replays the network; what still reads the
   machine is in `e2e/PROTOCOL.md` → *Not yet isolated*.
 
 Settings live in `~/.config/sol/` whatever the bundle id, so any Sol build on this Mac shares

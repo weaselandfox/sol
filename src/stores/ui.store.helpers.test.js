@@ -151,22 +151,4 @@ describe("copying a result copies only the result", () => {
 			"Fri 19 Dec 23:00 JST",
 		);
 	});
-
-	test("a flight: the summary, as before", () => {
-		const result = {
-			kind: "flight",
-			flight: "KL1234",
-			status: "On time",
-			departureTime: "10:00",
-			arrivalTime: "12:00",
-			terminal: "2",
-			gate: "D4",
-		};
-		expect(formatTemporaryResultForClipboard(result)).toBe(
-			"KL1234 | Status: On time | Departure: 10:00 | Arrival: 12:00 | Terminal: 2 | Gate: D4",
-		);
-		expect(
-			formatTemporaryResultForClipboard({ kind: "flight", flight: "KL1234" }),
-		).toBe("KL1234");
-	});
 });

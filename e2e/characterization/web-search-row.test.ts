@@ -121,8 +121,8 @@ describe("web-search row", () => {
 	// The tree doesn't show the selection, so this looks at the pixels: the highlight's colour is
 	// what most of row 0 loses when Down moves on to row 1.
 	test("the web-search row is highlighted, and stays so after Down", async () => {
-		await sol().type("move window to previous");
-		await sol().expectRow(1, { text: "Move window to previous space" });
+		await sol().type("wi-fi password");
+		await sol().expectRow(1, { text: "Reveal Wi-Fi Password" });
 		await sol().settled();
 		const first = await pixels();
 		await sol().press("down");

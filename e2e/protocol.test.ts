@@ -19,9 +19,6 @@ const SCRIPTS: Fixture = {
 	},
 };
 
-const FLIGHT_PAGE =
-	'<html><body><a class="result__snippet" href="#">KL1234 on time, departs 10:15, terminal 2, gate D5</a></body></html>';
-
 describe("element identifiers", () => {
 	test("the search input, rows, temporary result and footer have stable ids", async () => {
 		await sol().expectElement("search-input");
@@ -49,10 +46,12 @@ describe("reset", () => {
 	});
 
 	test("fails when test errors arrive after the previous test ended", async () => {
-		// Not waited for: both lookups fail after this point, as if the test had ended.
-		await sol().type("KL1234", "insert");
+		await sol().type("hallo welt");
+		await sol().settled();
+		// Not waited for: the translation fails after this point, as if the test had ended.
+		await sol().press("shift+enter");
 		await expect(sol().reset()).rejects.toThrow(
-			/after the previous test ended[\s\S]*duckduckgo[\s\S]*google/,
+			/after the previous test ended[\s\S]*translate\.google\.com/,
 		);
 	});
 
@@ -198,103 +197,39 @@ describe("recorded instead of performed", () => {
 		]);
 	});
 
-	test("a window-manager command", async () => {
-		await sol().type("resize window to right-half");
-		await sol().expectRow(0, { text: "Resize window to right-half" });
-		await sol().press("enter");
-		await sol().expectEffects([
-			{ kind: "windowManager", command: "moveHalf", argument: "right" },
-		]);
-	});
-
-	test("a modal alert", async () => {
-		await sol().type("check for sol updates");
-		await sol().expectRow(0, { text: "Check for Sol updates" });
-		await sol().press("enter");
-		await sol().expectEffects([
-			{ kind: "alert", message: "Updates are off in this fork" },
-		]);
-		// The main thread is free: the app still answers.
-		await sol().settled();
-	});
-
 	test("the IP address, without asking for location access", async () => {
 		await sol().type("ip", "insert");
 		await sol().expectElement("search-temporary-result", { text: "192.0.2.1" });
-	});
-
-	test("Hide/Restore Notch", async () => {
-		await sol().type("hide/restore notch");
-		await sol().expectRow(0, { text: "Hide/Restore Notch" });
-		await sol().press("enter");
-		await sol().expectEffects([
-			{ kind: "hideNotch" },
-			{ kind: "toast", text: "Notch hidden" },
-		]);
 	});
 });
 
 describe("network", () => {
 	test("a request without a recording fails and is reported as a test error", async () => {
-		await sol().type("KL1234", "insert");
-		// Sol tries DuckDuckGo, then Google: both fail, and both are reported.
+		await sol().type("hallo welt");
+		await sol().settled();
+		await sol().press("shift+enter");
 		await sol().expectErrors([
-			{ kind: "network", url: /^https:\/\/duckduckgo\.com\/html\/\?q=KL1234/ },
-			{ kind: "network", url: /^https:\/\/www\.google\.com\/search\?q=KL1234/ },
+			{ kind: "network", url: /^https:\/\/translate\.google\.com/ },
 		]);
 	});
 
 	test("a recorded response is replayed", async () => {
+		const inner = JSON.stringify([null, [[["", null, null, null, null, [["Replayed text"]]]], null, null, "de"], "de"]);
+		const outer = JSON.stringify([["wrb.fr", "MkEWBc", inner, null, null, null, "generic"]]);
 		await sol().reset({
 			network: [
+				{ method: "GET", url: "https://translate.google.com", body: "<html></html>" },
 				{
-					method: "GET",
-					urlRegex: "^https://duckduckgo\\.com/html/\\?q=KL1234",
-					body: FLIGHT_PAGE,
+					method: "POST",
+					urlRegex: "^https://translate\\.google\\.com/_/TranslateWebserverUi/data/batchexecute\\?",
+					body: `)]}'\n\n${outer.length}${outer}`,
 				},
 			],
 		});
-		await sol().type("KL1234", "insert");
-		await sol().expectElement("search-temporary-result", { text: /ON TIME/ });
-		await sol().expectElement("search-temporary-result", { text: /D5/ });
-	});
-});
-
-describe("clipboard history", () => {
-	// Leaving a widget swaps the search field in: settle before typing into it.
-	/** Copies the calculator's result for `query` and returns the text copied. */
-	async function copyResult(query: string, result: string): Promise<string> {
-		await sol().show();
+		await sol().type("hallo welt");
 		await sol().settled();
-		await sol().press("cmd+a");
-		await sol().type(query);
-		await sol().expectRow(0, { text: result });
-		const mark = await sol().effectsMark();
-		await sol().press("enter");
-		await sol().expectEffects([{ kind: "toast", text: /Copied/ }], { since: mark });
-		return (await sol().clipboard()) ?? "";
-	}
-
-	async function openHistory() {
-		await sol().show();
-		await sol().settled();
-		await sol().press("cmd+a");
-		await sol().type("clipboard manager");
-		await sol().expectRow(0, { text: "Clipboard Manager" });
-		await sol().press("enter");
-	}
-
-	test("keeps two different copies made while the clock is frozen", async () => {
-		const four = await copyResult("2+2", "4");
-		await openHistory();
-		await sol().waitForText(four); // `settled` ran the app's clipboard check
-		await sol().press("escape");
-		await sol().settled();
-		const nine = await copyResult("3*3", "9");
-		expect(nine).not.toBe(four);
-		await openHistory();
-		await sol().waitForText(nine);
-		await sol().waitForText(four);
+		await sol().press("shift+enter");
+		await sol().waitForText("Replayed text");
 	});
 });
 

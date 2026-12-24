@@ -11,7 +11,7 @@ import {
 	writeJsonRuntimeState,
 } from "./config";
 
-export type PersistedStoreKey = "calendar" | "clipboard" | "emoji";
+export type PersistedStoreKey = "emoji";
 
 type PersistedConfig = Record<string, any>;
 type PortableConfigState = Partial<Record<PortableKey, any>>;
@@ -19,11 +19,7 @@ type RuntimeConfigState = Partial<Record<RuntimeConfigKey, any>>;
 type UIPersistedState = Partial<Record<UIPersistedKey, any>>;
 type RuntimeState = RuntimeConfigState & Partial<Record<PersistedStoreKey, any>>;
 
-const PERSISTED_STORE_KEYS: PersistedStoreKey[] = [
-	"calendar",
-	"clipboard",
-	"emoji",
-];
+const PERSISTED_STORE_KEYS: PersistedStoreKey[] = ["emoji"];
 
 const getPersistedConfig = (): PersistedConfig => {
 	const config = readJsonConfig();

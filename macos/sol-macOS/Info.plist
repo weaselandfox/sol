@@ -43,10 +43,6 @@
 	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Sol needs permision to execute apple scripts</string>
-	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Sol needs permission to display your appointments</string>
-	<key>NSCalendarsUsageDescription</key>
-	<string>Sol needs permission to display your appointments</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Allow location access to show Wi-Fi password</string>
 	<key>NSLocationAlwaysUsageDescription</key>

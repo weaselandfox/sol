@@ -22,9 +22,6 @@ NSScreen.main = builtin // Previous Sol screen must not influence detection.
 let externalWindow = ax(CGRect(x: 200, y: 200, width: 900, height: 700))
 expect(detector.detectScreens(containing: externalWindow)?.currentScreen === external,
        "Window on external display must override the previous Sol screen")
-expect(detector.detectScreens(using: AccessibilityElement(externalWindow))?.currentScreen === external,
-       "Window-manager AX entry point must retain valid detection")
-expect(detector.detectScreens(using: nil) == nil, "Missing AX window must remain unknown")
 for invalid: CGRect? in [nil, .zero, .null, .infinite,
                          CGRect(x: CGFloat.nan, y: 0, width: 100, height: 100),
                          CGRect(x: 0, y: 0, width: CGFloat.infinity, height: 100),
@@ -47,11 +44,7 @@ expect(detector.detectScreens(containing: spanning)?.currentScreen === external,
 let touching = ax(CGRect(x: -100, y: 100, width: 100, height: 100))
 expect(detector.detectScreens(containing: touching)?.currentScreen === builtin,
        "Touching an edge is not a positive-area intersection")
-let detected = detector.detectScreens(containing: externalWindow)!
-expect(detected.adjacentScreens?.next === builtin, "Adjacent display must remain available")
 NSScreen.screens = [external]
-expect(detector.detectScreens(containing: externalWindow)?.adjacentScreens?.next === external,
-       "Single-display window cycling must remain available")
 expect(detector.detectScreens(containing: .null) == nil, "Invalid bounds also fail on one screen")
 NSScreen.screens = []
 expect(detector.detectScreens(containing: externalWindow) == nil, "No displays must be safe")

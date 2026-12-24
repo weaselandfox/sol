@@ -2,10 +2,6 @@ import Cocoa
 
 class ScreenDetector {
 
-  func detectScreens(using frontmostWindowElement: AccessibilityElement?) -> UsableScreens? {
-    return detectScreens(containing: frontmostWindowElement?.rectOfElement())
-  }
-
   // Window bounds use the top-left-origin Accessibility/Window Server space.
   // Unknown or off-screen bounds must not silently select Sol's previous screen.
   func detectScreens(containing windowRect: CGRect?) -> UsableScreens? {
@@ -19,10 +15,7 @@ class ScreenDetector {
     guard Self.isUsableWindowRect(normalizedRect),
           let sourceScreen = screenContaining(normalizedRect, screens: screens) else { return nil }
 
-    let adjacentScreens = screens.count == 1
-      ? AdjacentScreens(prev: firstScreen, next: firstScreen)
-      : adjacent(toFrameOfScreen: sourceScreen.frame, screens: order(screens: screens))
-    return UsableScreens(currentScreen: sourceScreen, adjacentScreens: adjacentScreens, numScreens: screens.count)
+    return UsableScreens(currentScreen: sourceScreen)
   }
 
   static func isUsableWindowRect(_ rect: CGRect) -> Bool {
@@ -47,65 +40,8 @@ class ScreenDetector {
     return result
   }
 
-  func adjacent(toFrameOfScreen frameOfScreen: CGRect, screens: [NSScreen]) -> AdjacentScreens? {
-    if screens.count == 2 {
-      let otherScreen = screens.first(where: { screen in
-        let frame = NSRectToCGRect(screen.frame)
-        return !frame.equalTo(frameOfScreen)
-      })
-      if let otherScreen = otherScreen {
-        return AdjacentScreens(prev: otherScreen, next: otherScreen)
-      }
-    } else if screens.count > 2 {
-      let currentScreenIndex = screens.firstIndex(where: { screen in
-        let frame = NSRectToCGRect(screen.frame)
-        return frame.equalTo(frameOfScreen)
-      })
-      if let currentScreenIndex = currentScreenIndex {
-        let nextIndex = currentScreenIndex == screens.count - 1
-        ? 0
-        : currentScreenIndex + 1
-        let prevIndex = currentScreenIndex == 0
-        ? screens.count - 1
-        : currentScreenIndex - 1
-        return AdjacentScreens(prev: screens[prevIndex], next: screens[nextIndex])
-      }
-    }
-
-    return nil
-  }
-
-  func order(screens: [NSScreen]) -> [NSScreen] {
-    let sortedByY = screens.sorted(by: { screen1, screen2 in
-      return screen1.frame.origin.y < screen2.frame.origin.y
-    })
-    let alsoSortedByX = sortedByY.sorted(by: { screen1, screen2 in
-      return screen1.frame.origin.x < screen2.frame.origin.x
-    })
-    return alsoSortedByX
-  }
-
 }
 
 struct UsableScreens {
   let currentScreen: NSScreen
-  let adjacentScreens: AdjacentScreens?
-  let frameOfCurrentScreen: CGRect
-  let numScreens: Int
-
-  init(currentScreen: NSScreen, adjacentScreens: AdjacentScreens? = nil, numScreens: Int) {
-    self.currentScreen = currentScreen
-    self.adjacentScreens = adjacentScreens
-    self.frameOfCurrentScreen = currentScreen.visibleFrame
-    self.numScreens = numScreens
-  }
-}
-
-struct AdjacentScreens {
-  let prev: NSScreen
-  let next: NSScreen
-}
-
-extension NSRect {
-  var isLandscape: Bool { width > height }
 }

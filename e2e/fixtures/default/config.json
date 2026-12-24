@@ -1,10 +1,5 @@
 {
   "globalShortcut": "option",
   "launchAtLogin": false,
-  "calendarEnabled": false,
-  "showUpcomingEvent": false,
-  "mediaKeyForwardingEnabled": false,
-  "hyperKeyEnabled": false,
-  "hasDismissedGettingStarted": true,
-  "searchFolders": []
+  "hasDismissedGettingStarted": true
 }

@@ -1,17 +1,12 @@
 import clsx from 'clsx'
-import {FullCalendar} from 'components/FullCalendar'
 import {PermissionsBar} from 'components/PermissionsBar'
 import {observer} from 'mobx-react-lite'
 import {Text, TouchableOpacity, View} from 'react-native'
 import {useStore} from 'store'
 import {Widget} from 'stores/ui.store'
-import {ClipboardWidget} from 'widgets/clipboard.widget'
 import {CreateItemWidget} from 'widgets/createItem.widget'
 import {EmojisWidget} from 'widgets/emojis.widget'
-import {FileSearchWidget} from 'widgets/fileSearch.widget'
 import {OnboardingWidget} from 'widgets/onboarding.widget'
-import {ProcessesWidget} from 'widgets/processes.widget'
-import {ScratchpadWidget} from 'widgets/scratchpad.widget'
 import {SearchWidget} from 'widgets/search.widget'
 import {SettingsWidget} from 'widgets/settings.widget'
 import {TranslationWidget} from 'widgets/translation.widget'
@@ -19,51 +14,22 @@ import {TranslationWidget} from 'widgets/translation.widget'
 export const RootContainer = observer(() => {
   const store = useStore()
   const widget = store.ui.focusedWidget
-  const calendarVisible =
-    store.ui.calendarEnabled || store.ui.calendarTemporarilyVisible
 
   let subWindow = (
     <View
       className={clsx('dark:bg-gray-900/10', {
-        fullWindow:
-          !!store.ui.query ||
-          (calendarVisible && store.calendar.events.length > 0),
+        fullWindow: !!store.ui.query,
       })}>
       <SearchWidget />
-
-      {!store.ui.query && calendarVisible && <FullCalendar />}
 
       <PermissionsBar />
     </View>
   )
 
-  if (widget === Widget.FILE_SEARCH) {
-    subWindow = (
-      <View className="fullWindow">
-        <FileSearchWidget />
-      </View>
-    )
-  }
-  if (widget === Widget.CLIPBOARD) {
-    subWindow = (
-      <View className="fullWindow">
-        <ClipboardWidget />
-      </View>
-    )
-  }
-
   if (widget === Widget.EMOJIS) {
     subWindow = (
       <View className="fullWindow">
         <EmojisWidget />
-      </View>
-    )
-  }
-
-  if (widget === Widget.SCRATCHPAD) {
-    subWindow = (
-      <View className="fullWindow">
-        <ScratchpadWidget />
       </View>
     )
   }
@@ -96,14 +62,6 @@ export const RootContainer = observer(() => {
     subWindow = (
       <View className="fullWindow">
         <SettingsWidget />
-      </View>
-    )
-  }
-
-  if (widget === Widget.PROCESSES) {
-    subWindow = (
-      <View className="fullWindow">
-        <ProcessesWidget />
       </View>
     )
   }

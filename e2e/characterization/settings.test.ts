@@ -49,22 +49,7 @@ describe("settings", () => {
 		expect(opened.url).toBe("https://duckduckgo.com/?q=qwxzv");
 	});
 
-	test("Add folder shows a folder picker (recorded, answered as cancelled)", async () => {
-		await openSettings();
-		await sol().click({ text: "Add folder" });
-		await sol().expectEffects([{ kind: "filePicker", panel: "open" }]);
-	});
-
-	test("Calendars offers to grant calendar access, and hides Sol for the macOS prompt", async () => {
-		await openSettings();
-		await sol().click({ text: "Calendars" });
-		await sol().waitForText("Grant calendar access");
-		const mark = await sol().effectsMark();
-		await sol().click({ text: "Grant calendar access" });
-		await sol().expectEffects([{ kind: "requestCalendarAccess" }, { kind: "hide" }], { since: mark });
-	});
-
-	test("settings, quick links and the scratchpad survive a relaunch @relaunch", async () => {
+	test("settings and quick links survive a relaunch @relaunch", async () => {
 		// The search engine, through the settings.
 		await openSettings();
 		await sol().click({ text: "Google" });
@@ -82,14 +67,6 @@ describe("settings", () => {
 		await sol().type("https://docs.example.com");
 		await sol().click({ text: "Create" });
 		await sol().expectElement("search-input", { text: "" }); // back to search
-		// A scratchpad note.
-		await search("scratchpad");
-		await sol().press("enter");
-		await sol().settled();
-		await sol().type("remember the milk");
-		await sol().waitForText("remember the milk");
-		await sol().press("escape");
-		await sol().settled();
 
 		await sol().relaunch();
 
@@ -97,8 +74,5 @@ describe("settings", () => {
 		expect(opened.url).toBe("https://duckduckgo.com/?q=qwxzv");
 		await search("my docs");
 		await sol().expectRow(0, { text: "My Docs" });
-		await search("scratchpad");
-		await sol().press("enter");
-		await sol().waitForText("remember the milk");
 	}, 30_000);
 });

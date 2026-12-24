@@ -1,47 +1,6 @@
 import Foundation
 
 class ClipboardHelper {
-  static var frontmostApp: (name: String, bundle: String)?
-  private static let jpegPasteboardType = NSPasteboard.PasteboardType("public.jpeg")
-
-  static func addOnCopyListener(
-    _ callback: @escaping (_ pasteboard: NSPasteboard, _ app: (name: String, bundle: String)?) ->
-      Void
-  ) {
-    let pasteboard = NSPasteboard.general
-    var changeCount = NSPasteboard.general.changeCount
-
-    NSWorkspace.shared.notificationCenter.addObserver(
-      self, selector: #selector(frontmostAppChanged(sender:)),
-      name: NSWorkspace.didActivateApplicationNotification, object: nil)
-
-    // TODO find if there is any better way to observe for changes other than continously check if the amount of items has changed
-    let check = {
-      if pasteboard.changeCount != changeCount {
-        callback(pasteboard, self.frontmostApp)
-        changeCount = pasteboard.changeCount
-      }
-    }
-    checkNow = check  // Fork: the E2E bridge runs the check at once (Testing/E2EBridge.swift).
-    Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-      check()
-    }
-  }
-
-  // Fork: the poller's check, so the E2E bridge's `settled` sees a copy without waiting.
-  static private(set) var checkNow: (() -> Void)?
-
-  @objc private static func frontmostAppChanged(sender: NSNotification) {
-    if let info = sender.userInfo,
-      let content = info[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-      let name = content.localizedName,
-      let bundle = content.bundleIdentifier,
-      let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
-    {
-      frontmostApp = (name: name, bundle: url.absoluteString)
-    }
-  }
-
   static func insertToFrontmostApp(_ content: String) {
     DispatchQueue.main.async {
       PanelManager.shared.hideWindow()
@@ -79,42 +38,6 @@ class ClipboardHelper {
 
       // Fork: the E2E build records the paste instead of posting ⌘V to the frontmost app.
       if E2E.intercept("paste", ["text": content]) { return }
-      postPasteShortcut()
-    }
-  }
-
-  static func pasteImageFileToFrontmostApp(_ path: String) {
-    DispatchQueue.main.async {
-      PanelManager.shared.hideWindow()
-
-      let fileURL = URL(fileURLWithPath: path)
-      guard let imageData = try? Data(contentsOf: fileURL) else {
-        print("Could not read image data from \(path)")
-        return
-      }
-
-      let ext = fileURL.pathExtension.lowercased()
-      let imageType: NSPasteboard.PasteboardType
-
-      switch ext {
-      case "png":
-        imageType = .png
-      case "jpg", "jpeg":
-        imageType = jpegPasteboardType
-      case "tif", "tiff":
-        imageType = .tiff
-      default:
-        print("Unsupported image extension for paste: \(ext)")
-        return
-      }
-
-      let pasteboard = NSPasteboard.general
-      pasteboard.clearContents()
-      pasteboard.declareTypes([imageType], owner: nil)
-      pasteboard.setData(imageData, forType: imageType)
-
-      // Fork: the E2E build records the paste instead of posting ⌘V to the frontmost app.
-      if E2E.intercept("pasteImage", ["path": path]) { return }
       postPasteShortcut()
     }
   }
