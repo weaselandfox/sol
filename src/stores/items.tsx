@@ -254,7 +254,8 @@ export function createBaseItems(store: IRootStore) {
 						solNative.showToast(`No password found`, "error");
 						return;
 					}
-					Clipboard.setString(res.password);
+					// Fork: concealed from clipboard managers
+					solNative.copyPassword(res.password);
 					solNative.showToast("Password copied to clipboard", "success");
 				} catch (e) {
 					solNative.showToast(`Could not retrieve password: ${e}`, "error");
@@ -275,7 +276,8 @@ export function createBaseItems(store: IRootStore) {
 						return;
 					}
 
-					Clipboard.setString(res.password);
+					// Fork: concealed from clipboard managers
+					solNative.copyPassword(res.password);
 					solNative.showWifiQR(res.ssid, res.password);
 				} catch (e) {
 					solNative.showToast(`Could not retrieve password: ${e}`, "error");

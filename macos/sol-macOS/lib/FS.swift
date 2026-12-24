@@ -36,6 +36,8 @@ import Foundation
 
     do {
       try contents.write(to: url, atomically: true, encoding: .utf8)
+      // Fork: only the user can read it (state.json has the search history). Best effort.
+      try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
       return true
     } catch {
       return false

@@ -18,6 +18,7 @@ class SolNative extends NativeEventEmitter {
 	setLaunchAtLogin: (v: boolean) => void;
 	getAccessibilityStatus: () => Promise<boolean>;
 	pasteToFrontmostApp: (content: string) => void;
+	copyPassword: (password: string) => void; // Fork
 	insertToFrontmostApp: (content: string) => void;
 
 	turnOnHorizontalArrowsListeners: () => void;
@@ -84,6 +85,7 @@ class SolNative extends NativeEventEmitter {
 		this.setLaunchAtLogin = module.setLaunchAtLogin;
 		this.getAccessibilityStatus = module.getAccessibilityStatus;
 		this.pasteToFrontmostApp = module.pasteToFrontmostApp;
+		this.copyPassword = module.copyPassword;
 		this.insertToFrontmostApp = module.insertToFrontmostApp;
 		this.turnOnHorizontalArrowsListeners =
 			module.turnOnHorizontalArrowsListeners;
