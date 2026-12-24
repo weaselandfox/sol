@@ -72,7 +72,7 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
 
 1. `MainInput` (`components/MainInput.tsx`) -> `ui.setQuery` (`ui.store.tsx:738-808`):
    - resets the selection and the temporary result;
-   - only in SEARCH: tries **timezone conversion** -> **unit conversion** -> **calculator** (`expr-eval`, line 786) -> literal `ip` (`getWifiInfo`).
+   - only in SEARCH: tries **timezone conversion** -> **unit conversion** -> **calculator** (`lib/calculator.ts` in the fork, `expr-eval` upstream) -> literal `ip` (`getWifiInfo`).
 2. The computed `ui.items` getter (`ui.store.tsx:524-588`) concatenates `apps + baseItems (incl. system prefs) + customItems + scripts + bookmarks`.
    - With an empty query it returns everything, most used first (frecency), then alphabetically.
    - Otherwise `rankItems` (`lib/searchRanking.ts`, fork spec 4) matches name, localizedName and alias and sorts: strong matches (exact, prefix, word start, initials) before loose ones (letters in order), then frecency, kind of match, name. The items' normalized text is prepared once per list (`ui.searchEntries`). It then prepends an "Open URL" pseudo item (when the query looks like a URL) and the temporary result row.
@@ -91,7 +91,7 @@ There is no router. `ui.focusedWidget` (enum `Widget`, `ui.store.tsx:70-83`) sel
 | App launcher (localized names, running state, initials alias) | `ApplicationSearcher.swift`, `ui.store.tsx:809-876`, `widgets/search.widget.tsx` |
 | Ranking by match and frecency (fork spec 4) | `lib/searchRanking.ts`, `ui.store.tsx` (`searchEntries`, `items`, `recordItemSelection`) |
 | Query history (Up in an empty field, again for older ones; in upstream, Up on the first row also replaces typed text) | `keystroke.store.ts` up-key default branch, `ui.store.tsx` (`addToHistory`, `setHistoryPointer`, `recalledQuery`) |
-| Calculator (expr-eval, EU decimal commas) | `ui.store.tsx:785-799`, `ui.store.helpers.ts` `normalizeCalculatorQuery`/`formatExpressionResult` |
+| Calculator (`lib/calculator.ts`; upstream: expr-eval; EU decimal commas) | `ui.store.tsx:785-799`, `ui.store.helpers.ts` `normalizeCalculatorQuery`/`formatExpressionResult` |
 | Unit conversion (convert-units) | `ui.store.helpers.ts` `parseUnitConversion` |
 | Timezone conversion (chrono/luxon) | `ui.store.helpers.ts` `parseTimezoneConversion` |
 | Show IP (`ip`) | `ui.store.tsx:801-806`, `JSIBindings.mm` `getWifiInfo` |
@@ -193,7 +193,7 @@ Notes:
 - `mise.toml`: `bun = "latest"`, `ruby = "3.3"`, plus a `postinstall` hook running `bun install && gem install bundler && bundle install && bun pods` (needs `mise settings experimental=true`; README says `mise plugin add cocoapods`).
 - `Gemfile`: `fastlane`, `cocoapods` (unpinned in the Gemfile; `Gemfile.lock` pins them).
 - Xcode with a macOS 14 deployment target (`MACOSX_DEPLOYMENT_TARGET = 14.0` for the app target; the project-level 10.15 is overridden). Swift 5.
-- Pods (`macos/Podfile`): RN macOS, `Sparkle` (2.9.5), `HotKey` (0.2.1), RNSentry 8.7.0 / Sentry 9.8.0 (autolinked). SPM: `LaunchAtLogin-Legacy` pinned to **branch `main`** (pbxproj ~904-911; not reproducible).
+- Pods (`macos/Podfile`): RN macOS, `Sparkle` (2.9.5), `HotKey` (0.2.1), RNSentry 8.7.0 / Sentry 9.8.0 (autolinked). SPM: `LaunchAtLogin-Legacy` pinned to one commit in the fork (upstream follows its branch `main`).
 
 ### 5.2 Scripts (`package.json`)
 - `bun start`: Metro.
@@ -210,13 +210,13 @@ Notes:
 - Shared schemes: `macos/sol.xcodeproj/xcshareddata/xcschemes/debug.xcscheme` and `release.xcscheme`.
 - Debug: `PRODUCT_NAME = sol-debug`, `PRODUCT_BUNDLE_IDENTIFIER = com.ospfranco.sol.debug`. Release: `sol` / `com.ospfranco.sol` (pbxproj 696-697, 735-736).
 - `CODE_SIGN_STYLE = Automatic`, `CODE_SIGN_IDENTITY = Apple Development`, `ENABLE_HARDENED_RUNTIME = YES`, `CODE_SIGN_ENTITLEMENTS = sol-macOS/sol-macOS.entitlements`. Upstream `DEVELOPMENT_TEAM = 24CMR7378R` (Oscar Franco). The fork uses its own team id.
-- Entitlements used (`sol-macOS.entitlements`): apple-events automation, network client, location, temporary-exception apple-events for System Events / System Preferences. **Not sandboxed** (no app-sandbox key), which is required for AX, reading browser bookmark files, etc.
+- Entitlements used (`sol-macOS.entitlements`): apple-events automation and location (the fork took out the ones that only count in a sandbox). **Not sandboxed** (no app-sandbox key), which is required for AX, reading browser bookmark files, etc.
 - Version: `CFBundleShortVersionString 2.1.365`, `CFBundleVersion 574` hard-coded in `Info.plist` (pbxproj `MARKETING_VERSION 1.1.0` is unused).
 - Build phases: Sentry `sentry-xcode.sh` around the bundle step (uses `$PROJECT_DIR/sentry.properties`, gitignored), `sentry-xcode-debug-files.sh` (dSYM upload), the LaunchAtLogin helper copy, and Metro packager start. Without `sentry.properties`, release builds may fail or warn at the upload step; set `SENTRY_DISABLE_AUTO_UPLOAD=true` for fork builds.
 
 ### 5.4 Sparkle and Sentry config
-- `Info.plist:68-71`: `SUFeedURL = https://raw.githubusercontent.com/ospfranco/sol/main/releases/appcast.xml`, `SUPublicEDKey` (Oscar's EdDSA public key). `releases/appcast.xml` and `releases/old_updates/*.delta` are upstream's feed, committed in the repo. `scripts/appcast.js` rewrites enclosure URLs to `github.com/ospfranco/sol/releases/download/...`.
-  - **Consequence for the fork:** a fork build keeps checking upstream's feed. When upstream ships a newer version, Sparkle will offer it, and because the EdDSA key matches, it will most likely install upstream's binary **over the fork** and erase local changes. Fix: point `SUFeedURL` at your own feed (or remove it and disable checks with `SUEnableAutomaticChecks=false`), generate your own EdDSA keypair with Sparkle's `generate_keys` (keep the private key in the login Keychain, never in the repo), and replace `SUPublicEDKey`.
+- **In the fork `Info.plist` has no `SUFeedURL` and Sparkle is never started.** Upstream: `SUFeedURL = https://raw.githubusercontent.com/ospfranco/sol/main/releases/appcast.xml`, `SUPublicEDKey` (Oscar's EdDSA public key). `releases/appcast.xml` and `releases/old_updates/*.delta` are upstream's feed, committed in the repo. `scripts/appcast.js` rewrites enclosure URLs to `github.com/ospfranco/sol/releases/download/...`.
+  - **Why:** a fork build with the feed keeps checking upstream's. When upstream ships a newer version, Sparkle will offer it, and because the EdDSA key matches, it will most likely install upstream's binary **over the fork** and erase local changes. Fix: point `SUFeedURL` at your own feed (or remove it and disable checks with `SUEnableAutomaticChecks=false`), generate your own EdDSA keypair with Sparkle's `generate_keys` (keep the private key in the login Keychain, never in the repo), and replace `SUPublicEDKey`.
 - Sentry: `src/config.ts:18-25` calls `Sentry.init({dsn: SentryDSN})` in release builds only. The DSN comes from gitignored `src/env.ts` (fork template: `src/env.example.ts`, empty DSN = off). In dev it calls `Sentry.setUser({email: 'ospfranco@gmail.com'})` (author email). The native Swift code calls `SentrySDK.capture` in `ApplicationSearcher.swift`; that is a no-op without init. `sentry.properties` (auth token for uploads) is gitignored and not present.
 
 ### 5.5 Everything tied to the original author
@@ -296,7 +296,7 @@ Notes:
 26. *Killing processes: removed (spec 6).*
 27. *The calendar: removed (spec 6).*
 28. The app scan runs on **every** show (point 5) and adds latency to the first frame.
-29. Paths are hard-coded as `/Users/<name>` (section 4). `ATS NSAllowsArbitraryLoads = true` (`Info.plist`).
+29. Paths are hard-coded as `/Users/<name>` (section 4). *`NSAllowsArbitraryLoads`: removed in the fork, so requests need HTTPS.*
 30. *Private MediaRemote and Control Center scripting: removed (spec 6).*
 31. Running the fork next to an installed upstream Sol shares config and hotkeys (section 4), and the two builds fight over hotkeys. Change the bundle id **and** the config dir for the fork, or uninstall upstream.
 
