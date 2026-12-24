@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Parser } from "expr-eval";
+import { evaluateExpression } from "../lib/calculator";
 import {
 	createTextTemporaryResult,
 	formatExpressionResult,
@@ -12,7 +12,7 @@ import {
 /** What the calculator shows, composed as `setQuery` in ui.store.tsx does; null: no result. */
 function calculate(query) {
 	try {
-		const value = new Parser().evaluate(normalizeCalculatorQuery(query));
+		const value = evaluateExpression(normalizeCalculatorQuery(query));
 		return typeof value === "number" && !Number.isNaN(value)
 			? formatExpressionResult(value, query)
 			: null;

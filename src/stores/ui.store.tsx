@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import { Assets } from "assets";
-import { Parser } from "expr-eval";
+import { evaluateExpression } from "lib/calculator";
 import { now } from "lib/clock";
 import { CONSTANTS } from "lib/constants";
 import { getShortcodeQuery } from "lib/emojiSearch";
@@ -57,8 +57,6 @@ import {
 	type TemporaryResult,
 	traverse,
 } from "./ui.store.helpers";
-
-const exprParser = new Parser();
 
 let onShowListener: EmitterSubscription | undefined;
 let onHideListener: EmitterSubscription | undefined;
@@ -587,7 +585,8 @@ export const createUIStore = (root: IRootStore) => {
 				}
 
 				try {
-					const res = exprParser.evaluate(
+					// Fork: instead of expr-eval
+					const res = evaluateExpression(
 						normalizeCalculatorQuery(store.query),
 					);
 					if (typeof res === "number" && !Number.isNaN(res)) {

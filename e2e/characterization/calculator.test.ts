@@ -30,6 +30,11 @@ describe("calculator", () => {
 		expect(await result("1/0")).toEqual(["Infinity", "1/0"]);
 	});
 
+	test("only arithmetic is read: a condition or a list has no result", async () => {
+		expect(await result("if(1, 2, 3)")).toBeUndefined();
+		expect(await result("max([1, 2])")).toBeUndefined();
+	});
+
 	test("decimal points and decimal commas that are unambiguous", async () => {
 		expect(await result("1.5 + 1")).toEqual(["2.5", "1.5 + 1"]);
 		expect(await result("1,5 + 1")).toEqual(["2,5", "1,5 + 1"]);
