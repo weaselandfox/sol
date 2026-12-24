@@ -337,7 +337,7 @@ export function formatTemporaryResultForClipboard(result: TemporaryResult) {
 // (docs/fork/specs/01-calculator-separators.md).
 type DecimalSeparator = "." | ",";
 type TypedNumber = {
-	/** The number the way JavaScript and expr-eval write it: `1234.5`. */
+	/** The number the way JavaScript writes it: `1234.5`. */
 	text: string;
 	/** The separator typed before the decimals; null when there are none. */
 	decimal: DecimalSeparator | null;

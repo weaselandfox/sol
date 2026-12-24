@@ -8,8 +8,8 @@ class AppDelegate: RCTAppDelegate {
   private var updaterController: SPUStandardUpdaterController!
 
   override init() {
-    // Fork: the updater is never started. Its feed (Info.plist SUFeedURL) is
-    // upstream's, so an update would replace this fork with Oscar's release.
+    // Fork: the updater is never started, and Info.plist has no SUFeedURL: the feed
+    // was upstream's, so an update would replace this fork with Oscar's release.
     updaterController = SPUStandardUpdaterController(
       startingUpdater: false,
       updaterDelegate: nil,

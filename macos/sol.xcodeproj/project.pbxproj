@@ -666,6 +666,7 @@
 				CODE_SIGN_ENTITLEMENTS = "sol-macOS/sol-macOS.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = NO;
@@ -978,8 +979,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/sindresorhus/LaunchAtLogin-Legacy";
 			requirement = {
-				branch = main;
-				kind = branch;
+				kind = revision;
+				revision = 9a894d799269cb591037f9f9cb0961510d4dca81;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

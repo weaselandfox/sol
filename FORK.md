@@ -32,8 +32,8 @@ would help everyone can go back to Oscar as a PR from a public fork.
 
 Kept small, so upstream merges stay easy:
 
-- **Updates are off.** Sparkle is never started (`AppDelegate.swift`): its feed is upstream's, so
-  an update would replace the fork with Oscar's release. To get upstream's changes, merge
+- **Updates are off.** Sparkle is never started (`AppDelegate.swift`): its feed was upstream's
+  (`SUFeedURL`, gone from `Info.plist`), so an update would replace the fork with Oscar's release. To get upstream's changes, merge
   `upstream/main` and rebuild.
 - **Signing** uses the fork's own Apple team (`DEVELOPMENT_TEAM`), and **Sentry uploads are off**
   (`SENTRY_DISABLE_AUTO_UPLOAD`); with an empty DSN in `src/env.ts`, Sentry sends nothing.
@@ -77,6 +77,17 @@ Kept small, so upstream merges stay easy:
   deleted: take the deletion when upstream changed one of their files, and leave out new code
   that belongs to them. A command removed later goes in `src/lib/removedCommands.ts`, so a
   shortcut saved for it is dropped.
+- **Hardened for daily use:**
+  - the Release build has no `get-task-allow` (`CODE_SIGN_INJECT_BASE_ENTITLEMENTS`), so other
+    programs can't debug it; `scripts/install-local.sh` refuses a build that has it. Debug keeps it;
+  - requests need HTTPS (no `NSAllowsArbitraryLoads`), and `Info.plist` and the entitlements list
+    only what the fork uses;
+  - the calculator reads expressions itself (`src/lib/calculator.ts`) instead of with `expr-eval`,
+    which is no longer maintained. It knows arithmetic and functions; conditions, comparisons,
+    lists and variables are gone;
+  - a copied Wi-Fi password is marked as concealed, so clipboard managers leave it out, and only
+    the user can read `config.json` and `state.json`;
+  - the LaunchAtLogin package is pinned to one commit instead of following a branch.
 - **Small fixes the tests needed**, useful in every build: time comes from `src/lib/clock.ts`;
   the home directory comes from native instead of `/Users/<name>` (bookmarks,
   preference panes); the scripts settings page shows the real scripts folder.

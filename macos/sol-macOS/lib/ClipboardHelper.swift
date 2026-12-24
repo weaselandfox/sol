@@ -42,6 +42,18 @@ class ClipboardHelper {
     }
   }
 
+  /// Fork: copies a password. Clipboard managers leave out what is marked as concealed
+  /// (https://nspasteboard.org).
+  static func copyPassword(_ password: String) {
+    DispatchQueue.main.async {
+      let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+      let pasteboard = NSPasteboard.general
+      pasteboard.declareTypes([.string, concealed], owner: nil)
+      pasteboard.setString(password, forType: .string)
+      pasteboard.setString("", forType: concealed)
+    }
+  }
+
   private static func postPasteShortcut() {
       let event1 = CGEvent(keyboardEventSource: nil, virtualKey: 0x09, keyDown: true)  // cmd-v down
       event1?.flags = CGEventFlags.maskCommand

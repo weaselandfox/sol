@@ -202,6 +202,11 @@ class SolNative: RCTEventEmitter {
     ClipboardHelper.pasteToFrontmostApp(content)
   }
 
+  // Fork
+  @objc func copyPassword(_ password: String) {
+    ClipboardHelper.copyPassword(password)
+  }
+
   @objc func insertToFrontmostApp(_ content: String) {
     ClipboardHelper.insertToFrontmostApp(content)
   }

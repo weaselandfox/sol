@@ -47,6 +47,7 @@ RCT_EXTERN_METHOD(requestAccessibilityAccess : (RCTPromiseResolveBlock)
                       resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(insertToFrontmostApp : (NSString)content)
 RCT_EXTERN_METHOD(pasteToFrontmostApp : (NSString)content)
+RCT_EXTERN_METHOD(copyPassword : (NSString)password) // Fork
 RCT_EXTERN_METHOD(turnOnHorizontalArrowsListeners)
 RCT_EXTERN_METHOD(turnOffHorizontalArrowsListeners)
 RCT_EXTERN_METHOD(setWindowRelativeSize : (nonnull NSNumber)relative)

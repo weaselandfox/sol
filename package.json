@@ -23,7 +23,6 @@
 		"chrono-node": "2.9.0",
 		"clsx": "2.1.1",
 		"convert-units": "2.3.4",
-		"expr-eval": "2.0.2",
 		"intl": "1.2.5",
 		"luxon": "3.7.2",
 		"minisearch": "7.2.0",
@@ -38,7 +37,7 @@
 		"react-native-restart-newarch": "^1.0.85",
 		"react-native-safe-area-context": "5.5.2",
 		"react-native-url-polyfill": "3.0.0",
-		"uuid": "13.0.0"
+		"uuid": "13.0.2"
 	},
 	"devDependencies": {
 		"@babel/core": "^7.25.2",

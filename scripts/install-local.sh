@@ -12,6 +12,15 @@ xcodebuild -workspace macos/sol.xcworkspace -scheme release -configuration Relea
 app=build/Build/Products/Release/Sol.app
 [ -d "$app" ] || { echo "build output not found: $app" >&2; exit 1; }
 
+# With get-task-allow any program of the user can debug Sol, and so use the access macOS gives it.
+# Xcode adds it to a development signature unless CODE_SIGN_INJECT_BASE_ENTITLEMENTS is NO.
+codesign --verify --deep --strict "$app"
+entitlements=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
+case $entitlements in
+  "") echo "could not read the build's entitlements, nothing installed" >&2; exit 1 ;;
+  *get-task-allow*) echo "the build allows debugging (get-task-allow), nothing installed" >&2; exit 1 ;;
+esac
+
 osascript -e 'quit app id "com.ospfranco.sol"' 2>/dev/null || true
 sleep 1
 if [ -d /Applications/Sol.app ]; then
