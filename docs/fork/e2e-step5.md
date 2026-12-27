@@ -548,12 +548,16 @@ Escape can reach JS after it, and then nothing would clear it).
   the clipboard list; Escape or Enter in the emoji picker, Escape in the clipboard list or
   scratchpad). Text typed before Sol is back on the search can be lost. The old text doesn't come
   back.
-- **Hides that native starts** (the hotkey and clicking away). These are as before: the field isn't
-  emptied as the panel hides, so new text can be wiped, or land behind the old text ("calx"), and
-  text typed just before the hide can be there on reopening. Inserting an emoji was one of them until
-  2026-12-28 (*Inserting an emoji*, below).
+- **Hides that native starts** (the hotkey, clicking away, and *Paste as JSON* run by a shortcut of
+  its own while Sol is open). These are as before: the field isn't emptied as the panel hides, so new
+  text can be wiped, or land behind the old text ("calx"), and text typed just before the hide can be
+  there on reopening. Inserting an emoji was one of them until 2026-12-28 (*Inserting an emoji*,
+  below).
 - **A query recalled with Up** that hasn't been drawn yet when Escape hides Sol can be in front of
   what is typed next (by reading the code; not seen).
+- **The emoji picker opened by its shortcut over a result**: the result is kept until the first letter
+  typed in the picker reaches JS. If Enter gets there first, the field isn't emptied (by reading the
+  code; not seen). The same goes for Escape.
 
 Emptying the field for native's own hides isn't safe as it is: native can't tell the search field
 from, say, a field in the settings, where deleting the text would save an empty setting. Also
@@ -623,7 +627,8 @@ sends after that is new text only. Without a `MainInput` (a settings field) noth
 an emoji inserted from the search (`:smi`, Enter) the same makes the new text stay, as after any other
 Enter there; it was wiped before.
 
-Pasting (*Paste as JSON*) needed no change: Enter hides Sol through `hideWindow()` first.
+Pasting (*Paste as JSON*) with Enter needed no change: Enter hides Sol through `hideWindow()` first.
+Run by a shortcut of its own, it is still exposed (above).
 
 **Regression proof.** Two tests in `reopen.test.ts` fail without the fix on a quiet Mac too: Enter in
 the emoji picker with JS busy for longer than the main thread ("smisaf"), and Enter on an emoji in the
@@ -635,7 +640,7 @@ testing), one `bun test` with its own launch per run. With 12 `yes` processes th
 
 | Runs that passed | Without the fix | With the fix |
 |---|---|---|
-| "Enter in the emoji picker leaves none of its text", as it was | 0 of 50 ("smisaf") | 50 of 50 |
+| "Enter in the emoji picker leaves none of its text", the test that was there ("the app and its main thread are busy") | 0 of 50 ("smisaf") | 50 of 50 |
 | All of `reopen.test.ts` (12 tests) | 0 of 10: that test and the two new ones each time, the other nine passed | 10 of 10 |
 
 ## Timings
