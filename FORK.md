@@ -137,6 +137,17 @@ Where things that must stay secret go instead:
 
 Commits in this clone use the GitHub noreply address, so they expose no email.
 
+### Dependencies
+
+- **GitHub Actions** are pinned to commits, and the gitleaks image in `secret-scan.yml` to a digest.
+  Dependabot (`.github/dependabot.yml`) opens one pull request a month that updates the actions, with
+  releases at least 7 days old. The gitleaks image is updated by hand. When that pull request
+  changes `e2e*.yml` or `.github/actions/setup-sol/`, which are locked, the E2E gates fail until a
+  commit on its branch has `[acceptance-change]` in its message: review the update, then add one.
+- **npm packages** follow upstream, without version updates from Dependabot. When bun resolves a
+  new version it leaves out releases younger than 7 days (`minimumReleaseAge` in `bunfig.toml`);
+  what `bun.lock` already holds installs as before.
+
 ### Public-repo settings (2026-12-19)
 
 Secret scanning with push protection, Dependabot alerts and security updates are on. Actions run
