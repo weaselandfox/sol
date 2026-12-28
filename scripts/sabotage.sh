@@ -47,6 +47,9 @@ for patch in "$@"; do
   shift
   [ -f "$patch" ] || patch=e2e/sabotage/${patch%.patch}.patch
   [ -f "$patch" ] || die "no such patch: $patch"
+  # restore() can only put changed files back
+  [ -z "$(git apply --summary "$patch" 2>/dev/null)" ] ||
+    die "$patch adds, deletes, renames or changes the mode of a file: a patch may only change contents"
   set -- "$@" "$patch"
 done
 

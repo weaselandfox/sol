@@ -25,13 +25,13 @@ bun test e2e/characterization/search.test.ts               # quick, in file orde
 You can keep working meanwhile, and several sessions can run tests at once: the app never takes the
 focus or your keys, has a clipboard of its own and never touches `~/.config/sol`.
 
-- **Order:** the tests of a file run in random order, from the printed seed. Files run side by side, one
-  per three cores and at most four; which ones overlap differs per run, so a seed doesn't repeat that.
+- **Order:** random within a file, from the printed seed. Files run side by side, one per three cores and at
+  most four; which ones overlap differs per run, so a seed doesn't repeat that.
 - **The app must be built from the sources as they are,** or `e2e-run.sh` refuses to start. It compares
   their content (`scripts/e2e-sources.sh`) with what `e2e-build.sh` noted. `--old-app` runs anyway, and
   `$SOL_E2E_APP` names another app. A plain `bun test` doesn't check.
 - **Time limit:** 15 s per test (bun's own 5 s with a plain `bun test`). It guards against a hang; the
-  driver's limits (2 s for an expectation, 5 s for a command) should fail first. At the limit bun kills
+  driver's limits (2 s for an expectation, 5 s for a command, 12 s for `show` and `hide`) should fail first. At the limit bun kills
   the app, so the file's next tests fail as well: look at the first one.
 
 ## How it works
@@ -78,7 +78,6 @@ describe("calculator", () => {
 - A table of cases belongs in a unit test.
 
 **Waiting**
-
 - Never sleep. `expect…` and `waitFor…` poll for 2 s. `settled()` returns once everything sent before it is
   handled and on screen; after it, `textsOf`, `tree` and `clipboard` can be read directly.
 - `settled` doesn't wait for a native promise (the app scan, a script), a network answer, a timer, a file
@@ -91,7 +90,6 @@ describe("calculator", () => {
 - Work a test leaves behind that goes wrong later fails the *next* test's `reset`, which says so.
 
 **Reading**
-
 - Read rows by id (`search-row-0`), never by their order in the tree: the list reuses its views.
 - `click` refuses native controls such as React Native's `Switch`: their mouse tracking blocks the app.
 - The tree has no colours and the screenshot no view borders.
@@ -99,9 +97,9 @@ describe("calculator", () => {
 - An id made from the time repeats while the fixture's clock stands still.
 
 **Bun**
-
 - `test.each`, `.concurrent` and `.serial` leave no failure artifacts, and `.each` can throw: the preload
-  (`e2e/driver/preload.ts`) wraps only plain `test`, `it` and `describe`. Use a loop.
+  (`e2e/driver/preload.ts`) wraps only plain `test`, `it` and `describe`. `scripts/e2e-rules.sh` refuses
+  them, like `.skip` and `.only`. Use a loop.
 - `--rerun-each` repeats one order; `--repeat` takes a new seed for each run.
 
 ## When a test fails
@@ -147,6 +145,9 @@ answered (`afterQueuedUIEvents` and `deliver` in `E2EBridge.swift`). Real input 
   the old field stays mounted until React draws the search, and would pass on its old text;
 - `onPanelHide` keeps the query if native saw typing since the hide (`typedSinceHide`).
 
+Two simpler guards don't work: not clearing when the panel is visible again leaves the old text after a
+reopen without typing, and clearing at every hide misses text that reaches JS after the Escape.
+
 A hidden key panel reports `onHide` twice (it hides again as it loses the keyboard); tests call `hide()` a
 second time for that. **Still exposed** while JS is busy with the hide:
 
@@ -156,10 +157,15 @@ second time for that. **Still exposed** while JS is busy with the hide:
 - after a hide that native starts (the hotkey, clicking away, *Paste as JSON* by its own shortcut) new text
   can be lost or land behind the old. Native can't tell the search field from one in Settings, where
   emptying it would save an empty setting;
-- text an input method is still composing goes when JS hides Sol, and stays when native does.
+- text an input method is still composing goes when JS hides Sol, and stays when native does;
+- Enter, a letter and Enter while JS is stalled: the second Enter can act on an empty query;
+- by reading the code, not seen: a query recalled with Up but not drawn yet when Escape hides Sol can end up
+  in front of what is typed next;
+- by reading, not seen: the emoji picker opened by its shortcut over a result keeps that result until its
+  first letter reaches JS, so Enter or Escape before that doesn't empty the field;
+- by reading, not seen: the hotkey between a hide and the panel's own second hide shows Sol and hides it again.
 
 **React Native**
-
 - Animate on the native driver only. The JS driver calls `setNativeProps` for every frame, which races the
   main thread's layout in React Native 0.81 and crashed Sol once in 2,000 to 3,000 tests. `LoadingBar` did.
 - NativeWind drops the `ref` of a `TextInput`; `components/Input.tsx` works around it.
@@ -174,17 +180,19 @@ second time for that. **Still exposed** while JS is busy with the hide:
 
 `./scripts/sabotage.sh` applies each patch of `e2e/sabotage/`, builds and expects a red suite; with names,
 only those. It takes over a minute per patch, needs a clean tree and leaves no E2E app behind. Run it after a
-change to the driver, the bridge or the scripts. A patch that no longer applies is an ERROR: make it again
-with `git diff -U1` under its comment. The script's comment has the last counts. `enter-not-swallowed` and
+change to the driver, the bridge or the scripts. A patch may only change the contents of files, not add, delete or
+rename them. One that no longer applies is an ERROR: make it again with `git diff -U1` under its comment.
+Started with `&` from a script it ignores Ctrl-C's signal (INT): stop it with TERM, which works once the
+build or test run it is in has ended. The script's comment has the last counts. `enter-not-swallowed` and
 `config-root-ignored` mostly fail in the *next* test's `reset`, so those names don't point at the cause.
 
 ## CI and the OS smoke
 
 `.github/workflows/e2e.yml` runs on pull requests, on `main` and by hand: the unit tests and the whole suite,
 and next to it the OS smoke. A pull request that conflicts with `main` starts no run. Only `main` saves the
-large build caches, renewed every month; the first run after that is slow (about 15 minutes, else 6). Xcode
-compares file times, which are new in every checkout, so CI compiles with
-`COMPILATION_CACHE_ENABLE_CACHING=YES`.
+large build caches, renewed every month; the first run after that is slow (about 15 minutes, else 6). File
+times are new in every checkout, so CI sets `COMPILATION_CACHE_ENABLE_CACHING=YES`. If GitHub's 10 GB of caches gets tight, leave `ModuleCache.noindex` and
+`Index.noindex` out of them. If the `xcode-27` image fails, `macos-26` with Xcode 26.6 built the E2E app too.
 
 The OS smoke (`e2e/os/`, `scripts/e2e-os.sh`) drives a Debug build with System Events: the global hotkey,
 typing, losing the focus, pasting into TextEdit. The E2E build can't show those. It takes over the keyboard,
