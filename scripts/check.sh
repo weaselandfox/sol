@@ -1,26 +1,26 @@
 #!/bin/sh
-# The checks a change must pass before its PR: tests, types, lint on changed files, debug build.
-# Usage: ./scripts/check.sh [--no-build] [--full] [--prove] [--base <ref>]
+# The checks a change must pass before its PR: tests, types, lint on changed files, a few rules, debug
+# build, the whole e2e suite.
+# Usage: ./scripts/check.sh [--no-build]
 #   --no-build: without the debug build, and with the E2E app that is there; without one no e2e test
-#   runs, which the last line says. --full: every e2e test (fails if none can run).
-#   --prove: also the red→green proof of the new or changed e2e tests (scripts/e2e-prove.sh; it
-#   needs a clean tree). --base: what the affected tests and the proof compare with.
+#   runs, which the last line says.
 set -u
 cd "$(dirname "$0")/.."
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 TSC_BASELINE=0   # type errors allowed
 fail=0
-build=1; full=0; prove=0
+build=1
 e2e_ran=1
 for arg in "$@"; do
-  case $arg in --no-build) build=0 ;; --full) full=1 ;; --prove) prove=1 ;; esac
+  case $arg in
+    --no-build) build=0 ;;
+    *) echo "usage: $0 [--no-build]"; exit 2 ;;
+  esac
 done
-if [ $prove -eq 1 ] && [ -n "$(git status --porcelain)" ]; then
-  echo "--prove needs a clean working tree: commit first (the proof compares commits)"; exit 2
-fi
 
 echo "== bun test"
 bun test src || fail=1
+echo "== tests of the e2e tooling"; bun test e2e/tools --path-ignore-patterns= || fail=1
 echo "== native tests"; ./scripts/native-tests.sh || fail=1
 
 echo "== typecheck (baseline $TSC_BASELINE errors)"
@@ -52,10 +52,21 @@ else
   echo "SOL_E2E set outside the E2E configuration: $e2e_flag_configs"; fail=1
 fi
 
+# Outside the test-mode folders only these files know the E2E build: the app never branches on it.
+echo "== E2E test mode only where it is hooked in"
+hooks='index.js|src/config.ts|macos/sol-macOS/(AppDelegate|views/Panel|managers/(HotKey|Panel)Manager|lib/(ApplicationSearcher|BookmarkHelper|ClipboardHelper|JSIBindings|KeyboardShortcutRecorder|ShellHelper|SolNative))\.(swift|mm)'
+if grep -rnIE "SOL_E2E|SolE2E|\bE2E(\.[a-z]|Bridge|Seams|Process)|\be2e[A-Z]|\.e2e\b|[\"'](\.\.?/|src/)*testing/" \
+    index.js src macos/sol-macOS | grep -vE "^(src/testing/|macos/sol-macOS/Testing/|($hooks):)"; then
+  echo "test mode outside the files listed in scripts/check.sh"; fail=1
+else
+  echo "ok"
+fi
+
 # e2e tests wait by polling through the driver, drive Sol only through it (never src/, so a
-# native rewrite can run them too) and never assert on its debug `state` (spec 0, step 2).
-echo "== e2e tests: no sleeps, no src/ imports, no state"
-e2e_tests=$(find e2e -name '*.ts' -not -path 'e2e/driver/*' -not -path '*/node_modules/*')
+# native rewrite can run them too) and never assert on its debug `state`. A forgotten .only would
+# leave out the other tests without a word.
+echo "== e2e tests: no sleeps, no src/ imports, no state, no skips"
+e2e_tests=$(find e2e -name '*.ts' -not -path 'e2e/driver/*' -not -path 'e2e/tools/*')
 e2e_bad=0
 # shellcheck disable=SC2086
 if grep -nE 'setTimeout|setInterval|Bun\.sleep|(^|[^A-Za-z0-9_.])sleep\(' $e2e_tests; then
@@ -68,8 +79,11 @@ fi
 if grep -nE "debugState|[\"'\`]state[\"'\`]" $e2e_tests; then
   echo "e2e tests use the debug state dump: assert on the tree, clipboard or effects"; e2e_bad=1
 fi
+# shellcheck disable=SC2086
+if grep -nE '\b(test|it|describe)\.(only|skip|todo|failing|if|skipIf|todoIf)\b|\bretry:' $e2e_tests; then
+  echo "skipped, singled out or retried e2e tests"; e2e_bad=1
+fi
 [ $e2e_bad -eq 0 ] && echo "ok" || fail=1
-echo "== e2e gates"; ./scripts/e2e-gates.sh || fail=1  # Fork: anti-flake gates (docs/fork/e2e-step5.md)
 
 if [ $build -eq 1 ]; then
   echo "== debug build"
@@ -96,16 +110,16 @@ if [ $build -eq 1 ]; then
   fi
 fi
 
-./scripts/test-affected.sh --check "$@"  # affected e2e tests, burn-in of unproven ones (spec 0 § D)
-case $? in
-  0) ;;
-  3) e2e_ran=0; [ $full -eq 0 ] || fail=1 ;;  # no E2E app to test
-  *) fail=1 ;;
-esac
-if [ $prove -eq 1 ]; then  # red→green proof (spec 0 § F); check.sh's other arguments are its own
-  for arg in "$@"; do shift; [ "$arg" = --prove ] || set -- "$@" "$arg"; done
-  ./scripts/e2e-prove.sh "$@" || fail=1
+echo "== e2e tests"
+old_app=""
+if [ $build -eq 1 ]; then
+  ./scripts/e2e-build.sh || { e2e_ran=0; fail=1; }
+else
+  old_app=--old-app  # the app that is there; the run warns when it is an old one
+  [ -d build/Build/Products/E2E/sol-e2e.app ] || e2e_ran=0
 fi
+# shellcheck disable=SC2086
+[ $e2e_ran -eq 0 ] || ./scripts/e2e-run.sh $old_app || fail=1
 result="all checks passed"
 [ $e2e_ran -eq 1 ] || result="the other checks passed"
 [ $fail -eq 0 ] || result="checks failed"
