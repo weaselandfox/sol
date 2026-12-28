@@ -53,9 +53,9 @@ How to write, run and debug them, and the races in the app: [`docs/fork/testing.
   real keyboard.
 - **Flaky:** find the cause; `./scripts/e2e-run.sh --repeat 20 <file>` shows whether it is gone.
   Failure artifacts: `build/e2e-artifacts/`.
-- **CI** (`.github/workflows/e2e.yml`): every test and the OS smoke on pull requests (not
-  on a branch without one) and on `main`. `./scripts/sabotage.sh`, which shows that the tests can fail,
-  is by hand.
+- **CI** (`.github/workflows/ci.yml`) is a backup of `check.sh`: on pull requests what needs no Mac, and the
+  OS smoke when native code changed; on `main` also the e2e suite. `./scripts/sabotage.sh`, which shows
+  that the tests can fail, is by hand.
 
 ## Parallel sessions
 

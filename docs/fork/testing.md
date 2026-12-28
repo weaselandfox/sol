@@ -190,11 +190,20 @@ build or test run it is in has ended. The script's comment has the last counts. 
 
 ## CI and the OS smoke
 
-`.github/workflows/e2e.yml` runs on pull requests, on `main` and by hand: the unit tests and the whole suite,
-and next to it the OS smoke. A pull request that conflicts with `main` starts no run. Only `main` saves the
-large build caches, renewed every month; the first run after that is slow (about 15 minutes, else 6). File
-times are new in every checkout, so CI sets `COMPILATION_CACHE_ENABLE_CACHING=YES`. If GitHub's 10 GB of caches gets tight, leave `ModuleCache.noindex` and
-`Index.noindex` out of them. If the `xcode-27` image fails, `macos-26` with Xcode 26.6 built the E2E app too.
+CI is a backup: `check.sh` on your Mac is the full check, and GitHub's Macs are scarce. `.github/workflows/ci.yml`:
+
+| Job | Runner | Pull request | `main`, by hand |
+|---|---|---|---|
+| `check.sh --no-mac`: unit and tooling tests, types, lint, rules | Ubuntu | yes | yes |
+| the whole e2e suite | Mac | no | yes |
+| OS smoke | Mac | when native code, the smoke or its workflow changed, after the first job passed | yes |
+
+A newer run on the same branch cancels the older one, on `main` too. A pull request that conflicts with
+`main` starts no run. Only `main` saves the large build caches,
+renewed every month; the first run after that is slow (about 15 minutes, else 6). File times are new in every
+checkout, so CI sets `COMPILATION_CACHE_ENABLE_CACHING=YES`. If GitHub's 10 GB of caches gets tight, leave
+`ModuleCache.noindex` and `Index.noindex` out of them. If the `xcode-27` image fails, `macos-26` with Xcode
+26.6 built the E2E app too.
 
 The OS smoke (`e2e/os/`, `scripts/e2e-os.sh`) drives a Debug build with System Events: the global hotkey,
 typing, losing the focus, pasting into TextEdit. The E2E build can't show those. It takes over the keyboard,
