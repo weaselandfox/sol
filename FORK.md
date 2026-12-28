@@ -136,9 +136,12 @@ What enforces it:
 
 - **Pre-commit hook** (`.githooks/pre-commit`): gitleaks scans what you stage; a secret blocks the
   commit. The hook refuses to commit when gitleaks isn't installed (`brew install gitleaks`).
+  It also refuses a path in someone's home folder (`.gitleaks-hooks.toml`); write `~`, `$HOME` or
+  `/Users/USER/`.
 - **Pre-push hook** (`.githooks/pre-push`): scans every commit you're about to push, also ones made
-  with `--no-verify`.
-- **CI** (`.github/workflows/secret-scan.yml`): scans the full history on every push and PR.
+  with `--no-verify`, with the same rules.
+- **CI** (`.github/workflows/secret-scan.yml`): scans the full history for secrets on every push and
+  PR. Not for home folder paths: upstream's old commits hold some.
 - **`.gitignore`**: `.env*`, `src/env.ts` and `sentry.properties` (from when Sol had Sentry),
   signing material (`*.p8`, `*.p12`, certificates, provisioning profiles).
 - `.gitleaks.toml` allowlists only `Podfile.lock` (CocoaPods checksums trip the generic rule).
