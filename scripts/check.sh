@@ -5,7 +5,7 @@
 #   The Release build runs only when native code changed since origin/main; --native: always.
 #   --no-build: without the builds, and with the E2E app that is there.
 #   --no-mac: only what runs without a Mac, as on pull requests in CI (.github/workflows/ci.yml).
-# The last line names what didn't run.
+# The last line names what didn't run, and says so when the Release build wasn't needed.
 set -u
 cd "$(dirname "$0")/.."
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
@@ -24,6 +24,7 @@ case ${1:-} in
 esac
 fail=0
 not_run=""   # what the last line must say
+not_needed=""   # why there was no Release build
 logs=build/check
 rm -rf "$logs"
 mkdir -p "$logs"
@@ -76,7 +77,8 @@ release_built=0
 if [ $build -eq 0 ]; then
   not_run="the Release build and its check for the bridge"
 elif [ $native = auto ] && [ -z "$(native_changes)" ]; then
-  echo "== Release build: skipped, no change in macos/, patches/, package.json or bun.lock since origin/main (--native builds)"
+  not_needed="no change in macos/, patches/, package.json or bun.lock since origin/main (--native builds)"
+  echo "== Release build: skipped, $not_needed"
 else
   echo "== Release build"
   if ./scripts/install-local.sh --build-only; then release_built=1; else fail=1; fi
@@ -112,5 +114,5 @@ fi
 result="all checks passed"
 [ -z "$not_run" ] || result="the other checks passed"
 [ $fail -eq 0 ] || result="checks failed"
-echo "== $result${not_run:+; NOT run: $not_run}"
+echo "== $result${not_run:+; NOT run: $not_run}${not_needed:+; Release build skipped: $not_needed}"
 exit $fail
