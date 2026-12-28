@@ -526,8 +526,6 @@
         askJS("clock", args, done)
       case "state":
         askJS("state", [:], done)
-      case "coverage":
-        coverage(request, done)  // E2ECoverage.swift
       default:
         do {
           done(.success(try handleNow(cmd, request)))
