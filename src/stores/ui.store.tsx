@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import { Assets } from "assets";
+import { canReadIcon, keepIcons } from "lib/bookmarkIcons";
 import { evaluateExpression } from "lib/calculator";
 import { now } from "lib/clock";
 import { CONSTANTS } from "lib/constants";
@@ -9,6 +10,7 @@ import { normalizeEmojiSkinTone } from "lib/emojiSkinTones";
 import { withoutRemovedCommands } from "lib/removedCommands";
 import { solNative } from "lib/SolNative";
 import { getWebSearchLabel, type SearchEngine } from "lib/searchEngines";
+import { lastSearches } from "lib/searchHistory";
 import {
 	addOpening,
 	getUsage,
@@ -153,7 +155,7 @@ export const createUIStore = (root: IRootStore) => {
 					}
 					// Config-backed UI state
 					store.onboardingStep = src.onboardingStep ?? "v1_start";
-					store.history = src.history ?? [];
+					store.history = lastSearches(src.history); // Fork: the last 500
 					// Restore the last known apps so search works immediately on launch.
 					// A fresh scan (store.getApps) replaces them once it completes.
 					if (Array.isArray(src.apps) && store.apps.length === 0) {
@@ -230,7 +232,7 @@ export const createUIStore = (root: IRootStore) => {
 						jsonConfig.openingTimestamps,
 					);
 				if (jsonConfig.history !== undefined)
-					store.history = jsonConfig.history;
+					store.history = lastSearches(jsonConfig.history); // Fork: the last 500
 				if (jsonConfig.onboardingStep !== undefined)
 					store.onboardingStep = jsonConfig.onboardingStep;
 				if (jsonConfig.firstTranslationLanguage !== undefined)
@@ -756,6 +758,7 @@ export const createUIStore = (root: IRootStore) => {
 			});
 			// Fork: asked on every show, but with access the bookmarks are read once, as before
 			if (!hadAccess || !hasAccess) store.getBookmarks();
+			else store.getBookmarkIcons(); // Fork: only those that couldn't be read before
 		},
 		getBookmarks: async () => {
 			// Fetch all bookmarks and deduplicate by id
@@ -790,8 +793,29 @@ export const createUIStore = (root: IRootStore) => {
 			}
 
 			runInAction(() => {
+				keepIcons(allBookmarks, store.bookmarks); // Fork
 				store.bookmarks = allBookmarks;
 			});
+			store.getBookmarkIcons(); // Fork
+		},
+		// Fork: what each browser has on disk, once per bookmark. Rows show a generic icon meanwhile.
+		getBookmarkIcons: async () => {
+			const missing = store.bookmarks.filter((b) => canReadIcon(b, now()));
+			for (const folder of new Set(missing.map((b) => b.iconFolder))) {
+				if (!folder) continue;
+				const bookmarks = missing.filter((b) => b.iconFolder === folder);
+				const { icons, complete } = await solNative.getBookmarkIcons(
+					folder,
+					bookmarks.map((b) => b.url ?? ""),
+				);
+				runInAction(() => {
+					for (const bookmark of bookmarks) {
+						const icon = icons[bookmark.url ?? ""];
+						if (icon || complete) bookmark.favicon = icon ?? null;
+						else bookmark.iconFailedAt = now();
+					}
+				});
+			}
 		},
 		getSafariBookmarks: async (): Promise<Item[]> => {
 			if (!store.hasFullDiskAccess) {
@@ -806,6 +830,7 @@ export const createUIStore = (root: IRootStore) => {
 					type: ItemType.BOOKMARK,
 					bookmarkFolder: null,
 					faviconFallback: Assets.Safari,
+					iconFolder: `${home}/Library/Safari`, // Fork
 					url: bookmark.url,
 					callback: () => {
 						Linking.openURL(bookmark.url);
@@ -852,6 +877,7 @@ export const createUIStore = (root: IRootStore) => {
 					bookmarkFolder: bookmark.bookmarkFolder,
 					type: ItemType.BOOKMARK,
 					faviconFallback: source.favicon,
+					iconFolder: path.replace(/\/Bookmarks$/, ""), // Fork: the profile
 					url: bookmark.url,
 					callback: () => {
 						Linking.openURL(bookmark.url);
@@ -892,7 +918,7 @@ export const createUIStore = (root: IRootStore) => {
 		},
 
 		addToHistory: (query: string) => {
-			store.history.push(query);
+			store.history = lastSearches([...store.history, query]); // Fork: the last 500
 		},
 
 		setHistoryPointer: (pointer: number) => {
