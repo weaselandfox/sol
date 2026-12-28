@@ -5,26 +5,26 @@ Sol. The tests in `e2e/` drive Sol only through this protocol (via `e2e/driver/`
 rewrite (for example a native Swift app) passes the same suite by implementing it. Spec:
 [`docs/fork/specs/00-e2e-test-suite.md`](../docs/fork/specs/00-e2e-test-suite.md).
 
-Version 2 (spec 0, step 2) adds `reset`, `settled`, `screenshot`, `clock`, `errors`,
+Version 2 adds `reset`, `settled`, `screenshot`, `clock`, `errors`,
 `state`, fixtures, the stable element identifiers, ⌘ key equivalents, `parent` in the tree,
 and records everything that would act outside the app.
 
-Version 3 (spec 0, step 3) adds `click` and the quick-link form's identifiers; `settled`
+Version 3 adds `click` and the quick-link form's identifiers; `settled`
 now also runs the app's clipboard check (removed since, with the clipboard manager: spec 6), and
 `reset` shows a hidden panel before it waits.
 
-Version 4 (spec 0, step 5) adds the launch knob `SOL_E2E_BUSY_AFTER_INPUT_MS`, and input
+Version 4 adds the launch knob `SOL_E2E_BUSY_AFTER_INPUT_MS`, and input
 keeps its order: `key`, `type` and `click` act after the input sent before them, and
 `settled` waits for input the UI framework still holds.
 
-Version 5 added `coverage`, which is gone since 2026-12-28: no test ever sent it for its own sake, so
-the version stayed.
+Version 5 added `coverage`, which went on 2026-12-28 with the test selection it served; the version
+stayed, as nothing else changed.
 
-Version 6 (spec 0, step 5) adds the launch knob `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS`, and
+Version 6 adds the launch knob `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS`, and
 `key`, `type`, `show` and `hide` act only once the app has caught up with everything before
 them, what the app did on its own included; `show` and `hide` reply once settled.
 
-Version 7 (spec 0, step 7) adds a deadline to that wait (see *Settled*) and the launch knobs
+Version 7 adds a deadline to that wait (see *Settled*) and the launch knobs
 `SOL_E2E_INPUT_DEADLINE_MS`, `SOL_E2E_BLOCK_AFTER_INPUT_MS` and `SOL_E2E_BLOCK_BEFORE_INPUT_MS`.
 
 Version 8 adds the launch knob `SOL_E2E_INPUT_AT_ONCE`, for tests of what the app itself does with
@@ -168,7 +168,7 @@ replies, even if the framework hands it to the app's logic later. (React Native'
 queues a text field's change events and passes them to JS only when the main run loop is
 about to wait; the bridge sends its own requests to JS from that same moment, after them.
 Under load, a request sent at once overtook the typed text: see
-`docs/fork/e2e-step5.md`, "The settled flake". A native rewrite has the same duty for
+`docs/fork/testing.md`, *Races and traps in the app*. A native rewrite has the same duty for
 whatever its UI framework queues.) The same holds for `click`, which settles first, and for
 `reset`.
 Work that waits on something outside the app (a network
@@ -184,8 +184,8 @@ between, and after Enter has hidden the panel, `show` then `type("cal")` leaves 
 field, not cleared by the hide. (Sol's key handling and the panel's onShow and onHide reach
 JS at once, while Fabric holds text changes and hands them to JS in batches; a batch already
 waiting in JS's queue takes every change made until it runs. The bridge acts only once JS
-has answered a request sent after Fabric's latest batch: see `docs/fork/e2e-step5.md`, "The
-settled flake" and "The search flake".) "What the app did on its own" covers what the app's
+has answered a request sent after Fabric's latest batch: see `docs/fork/testing.md`, *Races and
+traps in the app*.) "What the app did on its own" covers what the app's
 logic does in the same step as the event it reacts to, as Sol's key handler hides the panel;
 a reaction behind an asynchronous step (a promise, a timer) may still come later, like the
 outside work above: wait for its result. A client that sends a command before the previous
