@@ -33,8 +33,8 @@ focus or your keys, has a clipboard of its own and never touches `~/.config/sol`
   their content (`scripts/e2e-sources.sh`) with what `e2e-build.sh` noted. `--old-app` runs anyway, and
   `$SOL_E2E_APP` names another app. A plain `bun test` doesn't check.
 - **Time limit:** 15 s per test (bun's own 5 s with a plain `bun test`). It guards against a hang; the
-  driver's limits (2 s for an expectation, 5 s for a command, 12 s for `show` and `hide`) should fail first. At the limit bun kills
-  the app, so the file's next tests fail as well: look at the first one.
+  driver's limits (2 s for an expectation, 5 s for a command, 12 s for `show` and `hide`) should fail first.
+  At the limit bun kills the app, so the file's next tests fail as well: look at the first one.
 
 ## How it works
 
@@ -199,11 +199,11 @@ CI is a backup: `check.sh` on your Mac is the full check, and GitHub's Macs are 
 | OS smoke | Mac | when native code, the smoke or its workflow changed, after the first job passed | yes |
 
 A newer run on the same branch cancels the older one, on `main` too. A pull request that conflicts with
-`main` starts no run. Only `main` saves the large build caches,
-renewed every month; the first run after that is slow (about 15 minutes, else 6). File times are new in every
-checkout, so CI sets `COMPILATION_CACHE_ENABLE_CACHING=YES`. If GitHub's 10 GB of caches gets tight, leave
-`ModuleCache.noindex` and `Index.noindex` out of them. If the `xcode-27` image fails, `macos-26` with Xcode
-26.6 built the E2E app too.
+`main` starts no run. Only `main` saves the large build caches, renewed every month; the first run after that
+is slow (about 15 minutes, else 6). File times are new in every checkout, so CI sets
+`COMPILATION_CACHE_ENABLE_CACHING=YES`. If GitHub's 10 GB of caches gets tight, leave `ModuleCache.noindex`
+and `Index.noindex` out of them. If the `xcode-27` image fails, `macos-26` with Xcode 26.6 built the E2E app
+too.
 
 The OS smoke (`e2e/os/`, `scripts/e2e-os.sh`) drives a Debug build with System Events: the global hotkey,
 typing, losing the focus, pasting into TextEdit. The E2E build can't show those. It takes over the keyboard,
