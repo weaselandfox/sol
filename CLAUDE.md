@@ -29,7 +29,7 @@ back and run `cp macos/Podfile.lock macos/Pods/Manifest.lock`.
 - **Install for daily use:** `./scripts/install-local.sh` builds Release and replaces
   `/Applications/Sol.app` (old one to the Trash). `--build-only` builds and checks it without
   installing (log: `build/install-local.log`).
-- **Tests and checks:** `bun test src`, `./scripts/native-tests.sh`, `bun typecheck` (0 errors), `bunx biome lint src`.
+- **Tests and checks:** `bun test src`, `./scripts/native-tests.sh`, `bun typecheck`, `bunx biome lint --diagnostic-level=error`.
 - **E2E tests:** see *Tests* below. `./scripts/e2e-build.sh` builds the app they drive, `sol-e2e.app`
   (own bundle id, JS bundled, never key, never active, private pasteboard, temp config root). It
   records what would act outside it (URLs, apps, scripts, alerts) and replays the network; what still
@@ -69,8 +69,8 @@ means green e2e tests (*Tests*).
   stays on `main`.
 - **Setup** in the new worktree: `./scripts/worktree-setup.sh` (hooks, bun, pods;
   about a minute). Each worktree has its own `node_modules`, `macos/Pods` and `build/`.
-- **Done means** `./scripts/check.sh` passes (all tests, no new type errors, biome on changed files,
-  debug build), the spec's acceptance criteria are met with tests where they can be, and the
+- **Done means** `./scripts/check.sh` passes (all tests, types, lint, rules, and the Release build
+  when native code changed), the spec's acceptance criteria are met with tests where they can be, and the
   spec's **Status** says `done (PR #n)` in the same PR.
 - **PRs** go to `weaselandfox/sol` `main` (`gh repo set-default` is set to it; never open a PR
   on `ospfranco/sol`). One spec per PR; rebase on `main` before opening it.

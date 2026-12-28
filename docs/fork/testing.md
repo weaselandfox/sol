@@ -8,8 +8,10 @@
 | OS smoke: real keys, focus, the system clipboard | `e2e/os/` | GitHub Actions only, **never on your Mac** |
 | The test scripts themselves | `e2e/tools/` | `bun test e2e/tools --path-ignore-patterns=` |
 
-`./scripts/check.sh` runs all of these but the OS smoke, with types, lint, a few rules and the debug
-build. `--no-build` leaves out the builds and tests the E2E app that is there.
+`./scripts/check.sh` runs all of these but the OS smoke, with types, lint and a few rules. When native
+code changed since `origin/main` (`macos/`, `patches/`, `package.json`, `bun.lock`) it also builds Release,
+as `install-local.sh` does; `--native` always does. `--no-build` leaves out the builds and tests the E2E app
+that is there; `--no-mac` runs only what needs no Mac.
 
 ## Running e2e tests
 

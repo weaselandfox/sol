@@ -42,7 +42,7 @@ Kept small, so upstream merges stay easy:
   `SOL_E2E`) builds `sol-e2e.app` with a test bridge that `e2e/` drives over
   [`e2e/PROTOCOL.md`](e2e/PROTOCOL.md). Test-mode code lives in new files
   (`macos/sol-macOS/Testing/`, `src/testing/`). The native bridge is compiled only into the
-  E2E build (`scripts/check.sh` checks the Debug build). Metro bundles `src/testing/` into
+  E2E build (`scripts/check.sh` checks the Release build). Metro bundles `src/testing/` into
   every JS bundle, but it stays inert unless the native side reports the E2E build.
   Upstream files get only small hooks marked `// Fork:`:
   - `AppDelegate`, `Panel`, `PanelManager`, `HotKeyManager`, `ClipboardHelper`
