@@ -33,6 +33,28 @@ describe("app search and launch", () => {
 		]);
 	});
 
+	test("a row says what kind of item it is", async () => {
+		await sol().reset({
+			config: {
+				customItems: [
+					{ id: "team-wiki", name: "Team Wiki", icon: "Book", color: "#007AFF", text: "https://wiki.example.com", type: "CUSTOM" },
+				],
+			},
+			scripts: { "hello.sh": "# name: Say Hello\necho hello\n" },
+		});
+		for (const [query, name, kind] of [
+			["safari", "Safari", "Application"],
+			["downloads", "Downloads", "Command"],
+			["trackpad", "Trackpad", "System Settings"],
+			["team wiki", "Team Wiki", "Quick Link"],
+			["say hello", "Say Hello", "Script"],
+			["qwxzv", 'Search Google for "qwxzv"', "Web"],
+		]) {
+			await search(query);
+			expect(await sol().expectRow(0, { text: name })).toContain(kind);
+		}
+	});
+
 	test("an app shows its localized name and is found by it and by its initials", async () => {
 		await sol().reset({
 			apps: [

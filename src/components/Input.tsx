@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useBoolean } from "hooks";
 import { cssInterop } from "nativewind";
+import { useTextSelectionColor } from "lib/glass";
 import { type FC, forwardRef, type MutableRefObject } from "react";
 import {
 	TextInput,
@@ -44,6 +45,7 @@ export const Input: FC<Props> = ({
 	...props
 }) => {
 	const store = useStore();
+	const textSelectionColor = useTextSelectionColor();
 	const [focused, focusOn, focusOff] = useBoolean(autoFocus);
 	const [hovered, hoverOn, hoverOff] = useBoolean(false);
 	const defaultStyles = "flex align-center justify-center px-2.5 py-1 h-8";
@@ -76,6 +78,7 @@ export const Input: FC<Props> = ({
 				className={`text text-sm flex-1 ${inputClassName}`}
 				style={inputStyle}
 				autoFocus={autoFocus}
+				selectionColor={textSelectionColor}
 				placeholderTextColor={colors.neutral[400]}
 				placeholder={props.placeholder}
 				value={props.value}

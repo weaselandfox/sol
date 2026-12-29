@@ -82,7 +82,7 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 										}}
 									/>
 								) : (
-									<View className="h-2 w-2 bg-white" />
+									<View className="h-2 w-2 rounded-sm bg-[#00000040] dark:bg-[#FFFFFF80]" />
 								)}
 							</TouchableOpacity>
 						</View>

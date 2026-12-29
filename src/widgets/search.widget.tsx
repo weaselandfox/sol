@@ -23,6 +23,8 @@ import { useStore } from "store";
 import { type Item, ItemType, Widget } from "lib/item";
 import type { TemporaryResult } from "stores/ui.store.helpers";
 
+const ROW_HEIGHT = 48; // h-[48px]: a class has to be written out
+
 function TemporaryResultView({ result }: { result: TemporaryResult }) {
 	// Fork: testIDs are the e2e element identifiers (e2e/PROTOCOL.md).
 	if (result.kind === "comparison") {
@@ -30,18 +32,14 @@ function TemporaryResultView({ result }: { result: TemporaryResult }) {
 			<View className="flex-1 px-4" testID="search-temporary-result">
 				<View className="flex-row items-center justify-between gap-4">
 					<View className="flex-1">
-						<Text
-							className="text-xs uppercase darker-text"
-						>
+						<Text className="text-xs uppercase darker-text">
 							{result.left.label}
 						</Text>
 						<Text className="text text-2xl font-semibold">{result.left.value}</Text>
 					</View>
 					<Text className="text-lg darker-text">→</Text>
 					<View className="flex-1 items-end">
-						<Text
-							className="text-xs uppercase darker-text"
-						>
+						<Text className="text-xs uppercase darker-text">
 							{result.right.label}
 						</Text>
 						<Text className="text text-2xl font-semibold">{result.right.value}</Text>
@@ -185,7 +183,7 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 					</View>
 				)}
 				{item.type === ItemType.BOOKMARK && !!item.bookmarkFolder && (
-					<Text className="darker-text text-xs">{`${item.bookmarkFolder.substring(
+					<Text className="ml-3 darker-text text-xs">{`${item.bookmarkFolder.substring(
 						0,
 						16,
 					)}${item.bookmarkFolder.length > 16 ? "..." : ""}`}</Text>
@@ -238,7 +236,7 @@ export const SearchWidget: FC = observer(() => {
 		if (focused && items.length && selectedIndex < items.length) {
 			listRef.current?.scrollToIndex({
 				index: selectedIndex,
-				viewOffset: 80,
+				viewOffset: 2 * ROW_HEIGHT,
 			});
 		}
 	}, [focused, selectedIndex, items]);
@@ -312,9 +310,7 @@ export const SearchWidget: FC = observer(() => {
 								</Text>
 								<Key symbol={"⌘"} />
 								<Key symbol={"⏎"} />
-								<Text
-									className="text text-xs ml-5 mr-1 font-semibold"
-								>
+								<Text className="text text-xs ml-5 mr-1 font-semibold">
 									Select
 								</Text>
 								<Key symbol={"⏎"} primary />
@@ -334,5 +330,7 @@ const STYLES = StyleSheet.create({
 	contentContainer: {
 		flexGrow: 1,
 		paddingHorizontal: 8,
+		// The list is 2 px higher than 7 rows: at its end too, only whole rows show.
+		paddingBottom: 2,
 	},
 });

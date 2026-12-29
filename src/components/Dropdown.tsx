@@ -2,7 +2,7 @@ import { Assets } from "assets";
 import clsx from "clsx";
 import { useBoolean } from "hooks";
 import { filterOptions } from "lib/filterOptions";
-import { useIconColor } from "lib/glass";
+import { useIconColor, useTextSelectionColor } from "lib/glass";
 import {
 	Image,
 	ScrollView,
@@ -41,6 +41,7 @@ export const Dropdown = ({
 	const [isHovered, hoverOn, hoverOff] = useBoolean();
 	const colorScheme = useColorScheme();
 	const iconColor = useIconColor();
+	const textSelectionColor = useTextSelectionColor();
 	const [x, setX] = useState(0);
 	const [y, setY] = useState(0);
 	const [width, setWidth] = useState(0);
@@ -105,6 +106,7 @@ export const Dropdown = ({
 					<TextInput
 						className="px-3.5 py-2 text-sm border-b border-color text"
 						placeholder="Search..."
+						selectionColor={textSelectionColor}
 						placeholderTextColor={colorScheme === "dark" ? "#777" : "#999"}
 						value={searchQuery}
 						onChangeText={(text) => {

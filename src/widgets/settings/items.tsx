@@ -232,7 +232,6 @@ export const Items = observer(() => {
           className="flex-1"
           contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 8 }}
           data={filteredItems}
-          extraData={filteredItems} // Fork: else a moved row keeps its old index (see search.widget)
           keyExtractor={item => item.id}
           renderItem={RenderItem}
           recycleItems

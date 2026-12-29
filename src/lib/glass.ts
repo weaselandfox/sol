@@ -37,3 +37,8 @@ export function useSelection() {
 export function useIconColor() {
 	return useColorScheme() === "dark" ? "#B7B9C3" : "#474A53";
 }
+
+/** What selected text in a field lies on. Without it, macOS uses its accent colour. */
+export function useTextSelectionColor() {
+	return useColorScheme() === "dark" ? "#FFFFFF38" : "#00000024";
+}

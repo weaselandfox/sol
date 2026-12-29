@@ -9,5 +9,9 @@ const KINDS: Partial<Record<ItemType, string>> = {
 	[ItemType.BOOKMARK]: "Browser Bookmark",
 };
 
+// Commands by type, but what they do is open the browser.
+const WEB = ["open_url", "web_search"];
+
 /** What a row of the search calls the kind of its item. */
-export const itemKind = (item: Item) => KINDS[item.type];
+export const itemKind = (item: Item) =>
+	WEB.includes(item.id) ? "Web" : KINDS[item.type];
