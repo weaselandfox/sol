@@ -158,8 +158,8 @@ Neutral on purpose: no accent colour, and macOS' own is not used. Light and dark
 - **Tinted icons** need a picture with a transparent background (`Icons` in `assets.ts`); the app-like ones in
   `Assets` turn into a solid square.
 - **Sizes:** a unit of the spacing classes is 3.5 px here, not 4, so write `h-[48px]` when it must be exact.
-- **To see the real blur**, start the E2E app with `SOL_E2E_VISIBLE=1`: the test bridge's own screenshot
-  draws neither blur nor tinted icons.
+- **To see the real glass**, start the E2E app with `SOL_E2E_VISIBLE=1`: the test bridge's own screenshot
+  draws neither glass nor tinted icons.
 
 ## 2. Where features live
 

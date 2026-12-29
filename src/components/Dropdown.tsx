@@ -51,7 +51,7 @@ const Option: FC<{ label: string; chosen: boolean; onPress: () => void }> = ({
 };
 
 // A menu that shows all its options at once needs no filter.
-const FILTER_FROM = 8;
+const FILTER_FROM = 7;
 
 /** A button as wide as what is chosen; its menu hangs under it, from the right edge. */
 export const Dropdown = ({

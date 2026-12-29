@@ -367,3 +367,44 @@ describe("web-search fallback", () => {
 		expect((await sol().effects()).map((e) => e.kind)).not.toContain("openFile");
 	});
 });
+
+describe("the height of the window", () => {
+	const [ROW, FIELD_AND_FOOTER, FULL] = [48, 114, 450];
+
+	/** In points: the screenshot is as wide as the window, which is 700. */
+	async function height() {
+		await sol().settled();
+		const shot = await sol().screenshot();
+		return (shot.height * 700) / shot.width;
+	}
+
+	test("follows the results, up to seven rows; an answer is as high as two", async () => {
+		await search("qwxzv"); // one row, which offers the web search
+		expect(await height()).toBe(FIELD_AND_FOOTER + ROW);
+		await search("2+2");
+		expect(await height()).toBe(FIELD_AND_FOOTER + 2 * ROW);
+		await search("151.101.193.140"); // Open URL, then the number it also is
+		await sol().expectRow(0, { text: "Open URL" });
+		await sol().expectElement("search-temporary-result");
+		await sol().expectGone("search-row-2");
+		expect(await height()).toBe(FIELD_AND_FOOTER + 3 * ROW);
+		await search(":train2");
+		await sol().expectRow(0, { text: ":train2:" });
+		await sol().expectGone("search-row-1");
+		expect(await height()).toBe(FIELD_AND_FOOTER + ROW);
+		await search("s");
+		await sol().expectElement("search-row-6");
+		expect(await height()).toBe(FULL);
+	});
+
+	test("is full while a question shows", async () => {
+		await sol().reset({ config: { shortcuts: { empty_trash: "command+option+3" } } });
+		await search("qwxzv");
+		await sol().hotkey("empty_trash");
+		await sol().waitForText("Clear Trash");
+		expect(await height()).toBe(FULL);
+		await sol().press("escape");
+		await sol().settled();
+		expect(await height()).toBe(FIELD_AND_FOOTER + ROW);
+	});
+});

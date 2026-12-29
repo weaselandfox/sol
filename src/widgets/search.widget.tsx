@@ -29,7 +29,8 @@ const MAX_ROWS = 7;
 
 /** The field, the rows and the footer. No results still take one row: the one that says so. */
 export function searchHeight(items: Item[]) {
-	const answer = items[0]?.type === ItemType.TEMPORARY_RESULT ? 1 : 0;
+	// Not always the first: "Open URL" comes before it.
+	const answer = items.some((i) => i.type === ItemType.TEMPORARY_RESULT) ? 1 : 0;
 	const rows = Math.min(Math.max(items.length, 1) + answer, MAX_ROWS);
 	return 62 + rows * ROW_HEIGHT + 2 + 50;
 }

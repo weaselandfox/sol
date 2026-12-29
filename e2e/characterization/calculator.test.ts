@@ -98,23 +98,6 @@ describe("unit and timezone conversion", () => {
 	});
 });
 
-describe("the window", () => {
-	test("is as high as its results, up to seven rows", async () => {
-		const height = async () => {
-			await sol().settled();
-			return (await sol().screenshot()).height;
-		};
-		const [row, answer, full] = [162, 210, 450];
-		await sol().type("qwxzv"); // the row that offers the web search
-		const scale = (await height()) / row;
-		await result("2+2");
-		expect(await height()).toBe(answer * scale);
-		await result("s");
-		await sol().expectElement("search-row-6");
-		expect(await height()).toBe(full * scale);
-	});
-});
-
 describe("copying a result", () => {
 	test("Enter copies only the value, toasts and hides @smoke", async () => {
 		await sol().type("2+2");

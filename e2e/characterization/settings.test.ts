@@ -43,6 +43,8 @@ describe("settings", () => {
 		await openSettings();
 		await sol().click({ text: "Google" });
 		await sol().expectElement("dropdown-chosen", { text: "Google" });
+		await sol().settled();
+		expect((await sol().window()).inputFocused).toBe(false); // too short for a filter
 		await sol().waitForText("DuckDuckGo");
 		await sol().click({ text: "DuckDuckGo" });
 		await engineShown("DuckDuckGo", "Google");
