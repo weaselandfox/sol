@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import Favicon from 'components/Favicon'
 import { FileIcon } from 'components/FileIcon'
 import { MySwitch } from 'components/MySwitch'
+import { useIconColor } from 'lib/glass'
 import { renderToKeys } from 'lib/shortcuts'
 import { observer } from 'mobx-react-lite'
 import {
@@ -36,15 +37,15 @@ function shortcutMatchesFilter(shortcut: string | undefined, filter: string): bo
   return filterParts.every(part => shortcutParts.includes(part))
 }
 
-const RenderItem = observer(({ item, index }: any) => {
+const RenderItem = observer(({ item }: any) => {
   const store = useStore()
   const itemShortcut = store.ui.shortcuts[item.id]
+  const iconColor = useIconColor()
   const isDisabled = store.ui.isItemDisabled(item.id)
 
   return (
     <View
-      className={clsx('flex-row items-center py-1.5 px-3 rounded-sm gap-2', {
-        'bg-gray-200 dark:subBg': index % 2 === 1,
+      className={clsx('flex-row items-center py-2 px-3 gap-2', {
         'opacity-50': isDisabled,
       })}>
       <View style={{ marginRight: 8 }}>
@@ -64,7 +65,7 @@ const RenderItem = observer(({ item, index }: any) => {
       )}
       {item.type !== ItemType.CUSTOM && !!item.icon && <Text>{item.icon}</Text>}
       {item.type === ItemType.CUSTOM && !!item.icon && (
-        <View className="w-6 h-6 rounded items-center justify-center bg-white dark:bg-black">
+        <View className="w-6 h-6 rounded-md items-center justify-center chip">
           {/* @ts-expect-error */}
           {Icons[item.icon] && (
             <Image
@@ -94,7 +95,7 @@ const RenderItem = observer(({ item, index }: any) => {
           className="h-6 w-6"
         />
       )}
-      <Text className="flex-1" numberOfLines={1}>
+      <Text className="flex-1 text text-sm" numberOfLines={1}>
         {item.name}
       </Text>
       <TouchableWithoutFeedback
@@ -116,12 +117,12 @@ const RenderItem = observer(({ item, index }: any) => {
                   <Image
                     source={Assets.close}
                     className="h-4 w-4 ml-2"
-                    style={{ tintColor: 'red' }}
+                    style={{ tintColor: iconColor }}
                   />
                 </TouchableOpacity>
               </View>
             ) : (
-              <Text className="text-xs text-accent">{isDisabled ? 'Disabled' : 'Click to set'}</Text>
+              <Text className="text-xs darker-text">{isDisabled ? 'Disabled' : 'Click to set'}</Text>
             )}
           </View>
         </View>
@@ -133,6 +134,7 @@ const RenderItem = observer(({ item, index }: any) => {
 
 export const Items = observer(() => {
   const store = useStore()
+  const iconColor = useIconColor()
   const [query, setQuery] = useState('')
   const shortcutSearchFilter = store.shortcuts.shortcutSearchFilter
 
@@ -168,7 +170,7 @@ export const Items = observer(() => {
 
   return (
     <View className="flex-1 h-full p-4">
-      <View className="flex-1 p-2 gap-1 subBg rounded-lg border border-lightBorder dark:border-darkBorder">
+      <View className="flex-1 p-2 gap-1 card">
         <View className="flex-row gap-8 p-4">
           <View className="flex-1">
             <Text className="text">Global Shortcuts</Text>
@@ -180,11 +182,11 @@ export const Items = observer(() => {
                 store.shortcuts.restoreDefaultShorcuts,
               )
             }>
-            <Text className="text-blue-500 text-sm">Restore Defaults</Text>
+            <Text className="darker-text text-sm">Restore Defaults</Text>
           </TouchableOpacity>
         </View>
-        <View className="border-t border-lightBorder dark:border-darkBorder z-0 mb-3" />
-        <View className="flex-row items-center gap-2 ml-2">
+        <View className="border-t border-color z-0 mb-3" />
+        <View className="flex-row items-center gap-2 mx-2">
           <Input
             bordered
             value={query}
@@ -199,19 +201,18 @@ export const Items = observer(() => {
           <TouchableOpacity
             onPress={store.shortcuts.startShortcutSearch}
             className={clsx(
-              'w-8 h-8 items-center justify-center rounded border',
+              'w-8 h-8 items-center justify-center field',
               {
-                'border-accent bg-accent/10': shortcutSearchFilter,
-                'border-lightBorder dark:border-darkBorder': !shortcutSearchFilter,
+                'border-[#00000070] dark:border-[#FFFFFF80]': shortcutSearchFilter,
               }
             )}
           >
-            <Text className="text-base">⌨</Text>
+            <Text className="text text-base">⌨</Text>
           </TouchableOpacity>
         </View>
         {shortcutSearchFilter && (
-          <View className="flex-row items-center gap-2 ml-2 mt-2 p-2 bg-accent/10 rounded">
-            <Text className="text-sm">Filtering by shortcut:</Text>
+          <View className="flex-row items-center gap-2 mx-2 mt-2 p-2 chip rounded-lg">
+            <Text className="text text-sm">Filtering by shortcut:</Text>
             <View className="flex-row items-center gap-1">
               {renderToKeys(shortcutSearchFilter)}
             </View>
@@ -222,14 +223,14 @@ export const Items = observer(() => {
               <Image
                 source={Assets.close}
                 className="h-4 w-4"
-                style={{ tintColor: 'red' }}
+                style={{ tintColor: iconColor }}
               />
             </TouchableOpacity>
           </View>
         )}
         <LegendList
           className="flex-1"
-          contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 14 }}
+          contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 8 }}
           data={filteredItems}
           extraData={filteredItems} // Fork: else a moved row keeps its old index (see search.widget)
           keyExtractor={item => item.id}

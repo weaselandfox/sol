@@ -1,5 +1,4 @@
 import { Assets } from "assets";
-import clsx from "clsx";
 import { solNative } from "lib/SolNative";
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
@@ -67,7 +66,7 @@ export const MainInput = observer<Props>(
 		}
 
 		return (
-			<View className="min-h-[42px] flex-row items-center gap-2 my-1 flex-1 px-2">
+			<View className="h-[62px] flex-row items-center gap-3 flex-1 px-3">
 				{leftButton}
 				<TextInput
 					testID={testID}
@@ -78,10 +77,8 @@ export const MainInput = observer<Props>(
 						// A question in view leaves the search behind it as it is
 						if (!store.ui.confirmDialogShown) store.ui.setQuery(text);
 					}}
-					className={clsx("text-lg flex-1", {
-						"text-white": isDarkMode,
-						"text-black": !isDarkMode,
-					})}
+					className="text text-3xl flex-1"
+					placeholderTextColor={isDarkMode ? "#FFFFFF70" : "#00000066"}
 					placeholder={placeholder}
 				/>
 				{__DEV__ && (

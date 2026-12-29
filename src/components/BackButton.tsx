@@ -19,7 +19,7 @@ export const BackButton: FC<Props> = observer((props) => {
 	const colorScheme = useColorScheme();
 	return (
 		<TouchableOpacity
-			className="w-6"
+			className="w-7"
 			onMouseEnter={hoverOn}
 			onMouseLeave={hoverOff}
 			{...props}
@@ -27,9 +27,9 @@ export const BackButton: FC<Props> = observer((props) => {
 			enableFocusRing={false}
 		>
 			<View
-				className={clsx("h-6 w-6 items-center justify-center rounded", {
+				className={clsx("h-7 w-7 items-center justify-center rounded-lg", {
 					"bg-transparent": !hovered,
-					"bg-accent": hovered,
+					chip: hovered,
 				})}
 			>
 				<Image

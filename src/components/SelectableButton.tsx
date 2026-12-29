@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { useBoolean } from "hooks";
+import { useIconColor, useSelection } from "lib/glass";
 import type React from "react";
 import type { FC } from "react";
 import {
@@ -33,6 +34,8 @@ export const SelectableButton: FC<SelectableButtonProps> = ({
 	...props
 }) => {
 	const [hovered, hoverOn, hoverOff] = useBoolean();
+	const selection = useSelection();
+	const iconColor = useIconColor();
 	return (
 		<TouchableWithoutFeedback
 			onMouseEnter={hoverOn}
@@ -43,21 +46,26 @@ export const SelectableButton: FC<SelectableButtonProps> = ({
 		>
 			<View
 				className={clsx(
-					"px-1.5 py-1 flex-row items-center gap-1.5 rounded",
+					"px-2.5 h-8 flex-row items-center gap-2.5",
+					{ chip: hovered && !selected },
 					className,
-					{
-						"rounded-full": rounded,
-						"bg-accent-strong": selected,
-						"bg-accent": hovered,
-					},
 				)}
+				style={[selection(selected), { borderRadius: rounded ? 999 : 10 }, style]}
 			>
-				{!!icon && <Image source={icon} className="w-6 h-6" />}
+				{!!icon && (
+					<Image
+						source={icon}
+						className="w-4 h-4"
+						tintColor={iconColor}
+						resizeMode="contain"
+					/>
+				)}
 				{leftItem}
 				{!!title && (
 					<Text
-						className={clsx(`text-sm`, {
-							"text-white": selected || hovered,
+						className={clsx("text-sm", {
+							text: selected || hovered,
+							"darker-text": !selected && !hovered,
 						})}
 					>
 						{title}

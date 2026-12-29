@@ -34,19 +34,19 @@ const AccessRow: FC<{
 	onPress: () => void;
 }> = ({ id, title, use, granted, optional, action, onPress }) => (
 	<View
-		className="flex-row items-center gap-3 p-3 subBg rounded-lg border border-lightBorder dark:border-darkBorder"
+		className="flex-row items-center gap-3 p-3 card"
 		testID={`access-${id}`}
 	>
 		<View className="flex-1">
 			<View className="flex-row items-center gap-2">
 				<Text className="text-sm text">{title}</Text>
 				{optional && (
-					<Text className="text-xxs text-neutral-500 dark:text-neutral-400">
+					<Text className="text-xxs darker-text">
 						Optional
 					</Text>
 				)}
 			</View>
-			<Text className="text-xxs text-neutral-500 dark:text-neutral-400">
+			<Text className="text-xxs darker-text">
 				{use}
 			</Text>
 		</View>
@@ -55,8 +55,11 @@ const AccessRow: FC<{
 				{granted ? "Granted" : "Not granted"}
 			</Text>
 			{!granted && (
-				<TouchableOpacity onPress={onPress}>
-					<Text className="text-blue-500 text-xs">{action}</Text>
+				<TouchableOpacity
+					className="field h-7 px-2.5 justify-center"
+					onPress={onPress}
+				>
+					<Text className="text text-xs">{action}</Text>
 				</TouchableOpacity>
 			)}
 		</View>
@@ -75,7 +78,7 @@ export const Access: FC = observer(() => {
 			showsVerticalScrollIndicator={false}
 			automaticallyAdjustContentInsets
 			className="flex-1"
-			contentContainerClassName="p-5 gap-2"
+			contentContainerClassName="p-5 gap-2.5"
 		>
 			<AccessRow
 				id="accessibility"
@@ -127,16 +130,16 @@ export const Access: FC = observer(() => {
 			/>
 			<View className="flex-row justify-end gap-2 mt-2">
 				<TouchableOpacity
-					className="bg-accent-strong p-2 rounded justify-center items-center w-32"
+					className="field h-8 justify-center items-center w-32"
 					onPress={() => solNative.relaunch()}
 				>
-					<Text className="text-white">Restart Sol</Text>
+					<Text className="text text-sm">Restart Sol</Text>
 				</TouchableOpacity>
 				<TouchableOpacity
-					className="bg-accent-strong p-2 rounded justify-center items-center w-32"
+					className="field h-8 justify-center items-center w-32"
 					onPress={() => solNative.quit()}
 				>
-					<Text className="text-white">Quit Sol</Text>
+					<Text className="text text-sm">Quit Sol</Text>
 				</TouchableOpacity>
 			</View>
 		</ScrollView>

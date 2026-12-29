@@ -25,11 +25,11 @@ export const MyRadioButton: FC<Props> = ({
         className={clsx(
           'w-4 h-4 mr-2 rounded-full p-0.5 items-center justify-center',
           {
-            'bg-blue-500 dark:bg-blue-500': selected,
-            'bg-neutral-300 dark:bg-neutral-700': !selected,
+            'primary': selected,
+            'chip': !selected,
           },
         )}>
-        {selected && <View className="rounded-full bg-white w-[6px] h-[6px]" />}
+        {selected && <View className="rounded-full bg-white dark:bg-[#141519] w-[6px] h-[6px]" />}
       </View>
       <Text
         className={clsx({

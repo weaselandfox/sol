@@ -46,7 +46,7 @@ export const Input: FC<Props> = ({
 	const store = useStore();
 	const [focused, focusOn, focusOff] = useBoolean(autoFocus);
 	const [hovered, hoverOn, hoverOff] = useBoolean(false);
-	const defaultStyles = "flex align-center justify-center px-2 py-1 h-8";
+	const defaultStyles = "flex align-center justify-center px-2.5 py-1 h-8";
 
 	return (
 		<View
@@ -55,10 +55,10 @@ export const Input: FC<Props> = ({
 			onMouseLeave={hoverOff}
 			style={style}
 			className={clsx(`${defaultStyles} ${className}`, {
-				"border border-color rounded": bordered && !focused && !hovered,
-				"border border-accent rounded": bordered && !!focused,
-				"border border-neutral-500 dark:border-white rounded":
-					bordered && !focused && !!hovered,
+				field: bordered,
+				"border-[#00000038] dark:border-[#FFFFFF40]":
+					bordered && !focused && hovered,
+				"border-[#00000070] dark:border-[#FFFFFF80]": bordered && !!focused,
 			})}
 		>
 			<TextInputWithRef
@@ -73,7 +73,7 @@ export const Input: FC<Props> = ({
 					focusOff();
 					onBlur?.(event);
 				}}
-				className={`text-sm flex-1 ${inputClassName}`}
+				className={`text text-sm flex-1 ${inputClassName}`}
 				style={inputStyle}
 				autoFocus={autoFocus}
 				placeholderTextColor={colors.neutral[400]}

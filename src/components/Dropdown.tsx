@@ -2,6 +2,7 @@ import { Assets } from "assets";
 import clsx from "clsx";
 import { useBoolean } from "hooks";
 import { filterOptions } from "lib/filterOptions";
+import { useIconColor } from "lib/glass";
 import {
 	Image,
 	ScrollView,
@@ -39,6 +40,7 @@ export const Dropdown = ({
 	const [isOpen, open, close] = useBoolean();
 	const [isHovered, hoverOn, hoverOff] = useBoolean();
 	const colorScheme = useColorScheme();
+	const iconColor = useIconColor();
 	const [x, setX] = useState(0);
 	const [y, setY] = useState(0);
 	const [width, setWidth] = useState(0);
@@ -75,30 +77,25 @@ export const Dropdown = ({
 					}
 				}}
 				className={clsx(
-					"w-48 rounded justify-center items-center border flex-row py-1 border-neutral-300 dark:border-neutral-700",
+					"field w-48 h-8 justify-center items-center flex-row",
 					{
-						"dark:bg-neutral-700": isHovered,
-						"border-accent": isOpen,
+						"border-[#00000038] dark:border-[#FFFFFF40]": isHovered || isOpen,
 					},
 				)}
 				style={style}
 			>
-				<Text className="flex-1 text-sm ml-2">
+				<Text className="flex-1 text-sm ml-2.5 text">
 					{options.find((o) => o.value === value)?.label ?? ""}
 				</Text>
 				<Image
 					source={isOpen ? Assets.ChevronUp : Assets.ChevronDown}
 					className="h-4 w-4 mr-2"
-					style={{
-						tintColor: colorScheme === "dark" ? "#777" : "black",
-					}}
+					tintColor={iconColor}
 				/>
 			</TouchableOpacity>
 			{isOpen && (
 				<View
-					className={clsx(
-						"w-48 mt-0.5 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 absolute",
-					)}
+					className="sheet w-48 mt-1 rounded-xl absolute"
 					style={{
 						top: y + height + 1,
 						left: x,
@@ -106,7 +103,7 @@ export const Dropdown = ({
 					}}
 				>
 					<TextInput
-						className="px-3 py-2 text-sm border-b border-neutral-300 dark:border-neutral-700 dark:text-white"
+						className="px-3.5 py-2 text-sm border-b border-color text"
 						placeholder="Search..."
 						placeholderTextColor={colorScheme === "dark" ? "#777" : "#999"}
 						value={searchQuery}
@@ -117,8 +114,8 @@ export const Dropdown = ({
 						autoFocus
 					/>
 					<ScrollView
-						className="max-h-32"
-						contentContainerClassName="gap-1 py-1 px-1.5"
+						className="max-h-40"
+						contentContainerClassName="gap-0.5 py-1.5 px-1.5"
 						showsVerticalScrollIndicator={false}
 					>
 						{filteredOptions.map((o, i) => (

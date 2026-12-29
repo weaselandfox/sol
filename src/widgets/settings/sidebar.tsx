@@ -1,4 +1,4 @@
-import { Assets } from "assets";
+import { Icons } from "assets";
 import { BackButton } from "components/BackButton";
 import { SelectableButton } from "components/SelectableButton";
 import { View } from "react-native";
@@ -15,46 +15,44 @@ export const Sidebar = ({
 	const store = useStore();
 
 	return (
-		<View className="p-3 w-56">
+		<View className="p-3 w-48 gap-0.5">
 			<BackButton
 				onPress={() => store.ui.focusWidget(Widget.SEARCH)}
 				className="mb-2"
 			/>
 			<SelectableButton
-				icon={Assets.macosSettings}
+				icon={Icons.Gears}
 				selected={selected === "GENERAL"}
 				onPress={() => setSelected("GENERAL")}
 				title="General"
 			/>
 			<SelectableButton
-				icon={Assets.translate}
+				icon={Icons.World}
 				selected={selected === "TRANSLATE"}
 				onPress={() => setSelected("TRANSLATE")}
 				title="Translation"
 			/>
 			<SelectableButton
-				icon={Assets.shortcuts}
-				className="items-center "
+				icon={Icons.Label}
 				selected={selected === "ITEMS"}
 				onPress={() => setSelected("ITEMS")}
 				title="Items"
 			/>
 			<SelectableButton
-				icon={Assets.smallLogo}
-				className="items-center "
+				icon={Icons.Sun}
 				selected={selected === "ABOUT"}
 				onPress={() => setSelected("ABOUT")}
 				title="About"
 			/>
 			<SelectableButton
-				icon={Assets.terminal}
+				icon={Icons.Terminal}
 				selected={selected === "SCRIPTS"}
 				onPress={() => setSelected("SCRIPTS")}
 				title="Scripts"
 			/>
 			{/* Fork */}
 			<SelectableButton
-				icon={Assets.LockIcon}
+				icon={Icons.Lock}
 				selected={selected === "ACCESS"}
 				onPress={() => setSelected("ACCESS")}
 				title="Access"

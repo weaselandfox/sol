@@ -39,7 +39,7 @@ index.js -> src/app.tsx -> StoreProvider(root) -> containers/root.container.tsx 
 
 1. **The module `SolNative`**: methods in `SolNative.swift`, exported in `SolNative.mm`. Asynchronous, a
    promise or fire-and-forget: scripts, paste and insert, toasts, hotkeys, launch at login. Its constants
-   are the accent color, the macOS version, the config root and the home directory. React Native calls them
+   are the macOS version, the config root and the home directory. React Native calls them
    on one queue, so slow work goes elsewhere (AppleScript has its own, one script at a time).
 2. **JSI `global.__SolProxy`**, set up by the synchronous `install()`: `JSIBindings.mm`, typed in
    `src/globals.d.ts`. Synchronous (window height, show and hide, files, IP address, location status), or a
@@ -136,6 +136,23 @@ quick-link form while that is open: its text stays in memory (`ui.quickLinkForm`
   files that couldn't be read are tried again later.
 - **Scripts** (`ScriptsWatcher.swift`): watches the scripts folder, also when it, a folder above it or a
   script is a link.
+
+### 1.9 The look
+
+One idea: every window is a piece of clear glass, and what is selected is a second piece on top of it.
+Neutral on purpose: no accent colour, and macOS' own is not used. Light and dark count the same.
+
+- **The glass** is native: `views/GlassView.swift` (blur, tint, bright edge, round corners), under the panel,
+  the toasts and a script's output. The tint is what keeps text readable over a white document in dark mode
+  and over a dark one in light mode: check both when you change it.
+- **Colours** are classes in `src/global.css`: `text`, `darker-text`, `card`, `field`, `chip`, `sheet`, and
+  `primary` for the one strong thing on a screen. Use those, not colours of your own.
+- **The selection** is `useSelection()` in `src/lib/glass.ts`: a border and a shadow, which classes can't do.
+- **Tinted icons** need a picture with a transparent background (`Icons` in `assets.ts`); the app-like ones in
+  `Assets` turn into a solid square.
+- **Sizes:** a unit of the spacing classes is 3.5 px here, not 4, so write `h-[48px]` when it must be exact.
+- **To see the real blur**, start the E2E app with `SOL_E2E_VISIBLE=1`: the test bridge's own screenshot
+  draws neither blur nor tinted icons.
 
 ## 2. Where features live
 

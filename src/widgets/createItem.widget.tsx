@@ -66,16 +66,11 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 			{!iconSelectorOpen && (
 				<View className={clsx(`flex-1 p-12`)}>
 					<View className="flex-row items-center py-2">
-						<Text className="w-24 font-bold text-right mr-2">Icon</Text>
+						<Text className="w-24 darker-text text-sm text-right mr-3">Icon</Text>
 						<View className="flex-[1.5]">
 							<TouchableOpacity
 								onPress={() => setIconSelectorOpen(!iconSelectorOpen)}
-								className={clsx(
-									`h-6 w-6 justify-center items-center border border-lightBorder dark:border-darkBorder rounded`,
-									{
-										"bg-blue-500": iconSelectorOpen,
-									},
-								)}
+								className="field h-8 w-8 justify-center items-center"
 							>
 								{icon ? (
 									<Image
@@ -93,7 +88,7 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 						</View>
 					</View>
 					<View className="flex-row items-center py-2">
-						<Text className="w-24 font-bold text-right mr-2">Name</Text>
+						<Text className="w-24 darker-text text-sm text-right mr-3">Name</Text>
 						<View className="flex-1">
 							<Input
 								inputRef={nameInputRef}
@@ -108,7 +103,7 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 						</View>
 					</View>
 					<View className="flex-row py-2 items-center">
-						<Text className="mr-2 w-24 text-right font-bold">Link</Text>
+						<Text className="mr-3 w-24 text-right darker-text text-sm">Link</Text>
 
 						<Input
 							inputRef={textInputRef}
@@ -125,17 +120,15 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 			)}
 			{iconSelectorOpen && (
 				<View className="flex-1 px-10 items-center justify-center">
-					<View className="w-full border-lightBorder dark:border-darkBorder flex-row px-2">
+					<View className="w-full flex-row px-2">
 						{QUICK_LINK_COLORS.map((c) => (
 							<TouchableOpacity
 								onPress={() => {
 									store.ui.fillQuickLinkForm({ color: c });
 								}}
 								className={clsx(
-									"p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-700",
-									{
-										"bg-gray-100 dark:bg-gray-700": c === color,
-									},
+									"p-2 rounded-lg",
+									{ chip: c === color },
 								)}
 								key={c}
 							>
@@ -173,7 +166,7 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 					</View>
 				</View>
 			)}
-			<View className="border-t border-lightBorder dark:border-darkBorder items-end px-3 py-2 bg-gray-100 dark:bg-neutral-700">
+			<View className="items-end px-6 pb-5 pt-2">
 				<SolButton
 					title={isEditing ? "Update" : "Create"}
 					onPress={store.ui.saveQuickLink}
