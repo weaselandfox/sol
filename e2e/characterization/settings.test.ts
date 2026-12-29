@@ -57,22 +57,23 @@ describe("settings", () => {
 	test("typing while a global shortcut's question shows doesn't filter an open dropdown", async () => {
 		await sol().reset({ config: { shortcuts: { empty_trash: "command+option+3" } } });
 		await openSettings();
-		await sol().click({ text: "Google" });
-		await sol().waitForText("DuckDuckGo");
+		await sol().click({ text: "Translation" });
+		await sol().click({ text: "German" }); // enough languages for a filter
+		await sol().waitForText("Bulgarian");
 		await sol().settled(); // its filter has taken the focus
 		expect((await sol().window()).inputFocused).toBe(true);
 		await sol().hotkey("empty_trash");
 		await sol().waitForText("Clear Trash");
-		await sol().type("bing");
+		await sol().type("czech");
 		await sol().settled();
 		await sol().press("escape");
 		await sol().settled();
 		const texts = (await sol().tree()).filter((n) => !n.hidden).map((n) => n.text);
 		expect(texts).not.toContain("Clear Trash");
-		expect(texts).toContain("DuckDuckGo");
-		await sol().type("bing"); // now it does
+		expect(texts).toContain("Bulgarian");
+		await sol().type("czech"); // now it does
 		await waitFor(
-			async () => ((await sol().tree()).some((n) => !n.hidden && n.text === "DuckDuckGo") ? undefined : true),
+			async () => ((await sol().tree()).some((n) => !n.hidden && n.text === "Bulgarian") ? undefined : true),
 			"the dropdown to be filtered",
 		);
 	});
@@ -81,8 +82,8 @@ describe("settings", () => {
 		const RECORDER = "Enter Key Combination";
 		await openSettings();
 		await sol().click({ text: "Items" });
-		await sol().waitForText("Click to set");
-		await sol().click({ text: "Click to set" });
+		await sol().expectElement("item-shortcut");
+		await sol().click("item-shortcut");
 		await sol().waitForText(RECORDER);
 		await sol().expectEffects([{ kind: "recordShortcut" }]);
 		await sol().hide();

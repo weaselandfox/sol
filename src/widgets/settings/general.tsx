@@ -31,7 +31,7 @@ export const General = observer(() => {
 		store.ui.getLaunchAtLoginStatus();
 	}, [store]);
 
-	let launchAtLoginNote = "Start Sol with your Mac";
+	let launchAtLoginNote: string | undefined;
 	if (launchAtLogin && !opensAtLogin) {
 		launchAtLoginNote =
 			launchAtLoginStatus === "requiresApproval"
@@ -131,10 +131,7 @@ export const General = observer(() => {
 			</SettingsCard>
 
 			<SettingsCard>
-				<SettingsRow
-					title="Reload config"
-					note="Reads ~/.config/sol/config.json again"
-				>
+				<SettingsRow title="Reload config">
 					<SettingsButton
 						title="Reload"
 						onPress={() => store.ui.reloadJsonConfig()}

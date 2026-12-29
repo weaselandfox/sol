@@ -142,9 +142,12 @@ quick-link form while that is open: its text stays in memory (`ui.quickLinkForm`
 One idea: every window is a piece of clear glass, and what is selected is a second piece on top of it.
 Neutral on purpose: no accent colour, and macOS' own is not used. Light and dark count the same.
 
-- **The glass** is native: `views/GlassView.swift` (blur, tint, bright edge, round corners), under the panel,
-  the toasts and a script's output. The tint is what keeps text readable over a white document in dark mode
-  and over a dark one in light mode: check both when you change it.
+- **The glass** is native: `views/GlassView.swift`, under the panel, the toasts and a script's output. It is
+  macOS' own glass (`NSGlassEffectView`), a blur before macOS 26, under a thin veil. The veil is what keeps
+  text readable over a white document in dark mode and over a dark one in light mode: check both when you
+  change it. Thicker, and it no longer looks like glass.
+- **Little on it:** no text that repeats what is already there, and no hint for every row. The search window is
+  as high as its results; the footer names the main key, and the others while ⌘ is held.
 - **Colours** are classes in `src/global.css`: `text`, `darker-text`, `card`, `control`, `field`, `chip`, `sheet`, and
   `primary` for the one strong thing on a screen. Use those, not colours of your own.
 - **The selection** is `useSelection()` in `src/lib/glass.ts`: a border and a shadow, which classes can't do.

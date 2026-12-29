@@ -21,14 +21,9 @@ export const Scripts: FC = observer(() => {
 					note={"Two comments in the script: # name: Script Name and # icon: 🚀"}
 				/>
 			</SettingsCard>
-			<SettingsCard>
-				{scripts.length === 0 ? (
-					<SettingsRow
-						title="No scripts yet"
-						note="Sol lists what you put in the folder"
-					/>
-				) : (
-					scripts.map((script) => (
+			{scripts.length > 0 && (
+				<SettingsCard>
+					{scripts.map((script) => (
 						<SettingsRow
 							key={script.id}
 							title={`${script.icon}  ${script.name}`}
@@ -37,9 +32,9 @@ export const Scripts: FC = observer(() => {
 								{script.id.replace("script-", "")}
 							</Text>
 						</SettingsRow>
-					))
-				)}
-			</SettingsCard>
+					))}
+				</SettingsCard>
+			)}
 		</SettingsPage>
 	);
 });

@@ -13,7 +13,7 @@
   }
 
   .darker-text {
-    @apply text-[#474A53] dark:text-[#B7B9C3];
+    @apply text-[#474A53] dark:text-[#CDCFD8];
   }
 
   .border-color {

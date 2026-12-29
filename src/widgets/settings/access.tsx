@@ -112,9 +112,8 @@ export const Access: FC = observer(() => {
 					}}
 				/>
 			</SettingsCard>
-			<View className="flex-row justify-end gap-[8px]">
+			<View className="flex-row justify-end">
 				<SettingsButton title="Restart Sol" onPress={() => solNative.relaunch()} />
-				<SettingsButton title="Quit Sol" onPress={() => solNative.quit()} />
 			</View>
 		</SettingsPage>
 	);

@@ -25,6 +25,14 @@ import type { TemporaryResult } from "stores/ui.store.helpers";
 
 // The classes have to be written out: h-[48px], and h-[96px] for an answer.
 const ROW_HEIGHT = 48;
+const MAX_ROWS = 7;
+
+/** The field, the rows and the footer. No results still take one row: the one that says so. */
+export function searchHeight(items: Item[]) {
+	const answer = items[0]?.type === ItemType.TEMPORARY_RESULT ? 1 : 0;
+	const rows = Math.min(Math.max(items.length, 1) + answer, MAX_ROWS);
+	return 62 + rows * ROW_HEIGHT + 2 + 50;
+}
 
 function TemporaryResultView({ result }: { result: TemporaryResult }) {
 	// Fork: testIDs are the e2e element identifiers (e2e/PROTOCOL.md).
@@ -59,11 +67,6 @@ function TemporaryResultView({ result }: { result: TemporaryResult }) {
 			testID="search-temporary-result"
 		>
 			<Text className="text text-[32px] font-medium flex-1">{result.value}</Text>
-			{!!result.secondary && (
-				<Text className="darker-text text-xs">
-					{result.secondary}
-				</Text>
-			)}
 		</View>
 	);
 }
@@ -192,7 +195,7 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 				{!!item.subName && (
 					<Text className="ml-3 darker-text text-xs">{item.subName}</Text>
 				)}
-				{!!kind && <Text className="ml-3 darker-text text-xs">{kind}</Text>}
+				{isActive && !!kind && <Text className="ml-3 darker-text text-xs">{kind}</Text>}
 			</View>
 		</TouchableOpacity>
 	);
@@ -211,19 +214,53 @@ const EmptyComponent = observer(() => {
 	return <ItemRow item={store.ui.webSearchItem} index={0} />;
 });
 
-// Fork: what Enter does in emoji mode. Margins, not empty spacers: see the footer.
-const EmojiHints = () => (
-	<>
-		<Text className="text-xs darker-text mr-1">Copy Shortcode</Text>
-		<Key symbol={"⌥"} />
-		<Key symbol={"⏎"} />
-		<Text className="text-xs darker-text ml-5 mr-1">Copy</Text>
-		<Key symbol={"⌘"} />
-		<Key symbol={"⏎"} />
-		<Text className="text text-xs ml-5 mr-1 font-semibold">Paste</Text>
-		<Key symbol={"⏎"} primary />
-	</>
+const Hint = ({ title, keys }: { title: string; keys: string }) => (
+	<View className="flex-row items-center gap-1 ml-5">
+		<Text className="text-xs darker-text mr-1">{title}</Text>
+		{[...keys].map((key) => (
+			<Key key={key} symbol={key} />
+		))}
+	</View>
 );
+
+// Fork: what Enter does with the selected row. The other keys only show while ⌘ is held.
+const Footer = observer(() => {
+	const store = useStore();
+	const { currentItem, isEmojiMode, searchItems } = store.ui;
+	let main = "Open";
+	if (isEmojiMode) main = "Paste";
+	else if (!searchItems.length) main = "Search";
+	else if (currentItem?.type === ItemType.TEMPORARY_RESULT) main = "Copy";
+
+	return (
+		<View
+			className="h-[50px] px-6 flex-row items-center justify-end"
+			testID="search-footer"
+		>
+			{!store.keystroke.commandPressed && <Hint title="More" keys="⌘" />}
+			{store.keystroke.commandPressed && isEmojiMode && (
+				<>
+					<Hint title="Copy Shortcode" keys="⌥⏎" />
+					<Hint title="Copy" keys="⌘⏎" />
+				</>
+			)}
+			{store.keystroke.commandPressed && !isEmojiMode && (
+				<>
+					{currentItem?.type === ItemType.CUSTOM && (
+						<>
+							<Hint title="Edit" keys="⌘E" />
+							<Hint title="Delete" keys="⇧⌫" />
+						</>
+					)}
+					<Hint title="Translate" keys="⇧⏎" />
+					{!!searchItems.length && <Hint title="Search the web" keys="⌘⏎" />}
+				</>
+			)}
+			<Text className="text text-xs ml-5 mr-2 font-semibold">{main}</Text>
+			<Key symbol="⏎" primary />
+		</View>
+	);
+});
 
 export const SearchWidget: FC = observer(() => {
 	const store = useStore();
@@ -231,7 +268,6 @@ export const SearchWidget: FC = observer(() => {
 	const selectedIndex = store.ui.selectedIndex;
 	const listRef = useRef<LegendListRef | null>(null);
 	const items = store.ui.searchItems;
-	const isEmojiMode = store.ui.isEmojiMode; // Fork
 
 	useEffect(() => {
 		if (focused && items.length && selectedIndex < items.length) {
@@ -244,9 +280,7 @@ export const SearchWidget: FC = observer(() => {
 
 	return (
 		<View
-			className={clsx({
-				"flex-1": !!store.ui.query,
-			})}
+			className={clsx({ "flex-1": !!store.ui.query })}
 		>
 			<View className="flex-row items-center gap-2 px-3">
 				<MainInput className="flex-1" hideIcon testID="search-input" />
@@ -272,55 +306,7 @@ export const SearchWidget: FC = observer(() => {
 						maintainVisibleContentPosition={false}
 					/>
 
-					<View
-						className="h-[50px] px-6 flex-row items-center justify-end gap-1"
-						testID="search-footer"
-					>
-						{store.ui.currentItem?.type === ItemType.CUSTOM && (
-							<>
-								<Text className="text-xs darker-text mr-1">Edit</Text>
-								<Key symbol={"⌘"} />
-								<Key symbol={"E"} />
-								<View className="mx-2" />
-								<Text className="text-xs darker-text mr-1">Delete</Text>
-								<Key symbol={"⇧"} />
-								<Key symbol={"⌫"} />
-								<View className="mx-2" />
-							</>
-						)}
-						{isEmojiMode && <EmojiHints />}
-						{!isEmojiMode && (
-							<>
-								<Text className="text-xs darker-text mr-1">Translate</Text>
-								<Key symbol={"⇧"} />
-								<Key symbol={"⏎"} />
-							</>
-						)}
-						{/* Fork: without results Enter runs the web-search row. (Margins from here on, not
-						    empty spacers: a recycled one can show a speck of its old background.) */}
-						{!items.length && !isEmojiMode && (
-							<>
-								<Text className="text text-xs ml-5 mr-1 font-semibold">Search</Text>
-								<Key symbol={"⏎"} primary />
-							</>
-						)}
-						{!!items.length && !isEmojiMode && (
-							<>
-								<Text className="text-xs darker-text ml-5 mr-1">
-									Search the web
-								</Text>
-								<Key symbol={"⌘"} />
-								<Key symbol={"⏎"} />
-								<Text className="text text-xs ml-5 mr-1 font-semibold">
-									{store.ui.temporaryResult != null &&
-									store.ui.currentItem?.type === ItemType.TEMPORARY_RESULT
-										? "Copy"
-										: "Open"}
-								</Text>
-								<Key symbol={"⏎"} primary />
-							</>
-						)}
-					</View>
+					<Footer />
 				</>
 			)}
 		</View>
@@ -334,7 +320,7 @@ const STYLES = StyleSheet.create({
 	contentContainer: {
 		flexGrow: 1,
 		paddingHorizontal: 8,
-		// The list is 2 px higher than 7 rows: at its end too, only whole rows show.
+		// The list is 2 px higher than its rows: at its end too, only whole rows show.
 		paddingBottom: 2,
 	},
 });

@@ -37,7 +37,7 @@ export function useSelection() {
 export function useIconColor(strong = false) {
 	const dark = useColorScheme() === "dark";
 	if (strong) return dark ? "#F8F8FA" : "#0F1013";
-	return dark ? "#B7B9C3" : "#474A53";
+	return dark ? "#CDCFD8" : "#474A53";
 }
 
 /** What selected text in a field lies on. Without it, macOS uses its accent colour. */

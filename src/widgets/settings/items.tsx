@@ -7,6 +7,7 @@ import { LineIcon } from 'components/LineIcon'
 import { MySwitch } from 'components/MySwitch'
 import { SettingsButton, SettingsTitle } from 'components/Settings'
 import { renderToKeys } from 'lib/shortcuts'
+import { useBoolean } from 'hooks'
 import { observer } from 'mobx-react-lite'
 import {
   Image,
@@ -42,9 +43,13 @@ const RenderItem = observer(({ item }: any) => {
   const store = useStore()
   const itemShortcut = store.ui.shortcuts[item.id]
   const isDisabled = store.ui.isItemDisabled(item.id)
+  const [hovered, hoverOn, hoverOff] = useBoolean()
 
   return (
     <View
+      // @ts-expect-error
+      onMouseEnter={hoverOn}
+      onMouseLeave={hoverOff}
       className={clsx(
         'flex-row items-center h-[48px] px-[14px] gap-[12px] border-b-[0.5px] border-color',
         {'opacity-50': isDisabled},
@@ -93,7 +98,9 @@ const RenderItem = observer(({ item }: any) => {
             store.shortcuts.setShowKeyboardRecorderForItem(true, item.id)
           }
         }}>
-        <View className="flex-row gap-1">
+        <View
+          className="flex-row h-full min-w-[96px] items-center justify-end"
+          testID="item-shortcut">
           <View className="flex-row gap-1 items-center">
             {!isDisabled && itemShortcut ? (
               <View className="flex-row items-center gap-1">
@@ -107,7 +114,9 @@ const RenderItem = observer(({ item }: any) => {
                 </TouchableOpacity>
               </View>
             ) : (
-              <Text className="text-xs darker-text">{isDisabled ? 'Disabled' : 'Click to set'}</Text>
+              hovered && !isDisabled && (
+                <Text className="text-xs darker-text">Set shortcut</Text>
+              )
             )}
           </View>
         </View>

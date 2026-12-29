@@ -33,7 +33,7 @@ describe("app search and launch", () => {
 		]);
 	});
 
-	test("a row says what kind of item it is", async () => {
+	test("the selected row says what kind of item it is", async () => {
 		await sol().reset({
 			config: {
 				customItems: [
@@ -53,6 +53,10 @@ describe("app search and launch", () => {
 			await search(query);
 			expect(await sol().expectRow(0, { text: name })).toContain(kind);
 		}
+		await search("s");
+		await sol().expectElement("search-row-1");
+		const kinds = ["Application", "Command", "System Settings", "Quick Link", "Script"];
+		expect((await sol().textsOf("search-row-1"))?.filter((text) => kinds.includes(text))).toEqual([]);
 	});
 
 	test("an app shows its localized name and is found by it and by its initials", async () => {

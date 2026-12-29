@@ -7,7 +7,7 @@ import {Widget} from 'lib/item'
 import {CreateItemWidget} from 'widgets/createItem.widget'
 import {EmojisWidget} from 'widgets/emojis.widget'
 import {OnboardingWidget} from 'widgets/onboarding.widget'
-import {SearchWidget} from 'widgets/search.widget'
+import {SearchWidget, searchHeight} from 'widgets/search.widget'
 import {SettingsWidget} from 'widgets/settings.widget'
 import {TranslationWidget} from 'widgets/translation.widget'
 
@@ -17,10 +17,13 @@ export const RootContainer = observer(() => {
 
   let subWindow = (
     <View
-      className={clsx({
-        // The question needs the height too: a global shortcut asks it on an empty search.
-        fullWindow: !!store.ui.query || store.ui.confirmDialogShown,
-      })}>
+      // The question needs the full height: a global shortcut asks it on an empty search too.
+      className={clsx({fullWindow: store.ui.confirmDialogShown})}
+      style={
+        !!store.ui.query && !store.ui.confirmDialogShown
+          ? {height: searchHeight(store.ui.searchItems)}
+          : undefined
+      }>
       <SearchWidget />
 
       <PermissionsBar />

@@ -50,6 +50,9 @@ const Option: FC<{ label: string; chosen: boolean; onPress: () => void }> = ({
 	);
 };
 
+// A menu that shows all its options at once needs no filter.
+const FILTER_FROM = 8;
+
 /** A button as wide as what is chosen; its menu hangs under it, from the right edge. */
 export const Dropdown = ({
 	value,
@@ -89,24 +92,26 @@ export const Dropdown = ({
 			</TouchableOpacity>
 			{isOpen && (
 				<View className="sheet absolute top-[32px] right-0 w-[200px] rounded-[12px]">
-					<View className="h-[36px] px-[4px] justify-center border-b-[0.5px] border-color">
-						<TextInput
-							className="px-[10px] text-[13px] text"
-							placeholder="Search..."
-							selectionColor={textSelectionColor}
-							placeholderTextColor={
-								colorScheme === "dark" ? "#FFFFFF70" : "#00000066"
-							}
-							value={searchQuery}
-							onChangeText={(text) => {
-								// A question in view leaves what is behind it as it is
-								if (!store.ui.confirmDialogShown) setSearchQuery(text);
-							}}
-							autoFocus
-						/>
-					</View>
+					{options.length >= FILTER_FROM && (
+						<View className="h-[36px] px-[4px] justify-center border-b-[0.5px] border-color">
+							<TextInput
+								className="px-[10px] text-[13px] text"
+								placeholder="Search..."
+								selectionColor={textSelectionColor}
+								placeholderTextColor={
+									colorScheme === "dark" ? "#FFFFFF70" : "#00000066"
+								}
+								value={searchQuery}
+								onChangeText={(text) => {
+									// A question in view leaves what is behind it as it is
+									if (!store.ui.confirmDialogShown) setSearchQuery(text);
+								}}
+								autoFocus
+							/>
+						</View>
+					)}
 					<ScrollView
-						className="max-h-[128px]"
+						className="max-h-[190px]"
 						contentContainerClassName="p-[4px]"
 						showsVerticalScrollIndicator={false}
 					>
