@@ -153,8 +153,8 @@ reopen without typing, and clearing at every hide misses text that reaches JS af
 A hidden key panel reports `onHide` twice (it hides again as it loses the keyboard); tests call `hide()` a
 second time for that. **Still exposed** while JS is busy with the hide:
 
-- with a result showing (calculator, units, time zones), its query stays, so new text lands behind it or
-  is wiped with it;
+- with a result showing (calculator, units, time zones, IP address), its query stays, so new text lands
+  behind it or is wiped with it;
 - after a hide from another screen than the search, new text can be lost; the old text doesn't come back;
 - after a hide that native starts (the hotkey, clicking away, *Paste as JSON* by its own shortcut) new text
   can be lost or land behind the old. Native can't tell the search field from one in Settings, where
