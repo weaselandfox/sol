@@ -23,7 +23,8 @@ import { useStore } from "store";
 import { type Item, ItemType, Widget } from "lib/item";
 import type { TemporaryResult } from "stores/ui.store.helpers";
 
-const ROW_HEIGHT = 48; // h-[48px]: a class has to be written out
+// The classes have to be written out: h-[48px], and h-[96px] for an answer.
+const ROW_HEIGHT = 48;
 
 function TemporaryResultView({ result }: { result: TemporaryResult }) {
 	// Fork: testIDs are the e2e element identifiers (e2e/PROTOCOL.md).
@@ -85,7 +86,7 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 
 		return (
 			<View
-				className="flex-row items-center py-6"
+				className="flex-row items-center h-[96px]"
 				style={selection(isActive)}
 				testID={`search-row-${index}`}
 			>
