@@ -88,7 +88,7 @@ export const Access: FC = observer(() => {
 						// Asking puts Sol in the list of System Settings. macOS can leave its prompt
 						// out (it skips one it showed recently), so the list opens as well.
 						await solNative.requestAccessibilityAccess().catch(() => {});
-						await store.ui.readPermissions();
+						await store.ui.getAccessibilityStatus();
 						if (!store.ui.isAccessibilityTrusted) openPrivacyPane("Accessibility");
 					});
 				}}

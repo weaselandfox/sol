@@ -174,8 +174,15 @@ describe("Access page", () => {
 		setPermissions({ accessibility: "authorized" });
 		const mark = await sol().effectsMark();
 		await clickThenHidden("Grant accessibility access", { kind: "requestAccessibilityAccess" });
-		await sol().settled();
-		expect((await sol().effects(mark)).map((e) => e.kind)).toEqual(["hide", "requestAccessibilityAccess"]);
+		// The answer comes after `settled`: open the page again, which takes longer.
+		await sol().show();
+		await openAccess();
+		await sol().expectElement("access-accessibility", { text: "Granted" });
+		expect((await sol().effects(mark)).map((e) => e.kind)).toEqual([
+			"hide",
+			"requestAccessibilityAccess",
+			"show",
+		]);
 	});
 
 	test("Location: asks the first time, opens System Settings once refused", async () => {
