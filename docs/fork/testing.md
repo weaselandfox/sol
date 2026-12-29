@@ -9,9 +9,9 @@
 | The test scripts themselves | `e2e/tools/` | `bun test e2e/tools --path-ignore-patterns=` |
 
 `./scripts/check.sh` runs all of these but the OS smoke, with types, lint and a few rules. When native
-code changed since `origin/main` (`macos/`, `patches/`, `package.json`, `bun.lock`) it also builds Release,
-as `install-local.sh` does; `--native` always does. `--no-build` leaves out the builds and tests the E2E app
-that is there; `--no-mac` runs only what needs no Mac.
+code changed since `origin/main` (`macos/`, `patches/`, `package.json`, `bun.lock`, `install-local.sh`) it
+also builds Release, as `install-local.sh` does; `--native` always does. `--no-build` leaves out the builds
+and tests the E2E app that is there; `--no-mac` runs only what needs no Mac.
 
 ## Running e2e tests
 
@@ -196,7 +196,7 @@ CI is a backup: `check.sh` on your Mac is the full check, and GitHub's Macs are 
 |---|---|---|---|
 | `check.sh --no-mac`: unit and tooling tests, types, lint, rules | Ubuntu | yes | yes |
 | the whole e2e suite | Mac | no | yes |
-| OS smoke | Mac | when native code, the smoke or its workflow changed, after the first job passed | yes |
+| OS smoke | Mac | when native code, the smoke, the test driver or the workflow changed, after the first job passed | yes |
 
 A newer run on the same branch cancels the older one, on `main` too. A pull request that conflicts with
 `main` starts no run. Only `main` saves the large build caches, renewed every month; the first run after that

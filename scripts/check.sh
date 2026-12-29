@@ -62,11 +62,11 @@ if [ $mac -eq 0 ]; then
   exit $fail
 fi
 
-# The native files that differ from origin/main, uncommitted and new ones included.
+# The native files, and the script that builds them, that differ from origin/main, uncommitted and new ones included.
 native_changes() {
   base=$(git merge-base origin/main HEAD) || { echo "unknown: no origin/main"; return; }
-  set -- macos patches package.json bun.lock
-  git diff --name-only "$base" -- "$@"
+  set -- macos patches package.json bun.lock scripts/install-local.sh
+  git diff --name-only "$base" -- "$@" || echo "unknown: git diff failed"
   git ls-files --others --exclude-standard -- "$@"
 }
 
@@ -77,7 +77,7 @@ release_built=0
 if [ $build -eq 0 ]; then
   not_run="the Release build and its check for the bridge"
 elif [ $native = auto ] && [ -z "$(native_changes)" ]; then
-  not_needed="no change in macos/, patches/, package.json or bun.lock since origin/main (--native builds)"
+  not_needed="no native change since origin/main (--native builds)"
   echo "== Release build: skipped, $not_needed"
 else
   echo "== Release build"

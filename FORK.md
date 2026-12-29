@@ -137,7 +137,9 @@ What enforces it:
 - **Pre-commit hook** (`.githooks/pre-commit`): gitleaks scans what you stage; a secret blocks the
   commit. The hook refuses to commit when gitleaks isn't installed (`brew install gitleaks`).
   It also refuses a path in someone's home folder (`.gitleaks-hooks.toml`); write `~`, `$HOME` or
-  `/Users/USER/`.
+  `/Users/USER/`. After a merge from upstream the pre-push hook sees upstream's commits too: if it
+  refuses a path in one of those, add the fingerprint of that
+  finding (`gitleaks -v` prints it) to `.gitleaksignore`, with the reason.
 - **Pre-push hook** (`.githooks/pre-push`): scans every commit you're about to push, also ones made
   with `--no-verify`, with the same rules.
 - **CI** (`.github/workflows/secret-scan.yml`): scans the full history for secrets on every push and

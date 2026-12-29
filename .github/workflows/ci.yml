@@ -3,7 +3,7 @@
 #   checks    Ubuntu: what needs no Mac. Always.
 #   suite     Mac: every e2e test, against a fresh E2E app. On main and by hand.
 #   os-smoke  Mac: a Debug build driven with real macOS input (e2e/os/), which runs nowhere else. On main,
-#             by hand, and on a pull request that changes native code or the smoke itself.
+#             by hand, and on a pull request that changes native code, the smoke or the driver it uses.
 # A job left out by its `if` counts as passed, so no pull request waits for it.
 # Only on this repository, not on forks of it. Standard GitHub-hosted runners only (never self-hosted: the
 # repo is public), no secrets. Text a pull request controls (branch names, titles) never goes into a `run:`.
@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 # Only the newest run of a branch or pull request counts, on main too: it replaces an older one, also one
-# that still waits for a Mac.
+# that still waits for a Mac. So a merge ends a manual run on main.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -67,7 +67,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           if git diff --quiet HEAD^1 HEAD -- macos patches package.json bun.lock \
-              e2e/os e2e/driver/os.ts scripts/e2e-os.sh .github/workflows/ci.yml .github/actions; then
+              e2e/os e2e/driver bunfig.toml scripts/e2e-os.sh .github/workflows/ci.yml .github/actions; then
             echo "os-smoke=false" >> "$GITHUB_OUTPUT"
           else
             echo "os-smoke=true" >> "$GITHUB_OUTPUT"
