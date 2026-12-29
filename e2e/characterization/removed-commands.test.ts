@@ -118,7 +118,7 @@ describe("removed commands", () => {
 		}
 	}, 30_000);
 
-	test("Restore Defaults brings none of them back", async () => {
+	test("Restore defaults brings none of them back", async () => {
 		await openSettings();
 		await sol().click({ text: "Items" });
 		await sol().waitForText("Restore defaults");

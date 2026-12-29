@@ -2,14 +2,13 @@
 
 import clsx from "clsx";
 import { useBoolean } from "hooks";
-import { Children, type FC, type ReactNode } from "react";
+import { Children, type FC, isValidElement, type ReactNode } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 // An open dropdown hangs over what comes after it, so what comes first lies on top.
 const stacked = (children: ReactNode, wrap: (child: ReactNode, first: boolean) => ReactNode) =>
 	Children.toArray(children).map((child, i, all) => (
-		// biome-ignore lint/suspicious/noArrayIndexKey: the rows of a page don't move
-		<View key={i} style={{ zIndex: all.length - i }}>
+		<View key={isValidElement(child) ? child.key : i} style={{ zIndex: all.length - i }}>
 			{wrap(child, i === 0)}
 		</View>
 	));
@@ -18,7 +17,7 @@ export const SettingsTitle: FC<{ title: string; children?: ReactNode }> = ({
 	title,
 	children,
 }) => (
-	<View className="h-[28px] mb-[8px] px-[4px] flex-row items-center">
+	<View className="h-[28px] mb-[8px] pl-[4px] flex-row items-center">
 		<Text className="flex-1 text text-[14px] font-semibold">{title}</Text>
 		{children}
 	</View>

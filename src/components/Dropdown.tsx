@@ -36,6 +36,7 @@ const Option: FC<{ label: string; chosen: boolean; onPress: () => void }> = ({
 			onMouseLeave={hoverOff}
 			enableFocusRing={false}
 			onPress={onPress}
+			testID={chosen ? "dropdown-chosen" : undefined}
 			className={clsx(
 				"h-[30px] px-[10px] rounded-[8px] flex-row items-center gap-[8px]",
 				{ chip: hovered },

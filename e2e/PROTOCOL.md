@@ -282,6 +282,7 @@ Stable identifiers, the `id` in `tree`. Rows count from 0 at the top of the list
 | `quick-link-name`, `quick-link-link` | The Name and Link fields of the Create Quick Link form (also when editing one) |
 | `bookmark-icon`, `bookmark-icon-generic` | A bookmark's icon as its browser keeps it on disk, or the generic one shown without |
 | `items-search` | The search field in Settings → Items |
+| `dropdown-chosen` | The option with the check mark in an open dropdown |
 | `item-shortcut-clear` | The cross that clears an item's shortcut there |
 | `launch-at-login-on`, `launch-at-login-off` | The switch *Open at login* in Settings → General, as it is |
 | `access-bar` | The bar on the empty search when access is missing |

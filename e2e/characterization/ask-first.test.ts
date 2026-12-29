@@ -70,7 +70,7 @@ describe("⇧⌫ on a quick link", () => {
 	});
 });
 
-describe("Restore Defaults in Settings → Items", () => {
+describe("Restore defaults in Settings → Items", () => {
 	async function ask() {
 		await sol().type("sol settings");
 		await sol().expectRow(0, { text: "Sol Settings" });

@@ -20,6 +20,8 @@ describe("calculator", () => {
 		await sol().type("2+2");
 		await sol().expectElement("search-temporary-result", { text: "4" });
 		expect(await sol().textsOf("search-temporary-result")).toEqual(["4", "2+2"]);
+		const footer = await sol().expectElement("search-footer", { text: "Copy" });
+		expect(footer).not.toContain("Open");
 	});
 
 	test("operators and functions", async () => {

@@ -33,7 +33,7 @@ export const SelectableButton: FC<Props> = ({
 				className="h-[34px] px-[11px] flex-row items-center gap-[10px]"
 				style={[selection(selected), { borderRadius: 11 }]}
 			>
-				<LineIcon name={icon} strong={strong} />
+				<LineIcon name={icon} strong={selected} />
 				<Text
 					className={clsx("text-[14px]", {
 						text: strong,

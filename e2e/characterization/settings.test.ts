@@ -42,9 +42,12 @@ describe("settings", () => {
 	test("the search engine is chosen from a dropdown in General", async () => {
 		await openSettings();
 		await sol().click({ text: "Google" });
+		await sol().expectElement("dropdown-chosen", { text: "Google" });
 		await sol().waitForText("DuckDuckGo");
 		await sol().click({ text: "DuckDuckGo" });
 		await engineShown("DuckDuckGo", "Google");
+		await sol().click({ text: "DuckDuckGo" });
+		await sol().expectElement("dropdown-chosen", { text: "DuckDuckGo" });
 		await sol().press("escape");
 		await sol().settled();
 		const [opened] = await webSearch("qwxzv", 'Search DuckDuckGo for "qwxzv"');

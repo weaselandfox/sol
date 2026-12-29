@@ -187,20 +187,19 @@ export const Items = observer(() => {
           autoCapitalize="none"
           clearButtonMode="while-editing"
         />
-        {shortcutSearchFilter ? (
+        {shortcutSearchFilter && (
           <View className="control">
             {renderToKeys(shortcutSearchFilter)}
             <TouchableOpacity onPress={store.shortcuts.clearShortcutSearch}>
               <LineIcon name="close" size={14} />
             </TouchableOpacity>
           </View>
-        ) : (
-          <TouchableOpacity
-            onPress={store.shortcuts.startShortcutSearch}
-            className="control">
-            <LineIcon name="keyboard" />
-          </TouchableOpacity>
         )}
+        <TouchableOpacity
+          onPress={store.shortcuts.startShortcutSearch}
+          className="control">
+          <LineIcon name="keyboard" />
+        </TouchableOpacity>
       </View>
       <View className="flex-1 card overflow-hidden">
         <LegendList
