@@ -1,67 +1,52 @@
 import { Dropdown } from "components/Dropdown";
+import { SettingsCard, SettingsPage, SettingsRow } from "components/Settings";
 import { languages } from "lib/languages";
 import { observer } from "mobx-react-lite";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { useStore } from "store";
+
+const LANGUAGES = Object.values(languages).map((v) => ({
+	label: v.name,
+	value: v.code,
+}));
 
 export const Translate = observer(() => {
 	const store = useStore();
 
 	return (
-		<View className="flex-1 py-5 px-5">
-			<View className="p-3 card gap-1">
-				<Text className="text-xxs darker-text">
-					Select up to 3 languages for translation
-				</Text>
-				<View className="flex-row items-center py-2 z-20">
-					<Text className="flex-1 text text-sm">First language</Text>
-
+		<SettingsPage title="Translation">
+			<SettingsCard>
+				<SettingsRow title="First language">
 					<Dropdown
-						className="w-40"
 						value={store.ui.firstTranslationLanguage}
 						onValueChange={(v) =>
 							store.ui.setFirstTranslationLanguage(v as string)
 						}
-						options={Object.values(languages).map((v) => ({
-							label: v.name,
-							value: v.code,
-						}))}
+						options={LANGUAGES}
 					/>
-				</View>
-				<View className="flex-row items-center py-2 z-10">
-					<Text className="flex-1 text text-sm">Second language</Text>
-
+				</SettingsRow>
+				<SettingsRow title="Second language">
 					<Dropdown
-						className="w-40"
 						value={store.ui.secondTranslationLanguage}
 						onValueChange={(v) =>
 							store.ui.setSecondTranslationLanguage(v as string)
 						}
-						options={Object.values(languages).map((v, index) => ({
-							label: v.name,
-							value: v.code,
-						}))}
+						options={LANGUAGES}
 					/>
-				</View>
-				<View className="flex-row items-center py-2">
-					<Text className="flex-1 text text-sm">Third language</Text>
-
+				</SettingsRow>
+				<SettingsRow title="Third language">
 					<Dropdown
-						className="w-40"
 						value={store.ui.thirdTranslationLanguage ?? ""}
 						onValueChange={(v) =>
 							store.ui.setThirdTranslationLanguage((v as string) || null)
 						}
-						options={[
-							{ label: "None", value: "" },
-							...Object.values(languages).map((v) => ({
-								label: v.name,
-								value: v.code,
-							})),
-						]}
+						options={[{ label: "None", value: "" }, ...LANGUAGES]}
 					/>
-				</View>
-			</View>
-		</View>
+				</SettingsRow>
+			</SettingsCard>
+			<Text className="darker-text text-xs px-[4px]">
+				Sol translates what you type into each of these.
+			</Text>
+		</SettingsPage>
 	);
 });

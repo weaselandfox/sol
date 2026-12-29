@@ -187,7 +187,7 @@ export const createUIStore = (root: IRootStore) => {
 			);
 		} else if (wanted ? status !== "enabled" : isRegistered() || error) {
 			solNative.showToast(
-				`Could not switch ${wanted ? "on" : "off"} Open at Login${error ? `: ${error}` : ""}`,
+				`Could not switch ${wanted ? "on" : "off"} Open at login${error ? `: ${error}` : ""}`,
 				"error",
 				10,
 			);

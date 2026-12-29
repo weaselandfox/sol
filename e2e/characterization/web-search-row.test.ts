@@ -34,14 +34,14 @@ describe("web-search row", () => {
 		expect((await sol().tree()).map((n) => n.text)).not.toContain("[ ]");
 	});
 
-	test("no results: the footer offers the search only; with results, Browser Search and Select", async () => {
+	test("no results: the footer offers the search only; with results, Search the web and Open", async () => {
 		await sol().type("qwxzv");
 		await sol().expectRow(0, { text: 'Search Google for "qwxzv"' });
 		expect(await sol().expectElement("search-footer", { text: "Search" })).toEqual(["Translate", "⇧", "⏎", "Search", "⏎"]);
 		await search("safari");
 		await sol().expectRow(0, { text: "Safari" });
-		expect(await sol().expectElement("search-footer", { text: "Select" })).toEqual([
-			"Translate", "⇧", "⏎", "Browser Search", "⌘", "⏎", "Select", "⏎",
+		expect(await sol().expectElement("search-footer", { text: "Open" })).toEqual([
+			"Translate", "⇧", "⏎", "Search the web", "⌘", "⏎", "Open", "⏎",
 		]);
 	});
 

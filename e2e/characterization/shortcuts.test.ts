@@ -22,7 +22,7 @@ describe("Settings → Items", () => {
 		await sol().expectRow(0, { text: "Sol Settings" });
 		await sol().press("enter");
 		await sol().click({ text: "Items" });
-		await sol().waitForText("Global Shortcuts");
+		await sol().expectElement("items-search");
 		await sol().click("items-search");
 		await sol().type(name);
 		await sol().waitForText(name);

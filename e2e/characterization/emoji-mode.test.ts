@@ -40,7 +40,7 @@ const kinds = async () => (await sol().effects()).map((effect) => effect.kind);
 async function expectEmojiFooter() {
 	const footer = await sol().expectElement("search-footer", { text: "Copy Shortcode" });
 	expect(footer).toEqual(expect.arrayContaining(["Copy", "Paste"]));
-	expect(footer).not.toContain("Browser Search");
+	expect(footer).not.toContain("Search the web");
 }
 
 describe("emoji mode", () => {
@@ -81,8 +81,8 @@ describe("emoji mode", () => {
 		expect((await sol().tree()).map((n) => n.text)).not.toContain("Calculator");
 		await sol().press("backspace");
 		await sol().expectRow(0, { text: "Calculator" });
-		const footer = await sol().expectElement("search-footer", { text: "Browser Search" });
-		expect(footer).toContain("Select");
+		const footer = await sol().expectElement("search-footer", { text: "Search the web" });
+		expect(footer).toContain("Open");
 		expect(footer).not.toContain("Paste");
 		expect(await shortcodes()).toEqual([]);
 		await sol().press("enter");

@@ -22,7 +22,12 @@
 
   /* A group of settings */
   .card {
-    @apply rounded-2xl border bg-[#FFFFFF80] border-[#FFFFFFA0] dark:bg-[#FFFFFF10] dark:border-[#FFFFFF14];
+    @apply rounded-[16px] border-[0.5px] bg-[#FFFFFF70] border-[#FFFFFF99] dark:bg-[#FFFFFF12] dark:border-[#FFFFFF1F];
+  }
+
+  /* A small button in a row of a card: as wide as its text */
+  .control {
+    @apply h-[28px] px-[10px] rounded-[8px] flex-row items-center gap-[8px] bg-[#FFFFFF9E] dark:bg-[#FFFFFF1C];
   }
 
   /* What can be typed in or opened */

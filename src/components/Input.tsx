@@ -48,7 +48,7 @@ export const Input: FC<Props> = ({
 	const textSelectionColor = useTextSelectionColor();
 	const [focused, focusOn, focusOff] = useBoolean(autoFocus);
 	const [hovered, hoverOn, hoverOff] = useBoolean(false);
-	const defaultStyles = "flex align-center justify-center px-2.5 py-1 h-8";
+	const defaultStyles = "flex-row items-center px-2.5 h-[30px]";
 
 	return (
 		<View

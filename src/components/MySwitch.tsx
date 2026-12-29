@@ -24,17 +24,17 @@ export const MySwitch: FC<Props> = ({
 			onPress={() => {
 				onValueChange(!value);
 			}}
-			className={clsx("w-[34px] h-5 rounded-full", {
+			className={clsx("w-[34px] h-[20px] rounded-full", {
 				primary: !!value,
 				"bg-[#00000029] dark:bg-[#FFFFFF30]": !value,
 			})}
 		>
 			<View
 				className={clsx(
-					"w-4 h-4 top-0.5 rounded-full bg-white absolute",
+					"w-[16px] h-[16px] top-[2px] rounded-full bg-white absolute",
 					{
-						"right-0.5 dark:bg-[#141519]": !!value,
-						"left-0.5": !value,
+						"right-[2px] dark:bg-[#141519]": !!value,
+						"left-[2px]": !value,
 					},
 				)}
 			/>

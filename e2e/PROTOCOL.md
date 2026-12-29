@@ -283,7 +283,7 @@ Stable identifiers, the `id` in `tree`. Rows count from 0 at the top of the list
 | `bookmark-icon`, `bookmark-icon-generic` | A bookmark's icon as its browser keeps it on disk, or the generic one shown without |
 | `items-search` | The search field in Settings → Items |
 | `item-shortcut-clear` | The cross that clears an item's shortcut there |
-| `launch-at-login-on`, `launch-at-login-off` | The switch *Open at Login* in Settings → General, as it is |
+| `launch-at-login-on`, `launch-at-login-off` | The switch *Open at login* in Settings → General, as it is |
 | `access-bar` | The bar on the empty search when access is missing |
 | `access-accessibility`, `access-full-disk-access`, `access-location` | The rows in Settings → Access |
 

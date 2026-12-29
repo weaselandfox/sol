@@ -145,9 +145,13 @@ Neutral on purpose: no accent colour, and macOS' own is not used. Light and dark
 - **The glass** is native: `views/GlassView.swift` (blur, tint, bright edge, round corners), under the panel,
   the toasts and a script's output. The tint is what keeps text readable over a white document in dark mode
   and over a dark one in light mode: check both when you change it.
-- **Colours** are classes in `src/global.css`: `text`, `darker-text`, `card`, `field`, `chip`, `sheet`, and
+- **Colours** are classes in `src/global.css`: `text`, `darker-text`, `card`, `control`, `field`, `chip`, `sheet`, and
   `primary` for the one strong thing on a screen. Use those, not colours of your own.
 - **The selection** is `useSelection()` in `src/lib/glass.ts`: a border and a shadow, which classes can't do.
+- **Settings** are made of `components/Settings.tsx`: a page with its title, cards, and rows of at least 48 px
+  with what they control on the right (`control`, `Dropdown`, `MySwitch`). The quick-link form uses them too.
+- **Sol's own icons** are one set, `LineIcon`, drawn with the same line. It draws them again for another
+  colour, because macOS keeps the old tint of a picture that is already there.
 - **Tinted icons** need a picture with a transparent background (`Icons` in `assets.ts`); the app-like ones in
   `Assets` turn into a solid square.
 - **Sizes:** a unit of the spacing classes is 3.5 px here, not 4, so write `h-[48px]` when it must be exact.
@@ -240,7 +244,7 @@ Put `foo.sh` or `foo.applescript` in `~/.config/sol/scripts/`, with the lines `#
 `config.json` can be edited by hand, synced or kept with dotfiles; `state.json` belongs to one Mac. The
 debug and the installed app use the same folder.
 
-- **Loading** (`loadSaved`): at launch, with *Reload Config*, and when Sol opens or an item's shortcut is
+- **Loading** (`loadSaved`): at launch, with *Reload config*, and when Sol opens or an item's shortcut is
   pressed and a file isn't as Sol last read or wrote it. So Sol has edits by hand before anything can change
   in it. Loading by itself writes nothing, except to move old values from `config.json` to `state.json`.
 - **Saving** (`save`): a file is written only when a value of its own changed, and only those values go into

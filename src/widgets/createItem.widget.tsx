@@ -2,6 +2,7 @@ import { Icons } from "assets";
 import clsx from "clsx";
 import { BackButton } from "components/BackButton";
 import { Input } from "components/Input";
+import { SettingsCard, SettingsRow } from "components/Settings";
 import { MySwitch } from "components/MySwitch";
 import { SolButton } from "components/SolButton";
 import { QUICK_LINK_COLORS } from "lib/quickLink";
@@ -62,15 +63,19 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 
 	return (
 		<View className="flex-1" style={style}>
-			<BackButton onPress={store.ui.closeQuickLinkForm} className="p-4" />
+			<View className="h-[62px] px-[14px] flex-row items-center gap-[8px]">
+				<BackButton onPress={store.ui.closeQuickLinkForm} />
+				<Text className="text text-[14px] font-semibold">
+					{isEditing ? "Edit quick link" : "New quick link"}
+				</Text>
+			</View>
 			{!iconSelectorOpen && (
-				<View className={clsx(`flex-1 p-12`)}>
-					<View className="flex-row items-center py-2">
-						<Text className="w-24 darker-text text-sm text-right mr-3">Icon</Text>
-						<View className="flex-[1.5]">
+				<View className="flex-1 px-[24px]">
+					<SettingsCard>
+						<SettingsRow title="Icon">
 							<TouchableOpacity
 								onPress={() => setIconSelectorOpen(!iconSelectorOpen)}
-								className="field h-8 w-8 justify-center items-center"
+								className="field h-[30px] w-[30px] justify-center items-center"
 							>
 								{icon ? (
 									<Image
@@ -85,37 +90,33 @@ export const CreateItemWidget: FC<Props> = observer(({ style }) => {
 									<View className="h-2 w-2 rounded-sm bg-[#00000040] dark:bg-[#FFFFFF80]" />
 								)}
 							</TouchableOpacity>
-						</View>
-					</View>
-					<View className="flex-row items-center py-2">
-						<Text className="w-24 darker-text text-sm text-right mr-3">Name</Text>
-						<View className="flex-1">
+						</SettingsRow>
+						<SettingsRow title="Name">
 							<Input
 								inputRef={nameInputRef}
 								placeholder="My Quick Link"
 								bordered
+								className="w-[440px]"
 								value={name}
 								onChangeText={(name) => store.ui.fillQuickLinkForm({ name })}
 								onFocus={() => setFocusedField(0)}
 								autoFocus
 								testID="quick-link-name" // Fork: e2e element identifier
 							/>
-						</View>
-					</View>
-					<View className="flex-row py-2 items-center">
-						<Text className="mr-3 w-24 text-right darker-text text-sm">Link</Text>
-
-						<Input
-							inputRef={textInputRef}
-							placeholder="https://google.com"
-							bordered
-							className={"flex-1"}
-							value={text}
-							onChangeText={(text) => store.ui.fillQuickLinkForm({ text })}
-							onFocus={() => setFocusedField(1)}
-							testID="quick-link-link" // Fork: e2e element identifier
-						/>
-					</View>
+						</SettingsRow>
+						<SettingsRow title="Link">
+							<Input
+								inputRef={textInputRef}
+								placeholder="https://google.com"
+								bordered
+								className="w-[440px]"
+								value={text}
+								onChangeText={(text) => store.ui.fillQuickLinkForm({ text })}
+								onFocus={() => setFocusedField(1)}
+								testID="quick-link-link" // Fork: e2e element identifier
+							/>
+						</SettingsRow>
+					</SettingsCard>
 				</View>
 			)}
 			{iconSelectorOpen && (

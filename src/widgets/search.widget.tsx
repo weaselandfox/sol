@@ -58,7 +58,7 @@ function TemporaryResultView({ result }: { result: TemporaryResult }) {
 			className="flex-1 px-4 flex-row items-center"
 			testID="search-temporary-result"
 		>
-			<Text className="text text-4xl font-semibold flex-1">{result.value}</Text>
+			<Text className="text text-[32px] font-medium flex-1">{result.value}</Text>
 			{!!result.secondary && (
 				<Text className="darker-text text-xs">
 					{result.secondary}
@@ -307,12 +307,15 @@ export const SearchWidget: FC = observer(() => {
 						{!!items.length && !isEmojiMode && (
 							<>
 								<Text className="text-xs darker-text ml-5 mr-1">
-									Browser Search
+									Search the web
 								</Text>
 								<Key symbol={"⌘"} />
 								<Key symbol={"⏎"} />
 								<Text className="text text-xs ml-5 mr-1 font-semibold">
-									Select
+									{store.ui.temporaryResult != null &&
+									store.ui.currentItem?.type === ItemType.TEMPORARY_RESULT
+										? "Copy"
+										: "Open"}
 								</Text>
 								<Key symbol={"⏎"} primary />
 							</>

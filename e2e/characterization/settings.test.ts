@@ -18,7 +18,7 @@ async function openSettings() {
 	await search("sol settings");
 	await sol().expectRow(0, { text: "Sol Settings" });
 	await sol().press("enter");
-	await sol().waitForText("Search Engine");
+	await sol().waitForText("Search engine");
 }
 
 /** Waits until the dropdown has closed on `engine`: it shows that one, not `other`. */

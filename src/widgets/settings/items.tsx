@@ -1,10 +1,11 @@
 import { LegendList } from '@legendapp/list/react-native'
-import { Assets, Icons } from 'assets'
+import { Icons } from 'assets'
 import clsx from 'clsx'
 import Favicon from 'components/Favicon'
 import { FileIcon } from 'components/FileIcon'
+import { LineIcon } from 'components/LineIcon'
 import { MySwitch } from 'components/MySwitch'
-import { useIconColor } from 'lib/glass'
+import { SettingsButton, SettingsTitle } from 'components/Settings'
 import { renderToKeys } from 'lib/shortcuts'
 import { observer } from 'mobx-react-lite'
 import {
@@ -40,26 +41,14 @@ function shortcutMatchesFilter(shortcut: string | undefined, filter: string): bo
 const RenderItem = observer(({ item }: any) => {
   const store = useStore()
   const itemShortcut = store.ui.shortcuts[item.id]
-  const iconColor = useIconColor()
   const isDisabled = store.ui.isItemDisabled(item.id)
 
   return (
     <View
-      className={clsx('flex-row items-center py-2 px-3 gap-2', {
-        'opacity-50': isDisabled,
-      })}>
-      <View style={{ marginRight: 8 }}>
-        <MySwitch
-          value={!isDisabled}
-          onValueChange={v => {
-            if (v) {
-              store.ui.enableItem(item.id)
-            } else {
-              store.ui.disableItem(item.id)
-            }
-          }}
-        />
-      </View>
+      className={clsx(
+        'flex-row items-center h-[48px] px-[14px] gap-[12px] border-b-[0.5px] border-color',
+        {'opacity-50': isDisabled},
+      )}>
       {!!item.url && item.type !== ItemType.BOOKMARK && (
         <FileIcon url={item.url} className={'w-6 h-6'} />
       )}
@@ -95,7 +84,7 @@ const RenderItem = observer(({ item }: any) => {
           className="h-6 w-6"
         />
       )}
-      <Text className="flex-1 text text-sm" numberOfLines={1}>
+      <Text className="flex-1 text text-[14px]" numberOfLines={1}>
         {item.name}
       </Text>
       <TouchableWithoutFeedback
@@ -114,11 +103,7 @@ const RenderItem = observer(({ item }: any) => {
                   onPress={() => {
                     store.shortcuts.setShortcut(item.id, '')
                   }}>
-                  <Image
-                    source={Assets.close}
-                    className="h-4 w-4 ml-2"
-                    style={{ tintColor: iconColor }}
-                  />
+                  <LineIcon name="close" size={14} />
                 </TouchableOpacity>
               </View>
             ) : (
@@ -127,6 +112,16 @@ const RenderItem = observer(({ item }: any) => {
           </View>
         </View>
       </TouchableWithoutFeedback>
+      <MySwitch
+        value={!isDisabled}
+        onValueChange={v => {
+          if (v) {
+            store.ui.enableItem(item.id)
+          } else {
+            store.ui.disableItem(item.id)
+          }
+        }}
+      />
     </View>
   )
 })
@@ -134,7 +129,6 @@ const RenderItem = observer(({ item }: any) => {
 
 export const Items = observer(() => {
   const store = useStore()
-  const iconColor = useIconColor()
   const [query, setQuery] = useState('')
   const shortcutSearchFilter = store.shortcuts.shortcutSearchFilter
 
@@ -169,71 +163,52 @@ export const Items = observer(() => {
   }, [store.ui.items, shortcutSearchFilter, store.ui.shortcuts])
 
   return (
-    <View className="flex-1 h-full p-4">
-      <View className="flex-1 p-2 gap-1 card">
-        <View className="flex-row gap-8 p-4">
-          <View className="flex-1">
-            <Text className="text">Global Shortcuts</Text>
-          </View>
-          <TouchableOpacity
-            onPress={() =>
-              store.ui.confirm(
-                'Restore Default Shortcuts',
-                store.shortcuts.restoreDefaultShorcuts,
-              )
-            }>
-            <Text className="darker-text text-sm">Restore Defaults</Text>
-          </TouchableOpacity>
-        </View>
-        <View className="border-t border-color z-0 mb-3" />
-        <View className="flex-row items-center gap-2 mx-2">
-          <Input
-            bordered
-            value={query}
-            onChangeText={handleQueryChange}
-            placeholder="Type to search..."
-            testID="items-search"
-            className="flex-1"
-            autoCorrect={false}
-            autoCapitalize="none"
-            clearButtonMode="while-editing"
-          />
-          <TouchableOpacity
-            onPress={store.shortcuts.startShortcutSearch}
-            className={clsx(
-              'w-8 h-8 items-center justify-center field',
-              {
-                'border-[#00000070] dark:border-[#FFFFFF80]': shortcutSearchFilter,
-              }
-            )}
-          >
-            <Text className="text text-base">⌨</Text>
-          </TouchableOpacity>
-        </View>
-        {shortcutSearchFilter && (
-          <View className="flex-row items-center gap-2 mx-2 mt-2 p-2 chip rounded-lg">
-            <Text className="text text-sm">Filtering by shortcut:</Text>
-            <View className="flex-row items-center gap-1">
-              {renderToKeys(shortcutSearchFilter)}
-            </View>
-            <TouchableOpacity
-              onPress={store.shortcuts.clearShortcutSearch}
-              className="ml-auto"
-            >
-              <Image
-                source={Assets.close}
-                className="h-4 w-4"
-                style={{ tintColor: iconColor }}
-              />
+    <View className="flex-1 pt-[14px] pr-[18px] pb-[18px] pl-[8px]">
+      <SettingsTitle title="Items">
+        <SettingsButton
+          title="Restore defaults"
+          onPress={() =>
+            store.ui.confirm(
+              'Restore Default Shortcuts',
+              store.shortcuts.restoreDefaultShorcuts,
+            )
+          }
+        />
+      </SettingsTitle>
+      <View className="flex-row items-center gap-[8px] h-[30px] mb-[12px]">
+        <Input
+          bordered
+          value={query}
+          onChangeText={handleQueryChange}
+          placeholder="Type to search..."
+          testID="items-search"
+          className="flex-1"
+          autoCorrect={false}
+          autoCapitalize="none"
+          clearButtonMode="while-editing"
+        />
+        {shortcutSearchFilter ? (
+          <View className="control">
+            {renderToKeys(shortcutSearchFilter)}
+            <TouchableOpacity onPress={store.shortcuts.clearShortcutSearch}>
+              <LineIcon name="close" size={14} />
             </TouchableOpacity>
           </View>
+        ) : (
+          <TouchableOpacity
+            onPress={store.shortcuts.startShortcutSearch}
+            className="control">
+            <LineIcon name="keyboard" />
+          </TouchableOpacity>
         )}
+      </View>
+      <View className="flex-1 card overflow-hidden">
         <LegendList
           className="flex-1"
-          contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 8 }}
           data={filteredItems}
           keyExtractor={item => item.id}
           renderItem={RenderItem}
+          showsVerticalScrollIndicator={false}
           recycleItems
         />
       </View>

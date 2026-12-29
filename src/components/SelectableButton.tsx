@@ -1,76 +1,47 @@
 import clsx from "clsx";
 import { useBoolean } from "hooks";
-import { useIconColor, useSelection } from "lib/glass";
-import type React from "react";
+import { useSelection } from "lib/glass";
 import type { FC } from "react";
-import {
-	type ImageSourcePropType,
-	Text,
-	type TouchableOpacityProps,
-	View,
-	type ViewStyle,
-	Image,
-	TouchableWithoutFeedback,
-} from "react-native";
+import { Text, TouchableWithoutFeedback, View } from "react-native";
+import { LineIcon, type LineIconName } from "./LineIcon";
 
-interface SelectableButtonProps extends TouchableOpacityProps {
+interface Props {
 	selected: boolean;
-	title?: string;
-	style?: ViewStyle;
-	className?: string;
-	leftItem?: React.ReactNode;
-	rounded?: boolean;
-	icon?: ImageSourcePropType;
+	title: string;
+	icon: LineIconName;
+	onPress: () => void;
 }
 
-export const SelectableButton: FC<SelectableButtonProps> = ({
+export const SelectableButton: FC<Props> = ({
 	selected,
 	title,
-	style,
-	leftItem,
-	rounded,
-	className,
 	icon,
-	...props
+	onPress,
 }) => {
 	const [hovered, hoverOn, hoverOff] = useBoolean();
 	const selection = useSelection();
-	const iconColor = useIconColor();
+	const strong = selected || hovered;
 	return (
 		<TouchableWithoutFeedback
+			// @ts-expect-error
 			onMouseEnter={hoverOn}
 			onMouseLeave={hoverOff}
-			{...props}
-			// @ts-expect-error
 			enableFocusRing={false}
+			onPress={onPress}
 		>
 			<View
-				className={clsx(
-					"px-2.5 h-8 flex-row items-center gap-2.5",
-					{ chip: hovered && !selected },
-					className,
-				)}
-				style={[selection(selected), { borderRadius: rounded ? 999 : 10 }, style]}
+				className="h-[34px] px-[11px] flex-row items-center gap-[10px]"
+				style={[selection(selected), { borderRadius: 11 }]}
 			>
-				{!!icon && (
-					<Image
-						source={icon}
-						className="w-4 h-4"
-						tintColor={iconColor}
-						resizeMode="contain"
-					/>
-				)}
-				{leftItem}
-				{!!title && (
-					<Text
-						className={clsx("text-sm", {
-							text: selected || hovered,
-							"darker-text": !selected && !hovered,
-						})}
-					>
-						{title}
-					</Text>
-				)}
+				<LineIcon name={icon} strong={strong} />
+				<Text
+					className={clsx("text-[14px]", {
+						text: strong,
+						"darker-text": !strong,
+					})}
+				>
+					{title}
+				</Text>
 			</View>
 		</TouchableWithoutFeedback>
 	);
