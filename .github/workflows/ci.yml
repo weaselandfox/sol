@@ -1,16 +1,12 @@
 # What GitHub checks (docs/fork/testing.md). A backup: ./scripts/check.sh runs on the developer's Mac before
 # a pull request. GitHub's Macs are scarce, so they do only what nothing else can.
 #   checks    Ubuntu: what needs no Mac. Always.
-#   suite     Mac: every e2e test, against a fresh E2E app. On main and by hand.
+#   suite     Mac: the unit tests, and every e2e test against a fresh E2E app. On main and by hand.
 #   os-smoke  Mac: a Debug build driven with real macOS input (e2e/os/), which runs nowhere else. On main,
-#             by hand, and on a pull request that changes native code, the smoke or the driver it uses.
+#             by hand, and on a pull request that changes the app, the smoke or the driver it uses.
 # A job left out by its `if` counts as passed, so no pull request waits for it.
 # Only on this repository, not on forks of it. Standard GitHub-hosted runners only (never self-hosted: the
 # repo is public), no secrets. Text a pull request controls (branch names, titles) never goes into a `run:`.
-#
-# DerivedData caches (1.5 GB each) are saved only from main: GitHub scopes caches per branch,
-# and every branch can restore main's. Their key holds Xcode's build number, the month (so
-# they are rebuilt monthly instead of growing) and the dependency files.
 name: CI
 
 on:
@@ -41,11 +37,6 @@ env:
   # For the Macs: the xcode-27 image (macOS 27, arm64) with the Xcode the fork is developed with: 27.3,
   # the same build (27C47) as the maintainer's. The image's default is 27.1.
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
-  LANG: en_US.UTF-8
-  LC_ALL: en_US.UTF-8
-  # Compilation caching: Xcode keys compiles by their inputs' content, so the cached DerivedData
-  # still pays off with a fresh checkout's new file times.
-  SOL_E2E_BUILD_SETTINGS: COMPILATION_CACHE_ENABLE_CACHING=YES
 
 jobs:
   checks:
@@ -66,8 +57,8 @@ jobs:
         id: changes
         if: github.event_name == 'pull_request'
         run: |
-          if git diff --quiet HEAD^1 HEAD -- macos patches package.json bun.lock \
-              e2e/os e2e/driver bunfig.toml scripts/e2e-os.sh .github/workflows/ci.yml .github/actions; then
+          if git diff --quiet HEAD^1 HEAD -- app package.json bun.lock \
+              scripts/build.sh e2e/os e2e/driver bunfig.toml scripts/e2e-os.sh .github/workflows/ci.yml .github/actions; then
             echo "os-smoke=false" >> "$GITHUB_OUTPUT"
           else
             echo "os-smoke=true" >> "$GITHUB_OUTPUT"
@@ -75,40 +66,26 @@ jobs:
 
       - uses: ./.github/actions/setup-sol
 
-      - name: Unit tests, tooling tests, types, lint, rules
+      - name: Tooling tests, types, lint, rules
         run: ./scripts/check.sh --no-mac
 
   suite:
     name: E2E suite
     if: github.repository == 'weaselandfox/sol' && github.event_name != 'pull_request'
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-sol
-        id: setup
 
-      - name: Restore DerivedData (E2E)
-        id: derived-data
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build
-          key: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
-          restore-keys: derived-data-v3-e2e-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-
+      - name: Unit tests
+        run: ./scripts/unit-tests.sh
 
-      # On its own, so DerivedData is saved before a test can fail; the next step tests this app.
       - name: Build the E2E app
-        run: ./scripts/e2e-build.sh
-
-      - name: Save DerivedData (E2E, main only)
-        if: steps.derived-data.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build
-          key: ${{ steps.derived-data.outputs.cache-primary-key }}
+        run: ./scripts/build.sh e2e
 
       - name: Every e2e test
         run: ./scripts/e2e-run.sh
@@ -117,7 +94,7 @@ jobs:
         if: failure()
         run: |
           mkdir -p build/ci-artifacts/suite
-          cp build/e2e-build.log build/ci-artifacts/suite/ 2>/dev/null || true
+          cp build/e2e.log build/ci-artifacts/suite/ 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/sol* build/ci-artifacts/suite/ 2>/dev/null || true
           ls -la build/ci-artifacts/suite
 
@@ -140,35 +117,19 @@ jobs:
       github.repository == 'weaselandfox/sol' && !cancelled() && (github.event_name != 'pull_request' ||
       (needs.checks.result == 'success' && needs.checks.outputs.os-smoke == 'true'))
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-sol
-        id: setup
 
       - name: Guard check (outside a hosted runner the smoke skips and drives nothing)
         run: ./scripts/e2e-os.sh check-guard
 
-      - name: Restore DerivedData (Debug)
-        id: derived-data
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build
-          key: derived-data-v3-debug-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-${{ hashFiles('macos/Podfile.lock', 'bun.lock', 'macos/sol.xcodeproj/project.pbxproj') }}
-          restore-keys: derived-data-v3-debug-${{ steps.setup.outputs.xcode-build }}-${{ steps.setup.outputs.month }}-
-
-      - name: Build the Debug app (JS bundled, ad-hoc signed)
+      - name: Build the Debug app (ad-hoc signed)
         run: ./scripts/e2e-os.sh build
-
-      - name: Save DerivedData (Debug, main only)
-        if: steps.derived-data.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build
-          key: ${{ steps.derived-data.outputs.cache-primary-key }}
 
       - name: Grant Accessibility to the Debug app (TCC)
         run: ./scripts/e2e-os.sh grant
