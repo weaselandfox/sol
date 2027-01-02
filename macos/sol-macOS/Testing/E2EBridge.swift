@@ -672,14 +672,16 @@
     /// goes to JS after the onLayout events of that commit, which take the same road as typed
     /// text, so the height Sol gives its window in onLayout is on the main queue before the answer
     /// is. Last the main queue drained, so Fabric has mounted what JS committed and the window has
-    /// its height. What React renders because of an onLayout isn't waited for.
+    /// its height. What React renders because of an onLayout isn't waited for. Both requests share
+    /// the 5 s the driver counts on (`show` in e2e/driver/index.ts).
     private func settle(_ done: @escaping (Result<Any, Error>) -> Void) {
-      askJS("settled") { result in
+      let deadline = now() + 5
+      askJS("settled", timeout: 5) { result in
         switch result {
         case .failure(let error):
           done(.failure(error))
         case .success:
-          self.askJS("caughtUp") { layouts in
+          self.askJS("caughtUp", timeout: max(0.1, deadline - self.now())) { layouts in
             DispatchQueue.main.async { done(layouts.map { _ in [:] as Any }) }
           }
         }

@@ -209,14 +209,17 @@ a missing reply. `click` has no such deadline yet.
 With `SOL_E2E_INPUT_AT_ONCE=1` these commands don't wait at all (see *Launching*). A test that uses
 it checks the app, not the bridge: it says what the user must see once `settled` replies.
 
-Two things `settled` (and `reset`, which uses it) does not wait for:
+`reset` doesn't wait for the window's height: send `settled` before reading it.
+
+Three things `settled` and `reset` do not wait for:
 
 - **Native promises.** A call into native code that resolves later (`getApplications`) is
   not awaited; wait for what it shows. `reset` itself awaits the app scan it starts.
 - **Layout after the commit.** An animation, or a layout that moves views after the
   rendered commit (a dropdown opening, a row sliding in), may still be running. `tree`
   shows where things are now; `click` retries for up to a second while its element is
-  covered. Nor is what React draws in answer to an `onLayout`.
+  covered.
+- **What React draws in answer to an `onLayout`.** Wait for what it shows.
 
 ### Test errors
 

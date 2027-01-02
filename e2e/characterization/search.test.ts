@@ -413,7 +413,7 @@ describe("the height of the window", () => {
 // React drew at that moment lost its onLayout, which is what sets the height (the fix is in
 // patches/react-native-macos). Here native does so all the time for RESIZING_MS after each input.
 describe("the height of the window while native is laying out too", () => {
-	const RESIZING_MS = 200;
+	const RESIZING_MS = 500;
 	const busy = setupSol(
 		{ config: { shortcuts: { empty_trash: "command+option+3" } } },
 		{ env: { SOL_E2E_RESIZE_AFTER_INPUT_MS: String(RESIZING_MS) } },
@@ -425,7 +425,7 @@ describe("the height of the window while native is laying out too", () => {
 		await busy().hotkey("empty_trash");
 		await busy().waitForText("Clear Trash");
 		// Not vacuous: native was still at it when the question had been drawn.
-		expect(await busy().settled()).toBeGreaterThanOrEqual(RESIZING_MS / 4);
+		expect(await busy().settled()).toBeGreaterThanOrEqual(50);
 		expect(await height(busy())).toBe(FULL);
 	});
 });
