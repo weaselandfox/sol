@@ -18,7 +18,7 @@ public enum Translation {
   public static func body(text: String, to language: String) -> String {
     let query = JSON.array([.array([.string(text), .string("auto"), .string(language), .bool(true)]), .array([.null])])
     let request = JSON.array([.string("MkEWBc"), .string(query.text(indented: false)), .null, .string("generic")])
-    let body = JSON.array([.array([.array([request])])]).text(indented: false)
+    let body = JSON.array([.array([request])]).text(indented: false)
     // As JavaScript's encodeURIComponent
     let plain = CharacterSet(charactersIn: "!'()*-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~")
     return "f.req=\(body.addingPercentEncoding(withAllowedCharacters: plain) ?? "")&"
