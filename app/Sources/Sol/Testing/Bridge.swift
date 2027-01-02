@@ -259,6 +259,8 @@
         Task {
           // A translation the last test left behind can still fail: its error is that test's.
           await PanelManager.shared.model.translating?.value
+          // A look at the apps that still runs must not meet half of the new files.
+          await PanelManager.shared.model.loading?.value
           let late = self.errors
           self.errors = []
           E2E.opensAtLogin = false
