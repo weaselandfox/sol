@@ -3,11 +3,15 @@ import SwiftUI
 
 extension AppModel {
   /// Returns whether Sol handled the key; if not, it goes to the text field.
-  func press(_ key: KeyPress) -> Bool {
-    let (isRepeat, modifiers) = (key.phase == .repeat, key.modifiers)
-    if question != nil { return answerQuestion(key.key, isRepeat: isRepeat) }
+  func press(_ event: NSEvent) -> Bool {
+    guard let key = event.charactersIgnoringModifiers?.first.map({ KeyEquivalent($0) }) else { return false }
+    let (isRepeat, modifiers) = (event.isARepeat, event.modifierFlags)
+    if question != nil {
+      if modifiers.contains(.command), key == "q" { return false }
+      return answerQuestion(key, isRepeat: isRepeat)
+    }
 
-    switch key.key {
+    switch key {
     case .return:
       if !isRepeat { enter(modifiers) }
     case .escape:
@@ -25,14 +29,14 @@ extension AppModel {
       if !emoji.isEmpty { selected = (selected + 1) % emoji.count }
     case .rightArrow where screen == .translation: down()
     case .tab: form?.isInLink.toggle()
-    case .delete where modifiers.contains(.shift), .deleteForward where modifiers.contains(.shift):
+    case "\u{7F}" where modifiers.contains(.shift):  // ⌫; `.delete` is another character
       guard let link = selectedLink else { return false }
       ask("Delete \"\(link.name)\"") { self.delete(link) }
     case "e" where modifiers.contains(.command):
       guard let link = selectedLink else { return false }
       openForm(link)
     case "," where modifiers.contains(.command): go(to: .settings(.general))
-    default: return modifiers.contains(.command) && "123456789".contains(key.key.character)
+    default: return modifiers.contains(.command) && "123456789".contains(key.character)
     }
     return true
   }
@@ -108,7 +112,7 @@ extension AppModel {
     settings.mainShortcut = all[now + step]
   }
 
-  private func enter(_ modifiers: EventModifiers) {
+  private func enter(_ modifiers: NSEvent.ModifierFlags) {
     historyPosition = 0
     switch screen {
     case .search: enterInSearch(modifiers)
@@ -120,7 +124,7 @@ extension AppModel {
     }
   }
 
-  private func enterInSearch(_ modifiers: EventModifiers) {
+  private func enterInSearch(_ modifiers: NSEvent.ModifierFlags) {
     if isEmojiMode {  // every Enter is about the selected emoji, if any
       guard emoji.indices.contains(selected) else { return }
       memory.remember(query)
@@ -153,7 +157,7 @@ extension AppModel {
     settings.hasDismissedGettingStarted = true
   }
 
-  private func continueOnboarding(_ modifiers: EventModifiers) {
+  private func continueOnboarding(_ modifiers: NSEvent.ModifierFlags) {
     switch memory.onboarding {
     case .start: memory.onboarding = .shortcut
     case .shortcut where modifiers.contains(.shift):

@@ -18,7 +18,6 @@ struct OnboardingView: View {
       }
     }
     .animation(.easeInOut(duration: 0.25), value: model.memory.onboarding)
-    .takesKeys()
   }
 
   private func page(_ content: some View, @ViewBuilder footer: () -> some View) -> some View {

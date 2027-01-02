@@ -57,6 +57,11 @@ extension AppModel {
     GlobalShortcuts.register(items: settings.shortcuts.filter { !settings.disabled.contains($0.key) })
   }
 
+  func restoreShortcuts() {
+    settings.shortcuts = Shortcut.defaults
+    registerItemShortcuts()  // also if nothing changed: another app may have let go of one
+  }
+
   func pressShortcut(of id: String) {
     loadFilesIfChanged()
     updateScripts()

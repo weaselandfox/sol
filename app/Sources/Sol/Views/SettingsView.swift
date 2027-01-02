@@ -20,7 +20,6 @@ struct SettingsView: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-    .takesKeys()
     .overlay { if let state = model.recorder.state { RecorderView(state: state) } }
   }
 
@@ -375,7 +374,7 @@ private struct ItemsPage: View {
       HStack {
         PageTitle("Items")
         SmallButton("Restore defaults") {
-          model.ask("Restore Default Shortcuts") { model.settings.shortcuts = Shortcut.defaults }
+          model.ask("Restore Default Shortcuts", model.restoreShortcuts)
         }
       }
       .padding(.bottom, 8)

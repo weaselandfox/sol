@@ -32,6 +32,8 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
   static let columns = 7
 
   var screen = Screen.search
+  /// A field takes the keyboard each time Sol shows.
+  private(set) var isShown = false
   /// The row, tile or card that Enter uses.
   var selected = 0
   private(set) var query = ""
@@ -266,6 +268,7 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
   // MARK: The panel
 
   func didShow() {
+    isShown = true
     loadFilesIfChanged()
     access = Access(location: access.location)
     updateScripts()
@@ -282,6 +285,7 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
 
   /// A result stays for the next time; everything else starts anew.
   func didHide() {
+    isShown = false
     watchingScripts?.cancel()
     isCommandHeld = false
     question = nil  // Enter must not answer a question nobody sees

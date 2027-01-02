@@ -128,7 +128,6 @@ private struct DropdownMenu<Value: Hashable>: View {
   let choose: (Value) -> Void
   @State private var filter = ""
   @State private var hovered: Value?
-  @FocusState private var isFocused: Bool
   /// One that shows all its options at once needs no filter.
   private var hasFilter: Bool { options.count >= 7 }
 
@@ -141,11 +140,10 @@ private struct DropdownMenu<Value: Hashable>: View {
     VStack(spacing: 0) {
       if hasFilter {
         TextField("Search...", text: $filter).textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(.strong)
-          .focused($isFocused)
+          .takesKeyboard()
           .padding(.horizontal, 14)
           .frame(height: 36)
           .overlay(alignment: .bottom) { Rectangle().fill(.line).frame(height: 0.5) }
-          .onAppear { isFocused = true }
       }
       ScrollView {
         LazyVStack(spacing: 0) { ForEach(shown, id: \.value) { option($0.value, $0.label) } }.padding(4)

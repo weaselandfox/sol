@@ -41,7 +41,7 @@ final class SolApp: NSObject, NSApplicationDelegate {
         "Edit",
         [
           ("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"),
-          ("Cut", #selector(NSText.cut), "x"), ("Copy", #selector(NSText.copy), "c"),
+          ("Cut", #selector(NSText.cut), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
           ("Paste", #selector(NSText.paste), "v"), ("Select All", #selector(NSText.selectAll), "a"),
         ]))
     return menu

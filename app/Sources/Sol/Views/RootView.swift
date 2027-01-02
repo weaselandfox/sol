@@ -24,12 +24,6 @@ struct RootView: View {
     .overlay { if let question = model.question { QuestionView(model: model, question: question) } }
     .glass(cornerRadius: 24)
     .ignoresSafeArea()
-    .onKeyPress(phases: [.down, .repeat]) { key in
-      guard !PanelManager.shared.isComposing, model.press(key) else { return .ignored }
-      // The field must hold what the key put there before the next key types in it.
-      PanelManager.shared.drawNow()
-      return .handled
-    }
     .onModifierKeysChanged(mask: .command) { model.isCommandHeld = $1.contains(.command) }
     .onChange(of: model.height) { PanelManager.shared.place(height: model.height) }
   }
@@ -38,7 +32,6 @@ struct RootView: View {
 /// The field at the top of the search, the emoji picker and the translation.
 struct QueryField: View {
   let model: AppModel
-  @FocusState private var isFocused: Bool
 
   private var prompt: String {
     switch model.screen {
@@ -58,7 +51,7 @@ struct QueryField: View {
       .textFieldStyle(.plain)
       .font(.system(size: 22))
       .foregroundStyle(.strong)
-      .focused($isFocused)
+      .takesKeyboard(when: model.isShown)
       .accessibilityIdentifier(model.screen == .search ? "search-input" : "")
     }
     .padding(.horizontal, 24)
@@ -68,20 +61,6 @@ struct QueryField: View {
         Rectangle().fill(.strong.opacity(0.45)).frame(height: 1).padding(.horizontal, 24).transition(.opacity)
       }
     }
-    .onAppear { isFocused = true }
-  }
-}
-
-extension View {
-  /// For a screen without a field: it has the keyboard focus itself, or its keys would go nowhere.
-  func takesKeys() -> some View { modifier(KeyTaker()) }
-}
-
-private struct KeyTaker: ViewModifier {
-  @FocusState private var isFocused: Bool
-
-  func body(content: Content) -> some View {
-    content.focusable().focusEffectDisabled().focused($isFocused).onAppear { isFocused = true }
   }
 }
 

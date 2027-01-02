@@ -3,12 +3,14 @@ import SwiftUI
 
 /// Makes a quick link, or changes one.
 struct QuickLinkFormView: View {
-  @Bindable var model: AppModel
+  let model: AppModel
   @State private var isChoosingIcon = false
 
   var body: some View {
-    if let form = Binding($model.form) {
-      let isNew = form.wrappedValue.original == nil
+    if let shown = model.form {
+      // `Binding($model.form)` crashes when the form goes while its fields are still there.
+      let form = Binding { model.form ?? shown } set: { if model.form != nil { model.form = $0 } }
+      let isNew = shown.original == nil
       VStack(spacing: 0) {
         HStack(spacing: 8) {
           BackButton(action: model.leave)
@@ -21,7 +23,7 @@ struct QuickLinkFormView: View {
           if isChoosingIcon {
             IconPicker(form: form) { isChoosingIcon = false }
           } else {
-            Fields(form: form) { isChoosingIcon = true }
+            Fields(form: form, isShown: model.isShown) { isChoosingIcon = true }
           }
         }
         .padding(.horizontal, 24)
@@ -37,6 +39,7 @@ struct QuickLinkFormView: View {
 
 private struct Fields: View {
   @Binding var form: QuickLinkForm
+  let isShown: Bool
   let chooseIcon: () -> Void
   private enum Field { case name, link }
   @FocusState private var focused: Field?
@@ -54,14 +57,18 @@ private struct Fields: View {
         .accessibilityLabel("Choose an icon")
       }
       Row("Name") {
-        InputField(prompt: "My Quick Link", text: $form.name, id: "quick-link-name").focused($focused, equals: .name).frame(width: 440)
+        InputField(prompt: "My Quick Link", text: $form.name, id: "quick-link-name")
+          .focused($focused, equals: .name)
+          .takesKeyboard(when: isShown && !form.isInLink)
+          .frame(width: 440)
       }
       Row("Link") {
-        InputField(prompt: "https://google.com", text: $form.text, id: "quick-link-link").focused($focused, equals: .link).frame(width: 440)
+        InputField(prompt: "https://google.com", text: $form.text, id: "quick-link-link")
+          .focused($focused, equals: .link)
+          .takesKeyboard(when: isShown && form.isInLink)
+          .frame(width: 440)
       }
     }
-    .onAppear { focused = form.isInLink ? .link : .name }
-    .onChange(of: form.isInLink) { focused = form.isInLink ? .link : .name }
     .onChange(of: focused) { if let focused { form.isInLink = focused == .link } }
   }
 }
@@ -99,6 +106,5 @@ private struct IconPicker: View {
       .scrollIndicators(.never)
     }
     .buttonStyle(.plain)
-    .takesKeys()
   }
 }

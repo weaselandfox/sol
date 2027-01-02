@@ -106,7 +106,7 @@ extension AppModel {
   }
 
   /// Enter pastes the emoji, ⌘Enter copies it, ⌥Enter copies its shortcode.
-  func use(_ choice: EmojiChoice, _ modifiers: EventModifiers) {
+  func use(_ choice: EmojiChoice, _ modifiers: NSEvent.ModifierFlags) {
     guard let emoji = choice.emoji else { return }
     if modifiers.contains(.command) { return copy(choice.text, toast: "Copied") }
     if modifiers.contains(.option) {

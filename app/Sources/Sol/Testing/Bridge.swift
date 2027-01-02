@@ -373,7 +373,7 @@
         guard key.lowercased() == event.charactersIgnoringModifiers?.lowercased(), flags == pressed,
           let action = item.action
         else { continue }
-        return panel.firstResponder?.tryToPerform(action, with: item) ?? false
+        return panel.firstResponder?.tryToPerform(action, with: item) == true || NSApp.tryToPerform(action, with: item)
       }
       return false
     }

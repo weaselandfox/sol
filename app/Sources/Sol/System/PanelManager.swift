@@ -21,6 +21,7 @@ final class PanelManager: NSObject, NSWindowDelegate {
     super.init()
     panel.isMovableByWindowBackground = true
     panel.delegate = self
+    panel.onKey = { [unowned self] in model.press($0) }
     // SwiftUI's text field doesn't report what ⌘Z and ⇧⌘Z do to its text.
     for change in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
       NotificationCenter.default.addObserver(self, selector: #selector(takeOverText), name: change, object: nil)
@@ -62,11 +63,10 @@ final class PanelManager: NSObject, NSWindowDelegate {
     model.stop()
     model = AppModel()
     model.start()
+    if panel.isVisible { model.didShow() }
     await model.loadApps()
+    await model.loadBookmarks()
   }
-
-  /// The user is putting together a character, in Japanese say: the keys are the input method's then.
-  var isComposing: Bool { (panel.firstResponder as? NSTextInputClient)?.hasMarkedText() == true }
 
   func show() {
     place(height: model.height)
