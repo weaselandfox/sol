@@ -221,6 +221,17 @@ describe("keyboard navigation", () => {
 		await sol().expectGone("search-row-0");
 	});
 
+	test("⌘Z and ⇧⌘Z leave the results in step with the field", async () => {
+		await sol().type("note");
+		await sol().expectRow(0, { text: "Notes" });
+		for (const key of ["cmd+z", "cmd+shift+z"]) {
+			await sol().press(key);
+			await sol().settled();
+			const isEmpty = (await sol().textsOf("search-input"))?.[0] === "";
+			expect((await sol().textsOf("search-row-0")) === undefined).toBe(isEmpty);
+		}
+	});
+
 	test("Up in an empty list recalls the last query run", async () => {
 		await sol().type("qwxzv");
 		await sol().settled();

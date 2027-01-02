@@ -42,6 +42,15 @@ final class PanelManager {
     NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
       self?.handle(event) == true ? nil : event
     }
+    // SwiftUI's text field doesn't report what ⌘Z and ⇧⌘Z do to its text.
+    for change in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+      NotificationCenter.default.addObserver(self, selector: #selector(takeOverText), name: change, object: nil)
+    }
+  }
+
+  @objc private func takeOverText() {
+    guard let field = panel.firstResponder as? NSTextView, field.string != model.query else { return }
+    model.setQuery(field.string)
   }
 
   /// Everything as right after launch.
