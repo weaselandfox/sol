@@ -75,6 +75,7 @@ export const General = observer(() => {
 							{ label: "Google", value: "google" as const },
 							{ label: "DuckDuckGo", value: "duckduckgo" as const },
 							{ label: "Bing", value: "bing" as const },
+							{ label: "Perplexity", value: "perplexity" as const },
 							{ label: "Custom", value: "custom" as const },
 						]}
 					/>
