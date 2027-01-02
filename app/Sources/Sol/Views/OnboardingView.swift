@@ -52,18 +52,21 @@ struct OnboardingView: View {
     VStack(spacing: 0) {
       Text("Pick a global shortcut").font(.system(size: 14)).foregroundStyle(.quiet).padding(.bottom, 16)
       ForEach(Settings.MainShortcut.allCases, id: \.self) { shortcut in
-        HStack(spacing: 4) {
-          Text(shortcut.symbol).font(.system(size: 16, weight: .bold))
-          Text("then")
-          Text("Space").bold()
+        Button { model.settings.mainShortcut = shortcut } label: {
+          HStack(spacing: 4) {
+            Text(shortcut.symbol).font(.system(size: 16, weight: .bold))
+            Text("then")
+            Text("Space").bold()
+          }
+          .font(.system(size: 14))
+          .foregroundStyle(.strong)
+          .padding(.horizontal, 20)
+          .padding(.vertical, 10)
+          .selection(model.settings.mainShortcut == shortcut)
+          .contentShape(.rect)
         }
-        .font(.system(size: 14))
-        .foregroundStyle(.strong)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .selection(model.settings.mainShortcut == shortcut)
-        .contentShape(.rect)
-        .onTapGesture { model.settings.mainShortcut = shortcut }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(shortcut.symbol) then Space")
       }
       VStack(spacing: 8) {
         Text("Unbind the Spotlight shortcut via").foregroundStyle(.quiet)

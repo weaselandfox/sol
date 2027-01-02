@@ -141,6 +141,8 @@ left to watch:
   Use `.takesKeyboard(when:)`.
 
 **SwiftUI and AppKit**
+- **Anything to click outside a scroll view is a `Button`, not `onTapGesture`:** the window can be dragged by its
+  background, and on macOS 26 that takes the click. macOS 27 doesn't show it, so a test there proves nothing.
 - `onKeyPress` works only while something has SwiftUI's focus. Keys go through `AppModel.press`.
 - ⌫ arrives as `\u{7F}`; `KeyEquivalent.delete` is another character.
 - A text field doesn't report an undo to its binding (`PanelManager.takeOverText`).
@@ -175,6 +177,10 @@ CI is a backup: `check.sh` on your Mac is the full check, and GitHub's Macs are 
 
 A newer run on the same branch cancels the older one, on `main` too. A pull request that conflicts with
 `main` starts no run.
+
+The Macs run macOS 26, the oldest that Sol supports, and are several times slower than a developer's: both show
+what a fast Mac with a newer macOS hides. Before merging a larger change, run the whole suite there:
+`gh workflow run ci.yml --ref <branch>`.
 
 The OS smoke (`e2e/os/`, `scripts/e2e-os.sh`) drives a Debug build with System Events: the global hotkey,
 typing, losing the focus, pasting into TextEdit. The E2E build can't show those. It takes over the keyboard,

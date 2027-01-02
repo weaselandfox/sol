@@ -34,9 +34,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # For the Macs: the xcode-27 image (macOS 27, arm64) with the Xcode the fork is developed with: 27.3,
-  # the same build (27C47) as the maintainer's. The image's default is 27.1.
-  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  # For the Macs: macOS 26, the oldest that Sol runs on, as the developer's Mac has a newer one. Also, on
+  # 2027-01-02 no Mac of the xcode-27 image came free for an hour.
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
 jobs:
   checks:
@@ -72,7 +72,7 @@ jobs:
   suite:
     name: E2E suite
     if: github.repository == 'weaselandfox/sol' && github.event_name != 'pull_request'
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,7 +116,7 @@ jobs:
     if: >-
       github.repository == 'weaselandfox/sol' && !cancelled() && (github.event_name != 'pull_request' ||
       (needs.checks.result == 'success' && needs.checks.outputs.os-smoke == 'true'))
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

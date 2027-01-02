@@ -20,7 +20,7 @@ struct SettingsView: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-    .overlay { if let state = model.recorder.state { RecorderView(state: state).onTapGesture(perform: model.recorder.close) } }
+    .overlay { if let state = model.recorder.state { RecorderView(state: state, close: { model.recorder.close() }) } }
   }
 
   private var sidebar: some View {
@@ -74,6 +74,7 @@ private struct SidebarButton: View {
 
 private struct RecorderView: View {
   let state: ShortcutRecorder.State
+  let close: () -> Void
 
   private var texts: (String, String) {
     switch state {
@@ -94,6 +95,10 @@ private struct RecorderView: View {
     .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.sheetEdge) }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.black.opacity(0.4))
+    // A click anywhere closes it.
+    .overlay {
+      Button(action: close) { Color.clear.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Close")
+    }
   }
 }
 

@@ -67,6 +67,15 @@ describe("Settings → Items", () => {
 		expect((await sol().effects(mark)).map((effect) => effect.kind)).not.toContain("updateHotkeys");
 	});
 
+	test("a click closes the recorder", async () => {
+		await openItem("Safari");
+		await sol().click("item-shortcut");
+		await sol().waitForText(RECORDER);
+		await sol().click({ text: "Close" });
+		await recorderClosed();
+		await sol().expectElement("item-shortcut");
+	});
+
 	test("Escape closes the recorder and sets nothing", async () => {
 		await openItem("Safari");
 		const mark = await record("escape");

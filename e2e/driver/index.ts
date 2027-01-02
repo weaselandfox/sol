@@ -113,7 +113,7 @@ export function watchFrontmost(interval = 50) {
 	const sample = async () => {
 		const asn = (await new Response(Bun.spawn(["lsappinfo", "front"]).stdout).text()).trim();
 		const info = await new Response(Bun.spawn(["lsappinfo", "info", "-only", "pid", asn]).stdout).text();
-		const pid = Number(info.match(/\bpid\s*=\s*(\d+)/)?.[1]);
+		const pid = Number(info.match(/\bpid"?\s*=\s*(\d+)/)?.[1]);
 		if (pid) seen.add(pid);
 	};
 	const loop = (async () => {

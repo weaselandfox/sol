@@ -71,20 +71,22 @@ struct SearchView: View {
   }
 
   private var bar: some View {
-    HStack(spacing: 4) {
-      Text(
-        model.isMissingAccess
-          ? "Sol needs access to work fully" : "Seems you just installed Sol, check out the getting started"
-      )
-      .font(.system(size: 12)).foregroundStyle(.quiet).padding(.trailing, 4)
-      KeyCap(symbol: "⏎", isPrimary: !model.isMissingAccess)
+    Button(action: model.useBar) {
+      HStack(spacing: 4) {
+        Text(
+          model.isMissingAccess
+            ? "Sol needs access to work fully" : "Seems you just installed Sol, check out the getting started"
+        )
+        .font(.system(size: 12)).foregroundStyle(.quiet).padding(.trailing, 4)
+        KeyCap(symbol: "⏎", isPrimary: !model.isMissingAccess).accessibilityHidden(true)
+      }
+      .frame(maxWidth: .infinity, alignment: .trailing)
+      .padding(.horizontal, 24)
+      .padding(.bottom, 14)
+      .frame(height: Metrics.bar)
+      .contentShape(.rect)
     }
-    .frame(maxWidth: .infinity, alignment: .trailing)
-    .padding(.horizontal, 24)
-    .padding(.bottom, 14)
-    .frame(height: Metrics.bar)
-    .contentShape(.rect)
-    .onTapGesture { model.useBar() }
+    .buttonStyle(.plain)
     .group("access-bar")
   }
 }

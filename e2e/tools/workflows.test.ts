@@ -28,7 +28,7 @@ describe("the CI workflow", () => {
 		expect(flow.permissions).toEqual({ contents: "read" });
 		expect(JSON.stringify(flow)).not.toMatch(/\bsecrets\b|github\.token/); // parsed: no comments
 		for (const [name, job] of jobs) {
-			expect([name, job["runs-on"]]).toEqual([name, expect.stringMatching(/^(ubuntu-latest|xcode-27)$/)]);
+			expect([name, job["runs-on"]]).toEqual([name, expect.stringMatching(/^(ubuntu-latest|macos-26)$/)]);
 			expect(job["timeout-minutes"]).toBeGreaterThan(0);
 		}
 	});
