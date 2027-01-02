@@ -9,7 +9,7 @@ enum PreferredScreen {
   let baseSize = NSSize(width: 700, height: 450)
   public var preferredScreen: PreferredScreen = .frontmost
   private let mainWindow: Panel = Panel(contentRect: .zero)
-  private var rootView: NSView?
+  private(set) var rootView: NSView?
   private let screenDetector = ScreenDetector()
 
   @objc static public let shared = PanelManager()

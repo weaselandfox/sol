@@ -8,7 +8,7 @@
   // user could observe: the view tree, the clipboard and recorded side effects.
   final class E2EBridge {
     static let shared = E2EBridge()
-    static let protocolVersion = 9
+    static let protocolVersion = 10
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.weaselandfox.sol.e2e.bridge")
@@ -331,6 +331,14 @@
     private let busyLogicAfterInput =
       Int(ProcessInfo.processInfo.environment["SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS"] ?? "") ?? 0
 
+    /// Knob for tests of what a busy app does, read at launch: after `key`, `type` and `hotkey`,
+    /// keeps resizing React's root view for this many milliseconds, so native commits layouts all
+    /// that time, as it does once after each new height of the window. React's own commit then
+    /// always meets one from the main thread and has to try again. The main run loop doesn't go
+    /// idle meanwhile, as with SOL_E2E_BUSY_AFTER_INPUT_MS.
+    private let resizeAfterInput =
+      (Double(ProcessInfo.processInfo.environment["SOL_E2E_RESIZE_AFTER_INPUT_MS"] ?? "") ?? 0) / 1000
+
     /// Knobs for trying out the deadline (no test sets them now), read at launch: block the main thread (it runs
     /// nothing at all, unlike with SOL_E2E_BUSY_AFTER_INPUT_MS) for this many milliseconds,
     /// after each `key` and `type`, or while each waits for the app to catch up, once JS has
@@ -362,15 +370,19 @@
 
     private final class BusyLoop {
       let until: Double
+      let each: () -> Void
       var source: CFRunLoopSource?
-      init(until: Double) { self.until = until }
+      init(until: Double, each: @escaping () -> Void) {
+        self.until = until
+        self.each = each
+      }
     }
 
     /// Keeps a run loop source signalled until `seconds` from now: the main run loop keeps
-    /// handling its queue and timers but never reaches "about to wait".
-    private func keepMainLoopBusy(_ seconds: Double) {
+    /// handling its queue and timers but never reaches "about to wait". `each` runs every round.
+    private func keepMainLoopBusy(_ seconds: Double, each: @escaping () -> Void = {}) {
       guard seconds > 0 else { return }
-      let busy = BusyLoop(until: now() + seconds)
+      let busy = BusyLoop(until: now() + seconds, each: each)
       var context = CFRunLoopSourceContext(
         version: 0, info: Unmanaged.passRetained(busy).toOpaque(), retain: nil, release: nil,
         copyDescription: nil, equal: nil, hash: nil, schedule: nil, cancel: nil,
@@ -378,6 +390,7 @@
           guard let info else { return }
           let busy = Unmanaged<BusyLoop>.fromOpaque(info).takeUnretainedValue()
           guard let source = busy.source else { return }
+          busy.each()
           if ProcessInfo.processInfo.systemUptime < busy.until {
             CFRunLoopSourceSignal(source)
             CFRunLoopWakeUp(CFRunLoopGetMain())
@@ -392,6 +405,18 @@
       CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
       CFRunLoopSourceSignal(source)
       CFRunLoopWakeUp(CFRunLoopGetMain())
+    }
+
+    /// The resize knob: makes the root view one point higher and as high as the window again.
+    private func keepResizing() {
+      guard resizeAfterInput > 0, let root = PanelManager.shared.rootView else { return }
+      keepMainLoopBusy(resizeAfterInput) {
+        let size = root.frame.size
+        for height in [size.height + 1, size.height] {
+          root.setFrameSize(NSSize(width: size.width, height: height))
+          root.layoutSubtreeIfNeeded()
+        }
+      }
     }
 
     /// From React Native's module queue.
@@ -499,6 +524,7 @@
             if case .success = result {
               self.keepMainLoopBusy(self.busyAfterInput)
               self.keepJSBusy(self.busyLogicAfterInput)
+              self.keepResizing()
               if self.blockAfterInput > 0 {
                 DispatchQueue.main.async { Thread.sleep(forTimeInterval: self.blockAfterInput) }
               }
@@ -518,6 +544,7 @@
             throw BridgeError(description: "no global shortcut registered for \(item)")
           }
           SolEmitter.sharedInstance.onHotkey(id: item)
+          self.keepResizing()
         }, done)
       case "clock":
         var args: [String: Any] = [:]
@@ -641,15 +668,22 @@
     // MARK: Settled
 
     /// JS has received the UI events queued so far (typed text: askJS sends only once Fabric
-    /// has passed them on), JS reactions ran and React committed (src/testing/), then the main
-    /// queue drained, so Fabric has mounted what JS committed.
+    /// has passed them on), JS reactions ran and React committed (src/testing/). `caughtUp` then
+    /// goes to JS after the onLayout events of that commit, which take the same road as typed
+    /// text, so the height Sol gives its window in onLayout is on the main queue before the answer
+    /// is. Last the main queue drained, so Fabric has mounted what JS committed and the window has
+    /// its height. What React renders because of an onLayout isn't waited for. Both requests share
+    /// the 5 s the driver counts on (`show` in e2e/driver/index.ts).
     private func settle(_ done: @escaping (Result<Any, Error>) -> Void) {
-      askJS("settled") { result in
+      let deadline = now() + 5
+      askJS("settled", timeout: 5) { result in
         switch result {
         case .failure(let error):
           done(.failure(error))
         case .success:
-          DispatchQueue.main.async { done(.success([:])) }
+          self.askJS("caughtUp", timeout: max(0.1, deadline - self.now())) { layouts in
+            DispatchQueue.main.async { done(layouts.map { _ in [:] as Any }) }
+          }
         }
       }
     }

@@ -81,9 +81,10 @@ describe("calculator", () => {
 
 **Waiting**
 - Never sleep. `expect…` and `waitFor…` poll for 2 s. `settled()` returns once everything sent before it is
-  handled and on screen; after it, `textsOf`, `tree` and `clipboard` can be read directly.
+  handled and on screen, and the window has the height that goes with it; after it, `textsOf`, `tree`,
+  `clipboard` and `screenshot` can be read directly.
 - `settled` doesn't wait for a native promise (the app scan, a script), a network answer, a timer, a file
-  watcher, or views that still move. Wait for what those show.
+  watcher, views that still move, or what React draws in answer to an `onLayout`. Wait for what those show.
 - Don't wait for something to stay away. Wait for what comes instead, or `settled()`, then check.
 - Effects come from several threads: a toast can be recorded after the hide that follows it. Expect both.
 - After opening a screen, wait for something on it before typing: the field may not have the focus yet.
@@ -120,6 +121,7 @@ knobs make it certain, through `setupSol(fixture, { env })`:
 |---|---|
 | `SOL_E2E_BUSY_AFTER_INPUT_MS` | the main thread busy after each input: typed text reaches JS late |
 | `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS` | the JS thread busy: everything waits in its queue |
+| `SOL_E2E_RESIZE_AFTER_INPUT_MS` | native commit layouts all the time after each input: React's commits meet one |
 | `SOL_E2E_INPUT_AT_ONCE` | input act when it arrives, as a user's does: for races in Sol itself |
 
 A test of a race passes for nothing when the race isn't there. Check that it was: `logicWaits` in the reply
@@ -168,6 +170,11 @@ second time for that. **Still exposed** while JS is busy with the hide:
 - by reading, not seen: the hotkey between a hide and the panel's own second hide shows Sol and hides it again.
 
 **React Native**
+- A React commit that meets a commit from the main thread is refused and tried again, with its nodes
+  laid out already: React Native then calls no `onLayout` for them. Each new height of the window causes such
+  a main-thread commit about 2 ms later, so what Sol drew just then could leave the window at its old height
+  until something else was drawn. Our patch of `ShadowTree.cpp` sends the events of the refused commit;
+  `search.test.ts` has the test. React Native's `main` had the same gap on 2027-01-02.
 - Animate on the native driver only. The JS driver calls `setNativeProps` for every frame, which races the
   main thread's layout in React Native 0.81 and crashed Sol once in 2,000 to 3,000 tests. `LoadingBar` did.
 - NativeWind drops the `ref` of a `TextInput`; `components/Input.tsx` works around it.

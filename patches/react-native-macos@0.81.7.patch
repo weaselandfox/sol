@@ -283,3 +283,23 @@ index 8c8a225eaa98ac3efe5f3194d53560c68c21a052..7ec1cd2ffef0b2aa68d18bc17fec78f8
  
      auto attachments = BaseTextShadowNode::Attachments{};
      BaseTextShadowNode::buildAttributedString(
+diff --git a/ReactCommon/react/renderer/mounting/ShadowTree.cpp b/ReactCommon/react/renderer/mounting/ShadowTree.cpp
+index 483a191..3a178f3 100644
+--- a/ReactCommon/react/renderer/mounting/ShadowTree.cpp
++++ b/ReactCommon/react/renderer/mounting/ShadowTree.cpp
+@@ -333,6 +333,15 @@ CommitStatus ShadowTree::tryCommit(
+     UniqueLock lock = uniqueCommitLock();
+ 
+     if (currentRevision_.number != oldRevision.number) {
++      // [Sol] Another thread committed meanwhile. React commits the same nodes
++      // again, already laid out now, so that attempt finds nothing to lay out and
++      // their onLayout would never be called. Events queued here reach JS after
++      // that attempt: React commits on the JS thread. If it lays a node out anew,
++      // that layout replaces this one (BaseViewEventEmitter::onLayout).
++      if (commitOptions.source == CommitSource::React) {
++        std::visit([](auto& held) { held.unlock(); }, lock);
++        emitLayoutEvents(affectedLayoutableNodes);
++      }
+       return CommitStatus::Failed;
+     }
+ 
