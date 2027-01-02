@@ -1,13 +1,10 @@
-// `settled` waits for the input the app has received even while the main thread is too busy
-// to pass it on to JS (docs/fork/testing.md, "Races and traps in the app"). This app runs with the E2E
-// build's knob SOL_E2E_BUSY_AFTER_INPUT_MS: after each key or typed text its main run loop
-// stays busy that long, as under heavy load, so React Native holds the text field's change
-// events back. Reading straight after `settled` must still show the typed text's result, and
-// a key pressed after typed text must act on that text. A second app runs with
-// SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: after each key or typed text its JS thread stays busy
-// that long, so what reaches JS meanwhile waits in its queue: hiding and
-// showing the panel must keep their order with the text typed before and after. What Sol itself
-// does with input that doesn't wait: characterization/reopen.test.ts.
+// `settled` waits for the input the app has received, also while the app is too busy to handle it
+// (docs/fork/testing.md). This app runs with the E2E build's knob SOL_E2E_BUSY_AFTER_INPUT_MS: after each key
+// or typed text its main run loop stays busy that long, as under heavy load. Reading straight after `settled`
+// must still show the typed text's result, and a key pressed after typed text must act on that text. A second
+// app runs with SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS: after each key or typed text its main thread is blocked that
+// long, so what comes in meanwhile waits: hiding and showing the panel must keep their order with the text typed
+// before and after. What Sol itself does with input that doesn't wait: characterization/reopen.test.ts.
 
 import { describe, expect, test } from "bun:test";
 import { setupSol } from "./driver";

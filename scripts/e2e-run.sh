@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the e2e tests against the app of ./scripts/e2e-build.sh: files side by side, each one's tests in
+# Runs the e2e tests against the app of ./scripts/build.sh e2e: files side by side, each one's tests in
 # random order (the seed is printed). Failures leave artifacts in build/e2e-artifacts/<run>/.
 # Usage: ./scripts/e2e-run.sh [options] [bun test arguments: files, -t <pattern>]
 #   ./scripts/e2e-run.sh                       # the whole suite

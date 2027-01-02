@@ -30,8 +30,8 @@ const refusal = osSmokeRefusal();
 if (refusal) throw new Error(refusal);
 
 const REPO = resolve(import.meta.dir, "../..");
-/** The build under test: the Debug app with its JS bundled (scripts/e2e-os.sh build). */
-export const SOL_APP = process.env.SOL_OS_APP ?? join(REPO, "build/Build/Products/Debug/sol-debug.app");
+/** The build under test: the debug app (scripts/e2e-os.sh build). */
+export const SOL_APP = process.env.SOL_OS_APP ?? join(REPO, "build/debug/sol-debug.app");
 export const SOL_BUNDLE_ID = "com.ospfranco.sol.debug";
 /** Where every Sol build keeps its settings; seeded on the runner, never touched elsewhere. */
 const CONFIG_ROOT = join(homedir(), ".config", "sol");
@@ -256,7 +256,7 @@ export async function openTextEdit(): Promise<void> {
 /**
  * Seeds ~/.config/sol, launches Sol in the background, as a login item would, and waits until it
  * has loaded its settings and registered its hotkeys: it writes state.json right after
- * (`ui.store` hydrate → persist). Replaces a config root only if the OS smoke seeded it (an
+ * (`AppModel.loadFiles`). Replaces a config root only if the OS smoke seeded it (an
  * earlier pass of `--rerun-each`); any other one is refused.
  */
 export async function launchSol(): Promise<void> {

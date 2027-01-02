@@ -8,14 +8,13 @@
 # Usage (CI, in this order):
 #   scripts/e2e-os.sh check-guard   proves the guard: with the runner's variables unset, the
 #                                   smoke skips and its helpers refuse, and no OS tool is called
-#   scripts/e2e-os.sh build         Debug build with the JS bundled, signed ad hoc
+#   scripts/e2e-os.sh build         Debug build, signed ad hoc
 #   scripts/e2e-os.sh grant         Accessibility, Post Event, Input Monitoring for that build
 #   scripts/e2e-os.sh test [N [random]]   bun test e2e/os, each pass N times (--rerun-each),
 #                                   in random order with a printed seed if "random"
 #   scripts/e2e-os.sh artifacts     screenshot, Sol's log, crash reports into build/ci-artifacts/os
 set -u
 cd "$(dirname "$0")/.."
-export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
 # OS-SMOKE-GUARD: all three, as only a GitHub-hosted runner sets them (same check in e2e/driver/os.ts).
 # A skip exits 0 on a developer's machine, but fails inside GitHub Actions (a self-hosted runner,
@@ -27,7 +26,7 @@ if [ "${CI:-}" != "true" ] || [ "${GITHUB_ACTIONS:-}" != "true" ] || [ "${RUNNER
   exit 0
 fi
 
-APP=build/Build/Products/Debug/sol-debug.app
+APP=build/debug/sol-debug.app
 BUNDLE_ID=com.ospfranco.sol.debug
 ARTIFACTS=build/ci-artifacts/os
 
@@ -68,31 +67,8 @@ check_guard() {
 }
 
 build() {
-  mkdir -p build
-  log=build/os-build.log
-  # As scripts/run-debug.sh, without Metro or the Apple team: CI has no signing certificate,
-  # so sign ad hoc as the E2E configuration does. An xcconfig, because the target sets the
-  # identity per SDK too, which the command line can't override. Compilation caching as in the
-  # E2E build (ci.yml).
-  xcconfig=build/os-signing.xcconfig
-  cat >"$xcconfig" <<'XCCONFIG'
-CODE_SIGN_IDENTITY = -
-CODE_SIGN_IDENTITY[sdk=macosx*] = -
-CODE_SIGN_STYLE = Manual
-DEVELOPMENT_TEAM =
-PROVISIONING_PROFILE_SPECIFIER =
-ENABLE_HARDENED_RUNTIME = NO
-COMPILATION_CACHE_ENABLE_CACHING = YES
-XCCONFIG
-  if xcodebuild -workspace macos/sol.xcworkspace -scheme debug -configuration Debug -derivedDataPath build \
-      -xcconfig "$xcconfig" build >"$log" 2>&1; then
-    echo "DEBUG BUILD SUCCEEDED: $APP"
-    codesign -dv "$APP" 2>&1 | grep -E "^(Identifier|Signature|TeamIdentifier)"
-  else
-    grep -E "error:" "$log" | grep -v "CoreSimulator\|CoreDevice" | sort -u | head -20
-    echo "DEBUG BUILD FAILED (full log: $log)"
-    exit 1
-  fi
+  ./scripts/build.sh debug || exit 1  # ad hoc: a runner has no certificate to sign with
+  codesign -dv "$APP" 2>&1 | grep -E "^(Identifier|Signature|TeamIdentifier)"
 }
 
 grant() {
@@ -126,7 +102,7 @@ artifacts() {
   log show --last 15m --style compact --predicate 'process == "sol-debug"' >"$ARTIFACTS/sol-debug.log" 2>&1 || true
   cp ~/Library/Logs/DiagnosticReports/sol* "$ARTIFACTS/" 2>/dev/null || true
   cp -R ~/.config/sol "$ARTIFACTS/config" 2>/dev/null || true
-  cp build/os-build.log "$ARTIFACTS/" 2>/dev/null || true
+  cp build/debug.log "$ARTIFACTS/" 2>/dev/null || true
 }
 
 run_tests() { # run_tests <passes> [random]

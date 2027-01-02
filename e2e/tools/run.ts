@@ -132,7 +132,7 @@ function pruneOldRuns() {
 
 /** Whether the app in build/ is built from the sources as they are (scripts/e2e-sources.sh). */
 function appIsCurrent(): boolean {
-	const built = join(REPO, "build/Build/Products/E2E/sources");
+	const built = join(REPO, "build/e2e/sources");
 	const now = Bun.spawnSync([join(REPO, "scripts/e2e-sources.sh")]).stdout.toString();
 	return existsSync(built) && readFileSync(built, "utf8") === now;
 }
@@ -148,7 +148,7 @@ export async function main(argv: string[]): Promise<number> {
 	// An app named by $SOL_E2E_APP is the caller's own choice.
 	const old = !process.env.SOL_E2E_APP && !appIsCurrent();
 	if (old && !options.oldApp) {
-		console.error("e2e-run: the E2E app isn't built from these sources: run ./scripts/e2e-build.sh first (--old-app tests it as it is)");
+		console.error("e2e-run: the E2E app isn't built from these sources: run ./scripts/build.sh e2e first (--old-app tests it as it is)");
 		return 2;
 	}
 	const removed = sweepRoots();

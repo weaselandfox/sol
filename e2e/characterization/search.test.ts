@@ -1,5 +1,5 @@
 // Characterization: app search and launch, keyboard navigation and the
-// web-search fallback, as Sol behaves today, bugs included (each marked "Today:"). More on matching and ranking: src/lib/searchRanking.test.js. The
+// web-search fallback, as Sol behaves today, bugs included (each marked "Today:"). More on matching and ranking: app/Tests/SolCoreTests/SearchTests.swift. The
 // web-search row a query without results shows: web-search-row.test.ts.
 
 import { describe, expect, test } from "bun:test";
@@ -420,10 +420,8 @@ describe("the height of the window", () => {
 	});
 });
 
-// Each new height of the window makes native lay Sol out once more, on another thread than React. What
-// React drew at that moment lost its onLayout, which is what sets the height (the fix is in
-// patches/react-native-macos). Here native does so all the time for RESIZING_MS after each input.
-describe("the height of the window while native is laying out too", () => {
+// Here the window lays itself out all the time for RESIZING_MS after each input.
+describe("the height of the window while it lays itself out", () => {
 	const RESIZING_MS = 500;
 	const busy = setupSol(
 		{ config: { shortcuts: { empty_trash: "command+option+3" } } },
@@ -435,7 +433,7 @@ describe("the height of the window while native is laying out too", () => {
 		expect(await height(busy())).toBe(FIELD_AND_FOOTER + ROW);
 		await busy().hotkey("empty_trash");
 		await busy().waitForText("Clear Trash");
-		// Not vacuous: native was still at it when the question had been drawn.
+		// Not vacuous: it was still at it when the question had been drawn.
 		expect(await busy().settled()).toBeGreaterThanOrEqual(50);
 		expect(await height(busy())).toBe(FULL);
 	});

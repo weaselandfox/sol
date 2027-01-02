@@ -16,7 +16,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 2
 logs=build/sabotage
-app=build/Build/Products/E2E/sol-e2e.app
+app=build/e2e/sol-e2e.app
 applied=""
 built=0
 
@@ -65,7 +65,7 @@ rm -rf "$logs"
 mkdir -p "$logs"
 echo "== without a patch"
 built=1
-./scripts/e2e-build.sh || die "the build without a patch failed"
+./scripts/build.sh e2e || die "the build without a patch failed"
 suite unpatched || die "the suite without a patch isn't green: $logs/unpatched.test.log"
 grep '^e2e run' "$logs/unpatched.test.log"
 
@@ -79,7 +79,7 @@ for patch in "$@"; do
   if ! git apply "$patch"; then
     applied=""   # git apply changes all or nothing
     result="ERROR: doesn't apply"
-  elif ! ./scripts/e2e-build.sh; then
+  elif ! ./scripts/build.sh e2e; then
     result="ERROR: doesn't build"
   else
     restore || die "could not restore the sources after $name"

@@ -3,7 +3,6 @@
 # Usage (from the worktree): ./scripts/worktree-setup.sh
 set -e
 cd "$(dirname "$0")/.."
-export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
 ./scripts/setup.sh
 
@@ -15,11 +14,5 @@ fi
 
 bun install --frozen-lockfile >/dev/null
 echo "bun install: ok"
-
-(cd macos && pod install >/dev/null)
-# Another CocoaPods version rewrites the COCOAPODS line: keep the committed lock, sync the manifest.
-if ! git diff --quiet -- macos/Podfile.lock; then
-  git checkout -- macos/Podfile.lock
-fi
-cp macos/Podfile.lock macos/Pods/Manifest.lock
-echo "pod install: ok"
+(cd app && swift package resolve >/dev/null)
+echo "swift package resolve: ok"
