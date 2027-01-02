@@ -25,8 +25,8 @@ index.js -> src/app.tsx -> StoreProvider(root) -> containers/root.container.tsx 
   `Info.plist`), but **bridgeless off** (`bridgelessEnabled()` in `AppDelegate.swift`): installing the JSI
   functions relies on the old `RCTCxxBridge` (`install` in `SolNative.mm`). Hermes is on. Bun applies the
   patches in `patches/` (`patchedDependencies` in `package.json`): for react-native-macos (text input,
-  appearance, the animated scroll view, and a rare crash while the debugger is set up in Debug and E2E
-  builds) and for react-native-restart-newarch (macOS support).
+  appearance, the animated scroll view, lost `onLayout` events, and a rare crash while the debugger is set up
+  in Debug and E2E builds) and for react-native-restart-newarch (macOS support).
 - **Native start.** `AppDelegate` starts React Native with an `RCTReactNativeFactory`, puts the root view in
   the `Panel` (`PanelManager.setRootView`) and shows it. The app is `LSUIElement`: no Dock icon.
 - **JS start.** `index.js` registers `App` (`src/app.tsx`). `src/store.ts` builds the root store when it is

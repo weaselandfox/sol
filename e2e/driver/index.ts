@@ -25,7 +25,7 @@ import { rootPrefix } from "./sweep";
 const REPO = resolve(import.meta.dir, "../..");
 const DEFAULT_APP = join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
 const FIXTURES = resolve(import.meta.dir, "../fixtures");
-const PROTOCOL = 9;
+const PROTOCOL = 10;
 /** A file to append each command's round trip to (`{"cmd", "ms"}` per line), for timing tables. */
 const TIMINGS = process.env.SOL_E2E_TIMINGS;
 /** Default time a wait polls before it fails. */
@@ -419,7 +419,7 @@ export class Sol {
 		return result.ms;
 	}
 
-	/** Waits until the app has handled what it was sent and rendered the result. */
+	/** Waits until the app has handled what it was sent and rendered the result, in a window of its height. */
 	async settled(): Promise<number> {
 		return ((await this.send("settled")) as { ms: number }).ms;
 	}

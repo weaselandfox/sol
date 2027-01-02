@@ -1,6 +1,6 @@
 # Sol test protocol
 
-**Version 9.** The contract between the e2e tests and any implementation of
+**Version 10.** The contract between the e2e tests and any implementation of
 Sol. The tests in `e2e/` drive Sol only through this protocol (via `e2e/driver/`), so a
 rewrite (for example a native Swift app) passes the same suite by implementing it. Spec:
 [`docs/fork/specs/00-e2e-test-suite.md`](../docs/fork/specs/00-e2e-test-suite.md).
@@ -33,6 +33,9 @@ input that arrives before it has caught up.
 Version 9 adds `hotkey`, `repeat` for `key`, `logicWaits` in the replies to input with `SOL_E2E_INPUT_AT_ONCE`, and
 hands `key` to a shortcut recording while there is one.
 
+Version 10 adds the launch knob `SOL_E2E_RESIZE_AFTER_INPUT_MS`, and `settled` also waits for the
+window's height.
+
 ## Launching
 
 The implementation is an app binary started directly (not through `open`, so several run at
@@ -48,6 +51,7 @@ once) with these arguments:
 | `-SolAppearance light\|dark` | Pinned appearance; default `light`. The system's appearance changes don't reach the app. |
 | env `SOL_E2E_BUSY_AFTER_INPUT_MS` | Optional, for tests of what a busy app does (`e2e/settled.test.ts`, `reopen.test.ts`); default `0`. After each `key` and `type`, the app holds that input back from its logic for this many milliseconds, as a busy main thread does under load. Everything that waits for input must still wait for it, and input must keep its order (see *Settled*): `settled` then takes at least about that long. |
 | env `SOL_E2E_BUSY_LOGIC_AFTER_INPUT_MS` | Optional, likewise; default `0`. After each `key` and `type`, the app's logic is kept busy for this many milliseconds, as under load: what reaches it meanwhile waits. Input, `show` and `hide` must still keep their order (see *Settled*). |
+| env `SOL_E2E_RESIZE_AFTER_INPUT_MS` | Optional, likewise (`search.test.ts`); default `0`. After each `key`, `type` and `hotkey`, the app lays out its window's content over and over for this many milliseconds, so what its logic draws meanwhile meets a layout from outside it, as it can right after the window gets a new height. Input is held back that long too, as with `SOL_E2E_BUSY_AFTER_INPUT_MS`. The window must still get the height of what it shows. |
 | env `SOL_E2E_INPUT_DEADLINE_MS` | Optional, for trying out the deadline (no test sets it now); default `4000`. How long `key`, `type`, `show`, `hide` and `hotkey` wait for the app to catch up before they fail, counted from their arrival (see *Settled*). |
 | env `SOL_E2E_BLOCK_AFTER_INPUT_MS` | Optional, likewise; default `0`. After each `key` and `type` has been delivered, the main thread is blocked for this many milliseconds: it runs nothing, the bridge's own work on it included. The deadline must hold all the same (see *Settled*). |
 | env `SOL_E2E_BLOCK_BEFORE_INPUT_MS` | Optional, likewise. The main thread is blocked that long while each `key` and `type` waits for the app to catch up, once the app's logic has been asked. |
@@ -162,7 +166,8 @@ failed; each step has its own time limit, about 15 s in all.
 
 `settled` replies once everything the app received before it has been handled and is on
 screen: the app's state reactions have run, the UI has rendered and committed, and the
-main thread has drained, so `tree` shows the result. "Received" includes input the UI
+main thread has drained, so `tree` shows the result, in a window of the height that goes with
+it (Sol sets that in an `onLayout`, which Fabric hands over as it does typed text, below). "Received" includes input the UI
 framework still holds: text typed with `type` or `key` counts from the moment that command
 replies, even if the framework hands it to the app's logic later. (React Native's Fabric
 queues a text field's change events and passes them to JS only when the main run loop is
@@ -211,7 +216,7 @@ Two things `settled` (and `reset`, which uses it) does not wait for:
 - **Layout after the commit.** An animation, or a layout that moves views after the
   rendered commit (a dropdown opening, a row sliding in), may still be running. `tree`
   shows where things are now; `click` retries for up to a second while its element is
-  covered.
+  covered. Nor is what React draws in answer to an `onLayout`.
 
 ### Test errors
 

@@ -3,7 +3,7 @@
 // web-search row a query without results shows: web-search-row.test.ts.
 
 import { describe, expect, test } from "bun:test";
-import { setupSol } from "../driver";
+import { type Sol, setupSol } from "../driver";
 
 const sol = setupSol();
 
@@ -368,33 +368,33 @@ describe("web-search fallback", () => {
 	});
 });
 
+const [ROW, FIELD_AND_FOOTER, FULL] = [48, 114, 450];
+
+/** In points: the screenshot is as wide as the window, which is 700. */
+async function height(app: Sol) {
+	await app.settled();
+	const shot = await app.screenshot();
+	return (shot.height * 700) / shot.width;
+}
+
 describe("the height of the window", () => {
-	const [ROW, FIELD_AND_FOOTER, FULL] = [48, 114, 450];
-
-	/** In points: the screenshot is as wide as the window, which is 700. */
-	async function height() {
-		await sol().settled();
-		const shot = await sol().screenshot();
-		return (shot.height * 700) / shot.width;
-	}
-
 	test("follows the results, up to seven rows; an answer is as high as two", async () => {
 		await search("qwxzv"); // one row, which offers the web search
-		expect(await height()).toBe(FIELD_AND_FOOTER + ROW);
+		expect(await height(sol())).toBe(FIELD_AND_FOOTER + ROW);
 		await search("2+2");
-		expect(await height()).toBe(FIELD_AND_FOOTER + 2 * ROW);
+		expect(await height(sol())).toBe(FIELD_AND_FOOTER + 2 * ROW);
 		await search("151.101.193.140"); // Open URL, then the number it also is
 		await sol().expectRow(0, { text: "Open URL" });
 		await sol().expectElement("search-temporary-result");
 		await sol().expectGone("search-row-2");
-		expect(await height()).toBe(FIELD_AND_FOOTER + 3 * ROW);
+		expect(await height(sol())).toBe(FIELD_AND_FOOTER + 3 * ROW);
 		await search(":train2");
 		await sol().expectRow(0, { text: ":train2:" });
 		await sol().expectGone("search-row-1");
-		expect(await height()).toBe(FIELD_AND_FOOTER + ROW);
+		expect(await height(sol())).toBe(FIELD_AND_FOOTER + ROW);
 		await search("s");
 		await sol().expectElement("search-row-6");
-		expect(await height()).toBe(FULL);
+		expect(await height(sol())).toBe(FULL);
 	});
 
 	test("is full while a question shows", async () => {
@@ -402,9 +402,30 @@ describe("the height of the window", () => {
 		await search("qwxzv");
 		await sol().hotkey("empty_trash");
 		await sol().waitForText("Clear Trash");
-		expect(await height()).toBe(FULL);
+		expect(await height(sol())).toBe(FULL);
 		await sol().press("escape");
 		await sol().settled();
-		expect(await height()).toBe(FIELD_AND_FOOTER + ROW);
+		expect(await height(sol())).toBe(FIELD_AND_FOOTER + ROW);
+	});
+});
+
+// Each new height of the window makes native lay Sol out once more, on another thread than React. What
+// React drew at that moment lost its onLayout, which is what sets the height (the fix is in
+// patches/react-native-macos). Here native does so all the time for RESIZING_MS after each input.
+describe("the height of the window while native is laying out too", () => {
+	const RESIZING_MS = 200;
+	const busy = setupSol(
+		{ config: { shortcuts: { empty_trash: "command+option+3" } } },
+		{ env: { SOL_E2E_RESIZE_AFTER_INPUT_MS: String(RESIZING_MS) } },
+	);
+
+	test("is full while a question shows", async () => {
+		await busy().type("qwxzv");
+		expect(await height(busy())).toBe(FIELD_AND_FOOTER + ROW);
+		await busy().hotkey("empty_trash");
+		await busy().waitForText("Clear Trash");
+		// Not vacuous: native was still at it when the question had been drawn.
+		expect(await busy().settled()).toBeGreaterThanOrEqual(RESIZING_MS / 4);
+		expect(await height(busy())).toBe(FULL);
 	});
 });
