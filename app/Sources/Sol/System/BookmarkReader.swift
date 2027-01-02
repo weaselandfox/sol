@@ -14,23 +14,8 @@ nonisolated struct ListedBookmark: Equatable, Sendable {
 /// it changed.
 actor BookmarkReader {
   private struct Known {
-    let stamp: Stamp?
+    let stamp: FileStamp?
     let bookmarks: [Bookmark]
-  }
-
-  private struct Stamp: Equatable {
-    let file: ino_t
-    let size: off_t
-    let seconds: Int
-    let nanoseconds: Int
-
-    /// Take it before reading the file, so a change in between counts as one.
-    init?(_ path: String) {
-      var file = stat()
-      guard stat(path, &file) == 0 else { return nil }
-      (self.file, size) = (file.st_ino, file.st_size)
-      (seconds, nanoseconds) = (file.st_mtimespec.tv_sec, file.st_mtimespec.tv_nsec)
-    }
   }
 
   private var known: [Browser: Known] = [:]
@@ -53,7 +38,7 @@ actor BookmarkReader {
   func read() -> [ListedBookmark] {
     for browser in Browser.allCases {
       let file = folder(of: browser).appending(path: browser.file)
-      let stamp = Stamp(file.path)
+      let stamp = FileStamp(file.path)
       if let known = known[browser], known.stamp == stamp { continue }
       var bookmarks: [Bookmark] = []
       if stamp != nil {

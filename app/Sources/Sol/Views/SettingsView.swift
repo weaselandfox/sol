@@ -20,7 +20,7 @@ struct SettingsView: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-    .overlay { if let state = model.recorder.state { RecorderView(state: state) } }
+    .overlay { if let state = model.recorder.state { RecorderView(state: state).onTapGesture(perform: model.recorder.close) } }
   }
 
   private var sidebar: some View {

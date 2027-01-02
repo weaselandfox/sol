@@ -130,7 +130,8 @@ extension AppModel {
   /// shows that.
   private func applyLoginItem(_ reason: LoginItemReason) {
     let isWanted = settings.opensAtLogin
-    Task { [weak self] in
+    changingLoginItem = Task { [weak self, before = changingLoginItem] in
+      await before?.value
       var status = await LoginItem.status()
       var error: String?
       guard isWanted == self?.settings.opensAtLogin else { return }  // chosen anew meanwhile

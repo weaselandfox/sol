@@ -4,11 +4,15 @@ import SwiftUI
 extension AppModel {
   /// Returns whether Sol handled the key; if not, it goes to the text field.
   func press(_ event: NSEvent) -> Bool {
-    guard let key = event.charactersIgnoringModifiers?.first.map({ KeyEquivalent($0) }) else { return false }
+    guard let key = Self.key(of: event) else { return false }
     let (isRepeat, modifiers) = (event.isARepeat, event.modifierFlags)
     if question != nil {
       if modifiers.contains(.command), key == "q" { return false }
       return answerQuestion(key, isRepeat: isRepeat)
+    }
+    if recorder.state != nil, key == .escape {
+      recorder.close()
+      return true
     }
 
     switch key {
@@ -41,6 +45,18 @@ extension AppModel {
     return true
   }
 
+  private static func key(of event: NSEvent) -> KeyEquivalent? {
+    guard let character = event.charactersIgnoringModifiers?.first else { return nil }
+    switch character {
+    case "\u{3}": return .return  // on the keypad
+    case "\u{19}": return .tab  // with Shift
+    case _ where character.isLetter && !event.modifierFlags.isDisjoint(with: [.command, .control]):
+      // What the key is with ⌘: a Latin letter, also on a Russian or Greek keyboard
+      return (event.characters(byApplyingModifiers: .command)?.first ?? character).lowercased().first.map { KeyEquivalent($0) }
+    default: return KeyEquivalent(character)
+    }
+  }
+
   private func answerQuestion(_ key: KeyEquivalent, isRepeat: Bool) -> Bool {
     switch key {
     case .return where !isRepeat: proceed()
@@ -61,7 +77,7 @@ extension AppModel {
 
   /// Back to the search.
   func leave() {
-    form = nil
+    if screen == .quickLink { form = nil }
     translating?.cancel()
     translations = nil
     screen = .search

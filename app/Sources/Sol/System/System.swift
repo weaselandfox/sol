@@ -20,15 +20,10 @@ enum System {
   static func open(url text: String) {
     let isPath = text.hasPrefix("/") || text.hasPrefix("~")
     let url = isPath ? URL(filePath: (text as NSString).expandingTildeInPath) : URL(string: text)
-    if let url, E2E.intercept("openURL", ["url": url.absoluteString]) { return }
-    guard let url, NSWorkspace.shared.open(url) else { return toast("Could not open URL: \(text)", .error) }
-  }
-
-  static func open(link text: String) {
-    guard let url = URL(string: text), NSWorkspace.shared.urlForApplication(toOpen: url) != nil else {
+    guard let url, NSWorkspace.shared.urlForApplication(toOpen: url) != nil else {
       return toast("Could not open URL: \(text)", .error)
     }
-    open(url: text)
+    if !E2E.intercept("openURL", ["url": url.absoluteString]) { NSWorkspace.shared.open(url) }
   }
 
   static func toast(_ text: String, _ variant: Variant, for duration: Duration = .seconds(2)) {
@@ -55,12 +50,16 @@ enum System {
 
   /// Marked, so that clipboard managers leave it out (https://nspasteboard.org).
   static func copy(password: String) {
-    copy(password)
-    NSPasteboard.general.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+    let item = NSPasteboardItem()  // both at once, so nothing sees it unmarked
+    item.setString(password, forType: .string)
+    item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.writeObjects([item])
   }
 
-  /// Pastes into the frontmost app, with ⌘V.
+  /// Pastes into the frontmost app, with ⌘V. That must not be Sol.
   static func paste(_ text: String) {
+    PanelManager.shared.hide()
     copy(text)
     if E2E.intercept("paste", ["text": text]) { return }
     for isDown in [true, false] {

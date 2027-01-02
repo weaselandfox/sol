@@ -116,7 +116,11 @@
         reset(request, reply)
       case "show", "hide":
         command == "show" ? PanelManager.shared.show() : PanelManager.shared.hide()
-        atOnce ? reply(.success([:])) : settle { reply(.success([:])) }
+        if atOnce { return reply(.success([:])) }
+        Task {
+          await PanelManager.shared.model.loading?.value
+          settle { reply(.success([:])) }
+        }
       case "click":
         settle { reply(self.attempt { try self.click(request) }) }
       default:

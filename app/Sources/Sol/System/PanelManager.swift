@@ -29,8 +29,7 @@ final class PanelManager: NSObject, NSWindowDelegate {
   }
 
   @objc private func takeOverText() {
-    guard let field = panel.firstResponder as? NSTextView, field.string != model.query else { return }
-    model.setQuery(field.string)
+    (panel.firstResponder as? NSTextView)?.didChangeText()
   }
 
   /// The screen to show things on: Sol's own while it shows, else the one the user chose in Settings.
@@ -63,9 +62,8 @@ final class PanelManager: NSObject, NSWindowDelegate {
     model.stop()
     model = AppModel()
     model.start()
-    if panel.isVisible { model.didShow() }
-    await model.loadApps()
-    await model.loadBookmarks()
+    model.didShow()
+    await model.loading?.value
   }
 
   func show() {
@@ -80,10 +78,15 @@ final class PanelManager: NSObject, NSWindowDelegate {
   func hide() {
     guard panel.isVisible else { return }
     panel.orderOut(nil)
+    let field = panel.firstResponder as? NSTextView
+    if field?.hasMarkedText() == true {  // a character half put together goes too
+      field?.inputContext?.discardMarkedText()
+      field?.unmarkText()
+    }
     model.didHide()
     // The field must be empty before the user can type again, and ⌘Z must not bring the old text back.
     drawNow()
-    (panel.firstResponder as? NSTextView)?.undoManager?.removeAllActions()
+    field?.undoManager?.removeAllActions()
     E2E.record("hide")
   }
 

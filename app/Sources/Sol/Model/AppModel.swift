@@ -51,6 +51,7 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
   var access = Access()
   /// What macOS last said; nil: not asked yet.
   var loginItem: LoginItem.Status?
+  @ObservationIgnored var changingLoginItem: Task<Void, Never>?
   let recorder = ShortcutRecorder()
   /// The items with this shortcut, in Settings → Items.
   var shortcutFilter: String?
@@ -71,6 +72,8 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
   @ObservationIgnored private let bookmarkReader = BookmarkReader()
   @ObservationIgnored private let commands = Command.allCases.map(\.item) + SystemSettings.items()
   @ObservationIgnored var translating: Task<Void, Never>?
+  /// The look at which apps and bookmarks there are now, at each show.
+  @ObservationIgnored private(set) var loading: Task<Void, Never>?
   @ObservationIgnored private var watchingScripts: Task<Void, Never>?
   @ObservationIgnored var historyPosition = 0
   /// What Up last put in the search.
@@ -152,7 +155,9 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
       apps + commands + settings.quickLinks.map(Item.init) + scripts.items
       + (settings.showsBookmarks ? bookmarks.map(Item.init) : [])
     index = SearchIndex(items, id: \.id) { ($0.name, $0.localizedName, $0.alias) }
+    let chosen = selected > 0 ? current?.id : nil
     updateResults()
+    if let chosen { selected = results.firstIndex { $0.id == chosen } ?? 0 }  // it may have moved
   }
 
   func updateResults() {
@@ -226,7 +231,7 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
 
   // MARK: What is on the Mac
 
-  func loadApps() async {
+  private func loadApps() async {
     let found = await ApplicationSearcher.shared.allApplications().filter { $0.name != "sol" }
     guard found != foundApps else { return }
     foundApps = found
@@ -238,7 +243,7 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
     updateIndex()
   }
 
-  func loadBookmarks() async {
+  private func loadBookmarks() async {
     take(await bookmarkReader.read())
     await moveOldIDs()
     if await bookmarkReader.readIcons(now: Clock.now) { take(await bookmarkReader.read()) }
@@ -279,8 +284,11 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
         self?.updateScripts()
       }
     }
-    Task { [weak self] in await self?.loadApps() }
-    Task { [weak self] in await self?.loadBookmarks() }
+    loading = Task { [weak self] in
+      async let apps: Void? = self?.loadApps()
+      async let bookmarks: Void? = self?.loadBookmarks()
+      _ = await (apps, bookmarks)
+    }
   }
 
   /// A result stays for the next time; everything else starts anew.

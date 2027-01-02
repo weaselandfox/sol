@@ -95,19 +95,11 @@ actor ApplicationSearcher {
     var applications: [String: Application] = [:]
     /// The folders and apps the scan went through as they were just before it read them; nil for one
     /// that wasn't there. By the path it took, so a link that leads elsewhere now counts as changed.
-    private var seen: [String: Stamp?] = [:]
+    private var seen: [String: FileStamp?] = [:]
     /// Aliases that lead nowhere, such as to a disk that isn't connected.
     var brokenAliases: [URL] = []
     /// Not if something couldn't be read: that can be over without a change on disk.
     var isComplete = true
-
-    private struct Stamp: Equatable {
-      let device: dev_t
-      let file: ino_t
-      let mode: mode_t
-      let seconds: Int
-      let nanoseconds: Int
-    }
 
     var sortedApplications: [Application] {
       applications.sorted { $0.key < $1.key }.map(\.value)
@@ -119,25 +111,17 @@ actor ApplicationSearcher {
       return stat(path, &file) == 0 ? file : nil
     }
 
-    private static func stamp(_ file: stat?) -> Stamp? {
-      file.map {
-        Stamp(
-          device: $0.st_dev, file: $0.st_ino, mode: $0.st_mode, seconds: $0.st_mtimespec.tv_sec,
-          nanoseconds: $0.st_mtimespec.tv_nsec)
-      }
-    }
-
     /// Call it before reading what is there. Returns whether there is anything.
     @discardableResult
     mutating func remember(_ url: URL) -> Bool {
-      let stamp = Self.stamp(Self.look(at: url.path))
+      let stamp = FileStamp(url.path)
       if !seen.keys.contains(url.path) { seen.updateValue(stamp, forKey: url.path) }
       return stamp != nil
     }
 
     /// Whether a scan would find the same now.
     func isCurrent() -> Bool {
-      isComplete && seen.allSatisfy { path, stamp in Self.stamp(Self.look(at: path)) == stamp }
+      isComplete && seen.allSatisfy { path, stamp in FileStamp(path) == stamp }
         && !brokenAliases.contains {
           (try? URL(resolvingAliasFileAt: $0, options: [.withoutUI, .withoutMounting])) != nil
         }
@@ -240,26 +224,6 @@ actor ApplicationSearcher {
       return contents.flatMap { getApplicationUrlsAt($0, scan: &scan, depth: depth + 1) }
     } catch {
       scan.isComplete = false
-      let nsError = error as NSError
-
-      // Silently ignore permission errors
-      if nsError.domain == NSCocoaErrorDomain
-        && nsError.code == NSFileReadNoPermissionError
-      {
-        return []
-      }
-
-      // Silently ignore "file not found" errors - these occur with
-      // race conditions where files are deleted between directory listing and access
-      if nsError.domain == NSPOSIXErrorDomain && nsError.code == 2 {
-        return []
-      }
-      if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoSuchFileError {
-        return []
-      }
-
-      NSLog(
-        "%@", "Could not list the applications in \(url.path): \(error.localizedDescription)")
       return []
     }
   }

@@ -6,7 +6,7 @@ extension AppModel {
     switch item.action {
     case .open(let path): System.open(file: path)
     case .url(let url): System.open(url: url)
-    case .quickLink(let link): System.open(link: link)
+    case .quickLink(let link): System.open(url: link)
     case .appleScript(let source): System.run(appleScript: source, failure: "Could not run \(item.name)")
     case .shell(let script): System.run(shell: script)
     case .command(let command): run(command)
