@@ -300,7 +300,6 @@ debug and the installed app use the same folder.
 - **The width is fixed,** and every layout change resizes the panel.
 - **Bookmarks** come from the `Default` profile only, and not from Arc or Firefox.
 - **`ip` shows the address of `en0` only.**
-- **Perplexity** is a search engine in `config.json` that Settings doesn't offer.
 - **Dead code:** `Widget.GOOGLE_MAP`, the commented-out cases in `keystroke.store.ts`, and `metaCallback`:
   ⌘Enter searches the web first, so only a ⌘-click reaches it, and no item has one.
 - **Links to the original's site:** the getting-started page and Settings → About.

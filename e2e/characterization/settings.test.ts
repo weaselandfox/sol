@@ -56,6 +56,30 @@ describe("settings", () => {
 		expect(opened.url).toBe("https://duckduckgo.com/?q=qwxzv");
 	});
 
+	test("Perplexity, chosen in General, is searched with, also after a relaunch @relaunch", async () => {
+		await openSettings();
+		await sol().click({ text: "Google" });
+		await sol().waitForText("Perplexity");
+		await sol().click({ text: "Perplexity" });
+		await engineShown("Perplexity", "Google");
+		await sol().press("escape");
+		await sol().settled();
+		const [opened] = await webSearch("qwxzv & co", 'Search Perplexity for "qwxzv & co"');
+		expect(opened.url).toBe("https://perplexity.ai/search/new?q=qwxzv%20%26%20co");
+
+		await sol().relaunch(); // only what was saved is left
+
+		const [openedAfter] = await webSearch("qwxzv & co", 'Search Perplexity for "qwxzv & co"');
+		expect(openedAfter.url).toBe("https://perplexity.ai/search/new?q=qwxzv%20%26%20co");
+	}, 30_000);
+
+	test("Perplexity in config.json is shown as the chosen search engine", async () => {
+		await sol().reset({ config: { searchEngine: "perplexity" } });
+		await openSettings();
+		await sol().click({ text: "Perplexity" });
+		await sol().expectElement("dropdown-chosen", { text: "Perplexity" });
+	});
+
 	test("typing while a global shortcut's question shows doesn't filter an open dropdown", async () => {
 		await sol().reset({ config: { shortcuts: { empty_trash: "command+option+3" } } });
 		await openSettings();
