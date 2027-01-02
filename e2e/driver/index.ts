@@ -1,5 +1,5 @@
 // The e2e driver: launches the E2E build of Sol and talks to its test bridge over the
-// protocol in e2e/PROTOCOL.md. Tests import only this module, never src/, so the same
+// protocol in e2e/PROTOCOL.md. Tests import only this module, so the same
 // tests can verify any implementation of the protocol.
 
 import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";

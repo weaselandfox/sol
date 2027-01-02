@@ -57,12 +57,16 @@ final class PanelManager: NSObject, NSWindowDelegate {
 
   func windowDidResignKey(_ notification: Notification) { hide() }
 
-  /// Everything as right after launch.
+  /// Everything as right after launch, for a test.
   func startAnew() async {
+    // With an emptied field: now and then, SwiftUI kept text that a redo had just put there when only the model
+    // behind it changed.
+    model.leave()
+    hide()
     model.stop()
     model = AppModel()
     model.start()
-    model.didShow()
+    show()
     await model.loading?.value
   }
 
