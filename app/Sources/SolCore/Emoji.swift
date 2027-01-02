@@ -15,10 +15,46 @@ public struct Emoji: Decodable, Sendable, Equatable {
   public let shortcodes: [String]
   /// The first macOS that draws it, if not all do.
   let macOS: String?
+  /// With light skin, if it can have a skin tone.
+  let light: String?
+  /// The first macOS that draws it with a skin tone, if later.
+  let lightMacOS: String?
 
-  func isSupported(on version: String) -> Bool {
-    macOS.map { version.compare($0, options: .numeric) != .orderedAscending } ?? true
+  private static func isSupported(from first: String?, on version: String) -> Bool {
+    first.map { version.compare($0, options: .numeric) != .orderedAscending } ?? true
   }
+
+  func isSupported(on version: String) -> Bool { Self.isSupported(from: macOS, on: version) }
+
+  /// As the user wants to see it. Every other tone is the light one with another modifier in its place.
+  public func with(_ tone: SkinTone, macOS version: String) -> String {
+    guard let light, let modifier = tone.modifier, Self.isSupported(from: lightMacOS, on: version) else { return emoji }
+    return String(String.UnicodeScalarView(light.unicodeScalars.map { $0 == "\u{1F3FB}" ? modifier : $0 }))
+  }
+}
+
+public enum SkinTone: String, CaseIterable, Sendable {
+  case `default`, light
+  case mediumLight = "medium-light"
+  case medium
+  case mediumDark = "medium-dark"
+  case dark
+
+  var modifier: Unicode.Scalar? {
+    switch self {
+    case .default: nil
+    case .light: "\u{1F3FB}"
+    case .mediumLight: "\u{1F3FC}"
+    case .medium: "\u{1F3FD}"
+    case .mediumDark: "\u{1F3FE}"
+    case .dark: "\u{1F3FF}"
+    }
+  }
+
+  public var label: String {
+    self == .default ? "Default (yellow)" : rawValue.prefix(1).uppercased() + rawValue.dropFirst()
+  }
+  public var example: String { "🫶" + (modifier.map(String.init) ?? "") }
 }
 
 public struct EmojiIndex: Sendable {
@@ -46,13 +82,21 @@ public struct EmojiIndex: Sendable {
   public let all: [Emoji]
   private let entries: [Entry]
 
-  /// The emoji that this macOS can draw.
-  public init(macOS version: String) {
+  private static let known: [Emoji] = {
     let data = Bundle.core.url(forResource: "emoji", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
     guard let data, let emoji = try? JSONDecoder().decode([Emoji].self, from: data) else {
       fatalError("Sol was built without its emoji")
     }
-    all = emoji.filter { $0.isSupported(on: version) }
+    return emoji
+  }()
+  private static let knownCharacters = Set(known.map(\.emoji))
+
+  /// Whether Sol has this emoji, also if this macOS can't draw it.
+  static func isKnown(_ emoji: String) -> Bool { knownCharacters.contains(emoji) }
+
+  /// The emoji that this macOS can draw.
+  public init(macOS version: String) {
+    all = Self.known.filter { $0.isSupported(on: version) }
     entries = all.map(Self.prepare)
   }
 

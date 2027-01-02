@@ -10,7 +10,7 @@ let package = Package(
   platforms: [.macOS(.v26)],
   targets: [
     // What Sol knows: no UI, no macOS services, no state.
-    .target(name: "SolCore", resources: [.copy("Resources/emoji.json")]),
+    .target(name: "SolCore", resources: [.copy("Resources/emoji.json"), .copy("Resources/emoji-license.txt")]),
     .executableTarget(
       name: "Sol", dependencies: ["SolCore"], resources: [.copy("Resources/icons")],
       swiftSettings: [.defaultIsolation(MainActor.self)] + (isE2E ? [.define("SOL_E2E")] : [])),
