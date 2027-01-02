@@ -8,11 +8,11 @@
 # Needs a clean tree and puts the sources back after each build and on every exit. Builds in build/, so
 # the E2E app is removed at the end. Logs: build/sabotage/.
 #
-# On 2026-12-29, at 4fe715f, all 15 were caught (tests failing of 238):
-#   bookmark-ids-by-place 3, config-root-ignored 41, confirm-skipped 25, copied-result-with-query 5,
-#   down-does-not-move 7, emoji-mode-missing 10, enter-not-swallowed 146, escape-does-not-hide 8,
-#   item-shortcut-ignored 14, no-results-row-missing 18, no-web-search-fallback 15, onhide-not-emitted 18,
-#   quick-link-not-saved 5, three-digits-read-as-decimals 2, usage-not-ranked 4.
+# On 2027-01-02, at 7462985, all 16 were caught (tests failing of 245):
+#   bookmark-ids-by-place 3, config-root-ignored 41, confirm-skipped 28, copied-result-with-query 5,
+#   down-does-not-move 7, emoji-mode-missing 11, enter-not-swallowed 138, escape-does-not-hide 8,
+#   item-shortcut-ignored 17, no-results-row-missing 20, no-web-search-fallback 16, onhide-not-emitted 18,
+#   question-window-small 5, quick-link-not-saved 5, three-digits-read-as-decimals 2, usage-not-ranked 4.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 logs=build/sabotage
