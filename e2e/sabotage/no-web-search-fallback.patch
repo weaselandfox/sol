@@ -1,11 +1,14 @@
-Sabotage: Enter with no results no longer searches the web (only Cmd+Enter does).
-
-diff --git a/src/stores/keystroke.store.ts b/src/stores/keystroke.store.ts
-index 8704b02..9f090f9 100644
---- a/src/stores/keystroke.store.ts
-+++ b/src/stores/keystroke.store.ts
-@@ -329,3 +329,3 @@ export const createKeystrokeStore = (root: IRootStore) => {
- 							// If there are no visible items, or if the query is a meta (⌘ is pressed) query, open a browser search
--							if (!root.ui.searchItems.length || meta) {
-+							if (meta) {
- 								if (
+Enter without results does nothing.
+diff --git a/app/Sources/Sol/Model/AppModel+Keys.swift b/app/Sources/Sol/Model/AppModel+Keys.swift
+index d97e98f..a82270c 100644
+--- a/app/Sources/Sol/Model/AppModel+Keys.swift
++++ b/app/Sources/Sol/Model/AppModel+Keys.swift
+@@ -149,7 +149,7 @@ extension AppModel {
+     if query.isEmpty { return useBar() }
+     memory.remember(query)
+     if modifiers.contains(.shift) { return translate() }
+-    if modifiers.contains(.command) || results.isEmpty { return searchWeb() }
++    if modifiers.contains(.command) { return searchWeb() }
+     guard let current else { return }
+     if current.kind == .answer, let answer { return copy(answer.copied, toast: "Copied to clipboard") }
+     memory.usage.open(id: current.id, name: current.name, at: Clock.milliseconds)

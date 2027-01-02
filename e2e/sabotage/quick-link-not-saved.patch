@@ -1,10 +1,13 @@
-Sabotage: Create in the quick-link form saves nothing (the form closes as usual).
-
-diff --git a/src/stores/ui.store.tsx b/src/stores/ui.store.tsx
-index 440dfc0..47ddb45 100644
---- a/src/stores/ui.store.tsx
-+++ b/src/stores/ui.store.tsx
-@@ -646,3 +646,2 @@ export const createUIStore = (root: IRootStore) => {
- 		createCustomItem: (item: Item) => {
--			store.customItems.push(item);
- 		},
+The form closes without saving the link.
+diff --git a/app/Sources/Sol/Model/AppModel+Actions.swift b/app/Sources/Sol/Model/AppModel+Actions.swift
+index 661013d..44bd4da 100644
+--- a/app/Sources/Sol/Model/AppModel+Actions.swift
++++ b/app/Sources/Sol/Model/AppModel+Actions.swift
+@@ -178,7 +178,6 @@ extension AppModel {
+       settings.quickLinks[index] = link
+     } else {
+       if settings.quickLinks.contains(where: { $0.id == link.id }) { link.id = QuickLink.newID() }
+-      settings.quickLinks.append(link)
+     }
+     leave()
+   }

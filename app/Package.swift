@@ -2,7 +2,7 @@
 import Foundation
 import PackageDescription
 
-// The E2E build (scripts/swift-e2e-build.sh) has the test mode compiled in; no other build does.
+// The E2E build (scripts/build.sh e2e) has the test mode compiled in; no other build does.
 let isE2E = ProcessInfo.processInfo.environment["SOL_E2E"] == "1"
 
 let package = Package(

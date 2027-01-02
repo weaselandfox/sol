@@ -1,12 +1,14 @@
-Sabotage: one separator before three digits is read as a decimal one again, so 1.000 is 1 and
-2,500 is 2.5 (spec 1).
-
-diff --git a/src/stores/ui.store.helpers.ts b/src/stores/ui.store.helpers.ts
-index c8d1e10..23e6412 100644
---- a/src/stores/ui.store.helpers.ts
-+++ b/src/stores/ui.store.helpers.ts
-@@ -583,3 +583,3 @@ function findDecimalSeparator(
- 			!hasExponent; // nor 1.234e3
--		return isThousands ? null : last;
-+		return last;
- 	}
+1.234 is read as a decimal number, without the other reading.
+diff --git a/app/Sources/SolCore/TypedNumber.swift b/app/Sources/SolCore/TypedNumber.swift
+index 5345e04..5dfc238 100644
+--- a/app/Sources/SolCore/TypedNumber.swift
++++ b/app/Sources/SolCore/TypedNumber.swift
+@@ -36,7 +36,7 @@ struct TypedNumber {
+     let isThousands =
+       parts[1].count == 3 && thousands.matches(String(parts[0]))  // not 0.125 or 1234.567
+       && !hasExponent  // nor 1.234e3
+-    return isThousands ? nil : last
++    return last
+   }
+ 
+   /// The query with its numbers as Swift reads them.

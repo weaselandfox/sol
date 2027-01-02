@@ -1,13 +1,14 @@
-Sabotage: config.json and state.json ignore the config root and go to the default
-location, ~/.config/sol of the home directory. Safe to build: in the E2E build the home
-directory is the fixture's (<configRoot>/e2e/home), so this never reaches the real one.
-
-diff --git a/src/stores/config.ts b/src/stores/config.ts
-index df9d49b..1c34364 100644
---- a/src/stores/config.ts
-+++ b/src/stores/config.ts
-@@ -3,3 +3,3 @@ import { solNative } from "../lib/SolNative";
- // Fork: from native, so the E2E build can point it at a temp dir.
--const CONFIG_DIRECTORY_PATH = solNative.configRoot;
-+const CONFIG_DIRECTORY_PATH = `${solNative.homeDirectory}/.config/sol`;
- const SCRIPTS_DIRECTORY_PATH = `${CONFIG_DIRECTORY_PATH}/scripts`;
+Sol reads and writes its files in another folder than the one it was given (one in the test's home folder).
+diff --git a/app/Sources/Sol/Model/AppModel.swift b/app/Sources/Sol/Model/AppModel.swift
+index 184517a..5b418bf 100644
+--- a/app/Sources/Sol/Model/AppModel.swift
++++ b/app/Sources/Sol/Model/AppModel.swift
+@@ -61,7 +61,7 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
+   var memory = Memory() { didSet { if !isLoading { files.save(memory) } } }
+ 
+   @ObservationIgnored var isLoading = false
+-  @ObservationIgnored let files = SavedFiles(folder: E2E.configRoot, now: { Clock.now }) {
++  @ObservationIgnored let files = SavedFiles(folder: E2E.homeDirectory.appending(path: ".config/sol"), now: { Clock.now }) {
+     System.toast($0, .error, for: .seconds(10))
+   }
+   @ObservationIgnored private(set) var items: [Item] = []

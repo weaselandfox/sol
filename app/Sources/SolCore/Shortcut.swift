@@ -1,6 +1,5 @@
 import Foundation
 
-
 /// A keyboard shortcut as Sol saves it: `command+option+q`.
 public enum Shortcut {
   public static let defaults = ["lock": "command+option+q", "emoji_picker": "command+control+space"]

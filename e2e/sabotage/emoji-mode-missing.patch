@@ -1,11 +1,14 @@
-Sabotage: a `:shortcode` in the search bar no longer starts emoji mode; the normal list stays (spec 5).
-
-diff --git a/src/stores/ui.store.tsx b/src/stores/ui.store.tsx
-index f7f06b2..72bf913 100644
---- a/src/stores/ui.store.tsx
-+++ b/src/stores/ui.store.tsx
-@@ -455,3 +455,3 @@ export const createUIStore = (root: IRootStore) => {
- 				store.focusedWidget === Widget.SEARCH &&
--				getShortcodeQuery(store.query) != null
-+				getShortcodeQuery(store.query) != null && false
- 			);
+A :shortcode searches everything instead of the emoji.
+diff --git a/app/Sources/Sol/Model/AppModel.swift b/app/Sources/Sol/Model/AppModel.swift
+index 184517a..aecc5f1 100644
+--- a/app/Sources/Sol/Model/AppModel.swift
++++ b/app/Sources/Sol/Model/AppModel.swift
+@@ -107,7 +107,7 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
+ 
+   // MARK: What shows
+ 
+-  var isEmojiMode: Bool { screen == .search && EmojiIndex.isShortcode(query) }
++  var isEmojiMode: Bool { false }
+ 
+   var current: Item? { results.indices.contains(selected) ? results[selected] : nil }
+ 

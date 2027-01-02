@@ -1,13 +1,14 @@
-Sabotage: Enter on a calculator or ip result copies more than the result: "4 (result)" instead
-of "4" (spec 2).
-
-diff --git a/src/stores/ui.store.helpers.ts b/src/stores/ui.store.helpers.ts
---- a/src/stores/ui.store.helpers.ts
-+++ b/src/stores/ui.store.helpers.ts
-@@ -305,5 +305,5 @@ export function formatTemporaryResultForClipboard(result: TemporaryResult) {
- export function formatTemporaryResultForClipboard(result: TemporaryResult) {
- 	if (result.kind === "text") {
--		return result.value;
-+		return `${result.value} (result)`;
- 	}
- 
+Enter copies more than the result.
+diff --git a/app/Sources/Sol/Model/AppModel+Keys.swift b/app/Sources/Sol/Model/AppModel+Keys.swift
+index d97e98f..294b9a6 100644
+--- a/app/Sources/Sol/Model/AppModel+Keys.swift
++++ b/app/Sources/Sol/Model/AppModel+Keys.swift
+@@ -151,7 +151,7 @@ extension AppModel {
+     if modifiers.contains(.shift) { return translate() }
+     if modifiers.contains(.command) || results.isEmpty { return searchWeb() }
+     guard let current else { return }
+-    if current.kind == .answer, let answer { return copy(answer.copied, toast: "Copied to clipboard") }
++    if current.kind == .answer, let answer { return copy(answer.copied + " (result)", toast: "Copied to clipboard") }
+     memory.usage.open(id: current.id, name: current.name, at: Clock.milliseconds)
+     if !current.keepsOpen { PanelManager.shared.hide() }
+     run(current)

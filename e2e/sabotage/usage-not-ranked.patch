@@ -1,10 +1,13 @@
-Sabotage: how often and how recently an item was opened no longer counts in the order of the results (spec 4).
-
-diff --git a/src/lib/searchRanking.ts b/src/lib/searchRanking.ts
-index 0e447e1..fe2b999 100644
---- a/src/lib/searchRanking.ts
-+++ b/src/lib/searchRanking.ts
-@@ -224,3 +224,2 @@ export function rankItems<T extends SearchableItem>(
- 				Number(left.match >= LOOSE) - Number(right.match >= LOOSE) ||
--				right.frecency - left.frecency ||
- 				left.match - right.match ||
+What is used often doesn't come first.
+diff --git a/app/Sources/SolCore/SearchRanking.swift b/app/Sources/SolCore/SearchRanking.swift
+index 9753564..11eb0f4 100644
+--- a/app/Sources/SolCore/SearchRanking.swift
++++ b/app/Sources/SolCore/SearchRanking.swift
+@@ -104,7 +104,6 @@ public struct SearchIndex<Item> {
+       }
+       .sorted {
+         if $0.match.isLoose != $1.match.isLoose { return $1.match.isLoose }
+-        if $0.frecency != $1.frecency { return $0.frecency > $1.frecency }
+         return $0.match == $1.match ? $0.order < $1.order : $0.match < $1.match
+       }
+       .map(\.item)
