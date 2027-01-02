@@ -64,7 +64,8 @@ How to write, run and debug them, and the races in the app: [`docs/fork/testing.
 
 - **Branch** `fork/<name>` from `origin/main`, in a worktree of its own:
   `../sol-worktrees/<branch with / replaced by ->`. The main checkout `../sol` stays on `main`. Each
-  worktree has its own `node_modules`, `macos/Pods` and `build/`.
+  worktree has its own `node_modules`, `macos/Pods` and `build/`. A worktree that T3 Code made is fine
+  too: work there and keep its branch name, `t3/<name>`.
 - **PRs** go to `main` of `weaselandfox/sol`, never of `ospfranco/sol`. They are squash- or
   rebase-merged, never with a merge commit. Rebase on `main` before opening one.
 - **Several sessions at once:** e2e runs don't disturb each other, but only one session at a time runs
