@@ -1,10 +1,14 @@
-Sabotage: Escape no longer hides Sol from search and emoji.
-
-diff --git a/src/stores/keystroke.store.ts b/src/stores/keystroke.store.ts
-index 7aabb2c..c483742 100644
---- a/src/stores/keystroke.store.ts
-+++ b/src/stores/keystroke.store.ts
-@@ -292,3 +292,2 @@ export const createKeystrokeStore = (root: IRootStore) => {
- 						case Widget.GOOGLE_MAP:
--							solNative.hideWindow();
- 							break;
+Escape leaves Sol open.
+diff --git a/app/Sources/Sol/Model/AppModel+Keys.swift b/app/Sources/Sol/Model/AppModel+Keys.swift
+index d97e98f..58b1f4f 100644
+--- a/app/Sources/Sol/Model/AppModel+Keys.swift
++++ b/app/Sources/Sol/Model/AppModel+Keys.swift
+@@ -70,7 +70,7 @@ extension AppModel {
+ 
+   private func escape() {
+     switch screen {
+-    case .search, .emoji: PanelManager.shared.hide()
++    case .search, .emoji: break
+     default: leave()
+     }
+   }

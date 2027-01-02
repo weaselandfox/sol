@@ -19,6 +19,11 @@ test("onboarding picks a global shortcut and leads to the search; it doesn't com
 	await sol.waitForText("Pick a global shortcut");
 	await sol.press("down");
 	await sol.expectEffects([{ kind: "setGlobalShortcut", key: "control" }]);
+	const mark = await sol.effectsMark();
+	await sol.click({ text: "⌘ then Space" });
+	await sol.expectEffects([{ kind: "setGlobalShortcut", key: "command" }], { since: mark });
+	await sol.click({ text: "⌃ then Space" });
+	await sol.expectEffects([{ kind: "setGlobalShortcut", key: "control" }], { since: mark });
 	await sol.press("enter");
 	await sol.waitForText("Here are some shortcuts to get you started");
 	await sol.press("enter");

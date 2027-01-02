@@ -1,6 +1,6 @@
 // The e2e driver: launches the E2E build of Sol and talks to its test bridge over the
-// protocol in e2e/PROTOCOL.md. Tests import only this module, never src/, so the same
-// tests can verify any implementation of the protocol (a native rewrite included).
+// protocol in e2e/PROTOCOL.md. Tests import only this module, so the same
+// tests can verify any implementation of the protocol.
 
 import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
 import { type Subprocess, spawn } from "bun";
@@ -23,7 +23,7 @@ import { CommandLog, collectHookFailure, gatherAfterTest, saveLaunchFailure, tra
 import { rootPrefix } from "./sweep";
 
 const REPO = resolve(import.meta.dir, "../..");
-const DEFAULT_APP = join(REPO, "build/Build/Products/E2E/sol-e2e.app/Contents/MacOS/sol-e2e");
+const DEFAULT_APP = join(REPO, "build/e2e/sol-e2e.app/Contents/MacOS/sol-e2e");
 const FIXTURES = resolve(import.meta.dir, "../fixtures");
 const PROTOCOL = 10;
 /** A file to append each command's round trip to (`{"cmd", "ms"}` per line), for timing tables. */
@@ -113,7 +113,7 @@ export function watchFrontmost(interval = 50) {
 	const sample = async () => {
 		const asn = (await new Response(Bun.spawn(["lsappinfo", "front"]).stdout).text()).trim();
 		const info = await new Response(Bun.spawn(["lsappinfo", "info", "-only", "pid", asn]).stdout).text();
-		const pid = Number(info.match(/\bpid\s*=\s*(\d+)/)?.[1]);
+		const pid = Number(info.match(/\bpid"?\s*=\s*(\d+)/)?.[1]);
 		if (pid) seen.add(pid);
 	};
 	const loop = (async () => {
@@ -254,7 +254,7 @@ export class Sol {
 	/** Starts an instance with the default fixture, ready for a test (search field focused). */
 	static async launch(options: LaunchOptions = {}): Promise<Sol> {
 		const app = options.app ?? process.env.SOL_E2E_APP ?? DEFAULT_APP;
-		if (!existsSync(app)) throw new Error(`no E2E build at ${app}: run scripts/e2e-build.sh`);
+		if (!existsSync(app)) throw new Error(`no E2E build at ${app}: run scripts/build.sh e2e`);
 		// The name holds this process's id, so the sweep knows when the root is abandoned (sweep.ts).
 		const root = mkdtempSync(join(tmpdir(), rootPrefix()));
 		guardConfigRoot(root);

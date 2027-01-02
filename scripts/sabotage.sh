@@ -8,15 +8,17 @@
 # Needs a clean tree and puts the sources back after each build and on every exit. Builds in build/, so
 # the E2E app is removed at the end. Logs: build/sabotage/.
 #
-# On 2027-01-02, at 7462985, all 16 were caught (tests failing of 245):
-#   bookmark-ids-by-place 3, config-root-ignored 41, confirm-skipped 28, copied-result-with-query 5,
-#   down-does-not-move 7, emoji-mode-missing 11, enter-not-swallowed 138, escape-does-not-hide 8,
-#   item-shortcut-ignored 17, no-results-row-missing 20, no-web-search-fallback 16, onhide-not-emitted 18,
-#   question-window-small 5, quick-link-not-saved 5, three-digits-read-as-decimals 2, usage-not-ranked 4.
+# On 2027-01-02, for the first Swift version, all 17 were caught (tests failing of 249; a run stops early when
+# too much fails):
+#   bookmark-ids-by-place 3, config-root-ignored 41, confirm-skipped 28, copied-result-with-query 7,
+#   down-does-not-move 8, emoji-mode-missing 11, enter-not-swallowed 2, escape-does-not-hide 8,
+#   field-without-keyboard 42, hidden-not-noticed 29, item-shortcut-ignored 17, no-results-row-missing 20,
+#   no-web-search-fallback 16, question-window-small 5, quick-link-not-saved 5,
+#   three-digits-read-as-decimals 2, usage-not-ranked 4.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 logs=build/sabotage
-app=build/Build/Products/E2E/sol-e2e.app
+app=build/e2e/sol-e2e.app
 applied=""
 built=0
 
@@ -65,7 +67,7 @@ rm -rf "$logs"
 mkdir -p "$logs"
 echo "== without a patch"
 built=1
-./scripts/e2e-build.sh || die "the build without a patch failed"
+./scripts/build.sh e2e || die "the build without a patch failed"
 suite unpatched || die "the suite without a patch isn't green: $logs/unpatched.test.log"
 grep '^e2e run' "$logs/unpatched.test.log"
 
@@ -79,7 +81,7 @@ for patch in "$@"; do
   if ! git apply "$patch"; then
     applied=""   # git apply changes all or nothing
     result="ERROR: doesn't apply"
-  elif ! ./scripts/e2e-build.sh; then
+  elif ! ./scripts/build.sh e2e; then
     result="ERROR: doesn't build"
   else
     restore || die "could not restore the sources after $name"

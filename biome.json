@@ -4,24 +4,13 @@
 		"clientKind": "git",
 		"useIgnoreFile": true
 	},
-	"css": {
-		"parser": {
-			"tailwindDirectives": true
-		}
-	},
 	"linter": {
 		"rules": {
 			"style": {
 				"noUnusedTemplateLiteral": "off"
 			},
 			"suspicious": {
-				"noExplicitAny": "off",
-				"noUnknownAtRules": {
-					"level": "error",
-					"options": {
-						"ignore": ["tailwind"]
-					}
-				}
+				"noExplicitAny": "off"
 			}
 		}
 	}

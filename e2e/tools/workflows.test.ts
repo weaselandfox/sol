@@ -28,7 +28,7 @@ describe("the CI workflow", () => {
 		expect(flow.permissions).toEqual({ contents: "read" });
 		expect(JSON.stringify(flow)).not.toMatch(/\bsecrets\b|github\.token/); // parsed: no comments
 		for (const [name, job] of jobs) {
-			expect([name, job["runs-on"]]).toEqual([name, expect.stringMatching(/^(ubuntu-latest|xcode-27)$/)]);
+			expect([name, job["runs-on"]]).toEqual([name, expect.stringMatching(/^(ubuntu-latest|macos-26)$/)]);
 			expect(job["timeout-minutes"]).toBeGreaterThan(0);
 		}
 	});
@@ -71,7 +71,7 @@ describe("the CI workflow", () => {
 		// A renamed path would never start the OS smoke again.
 		const compared = flow.jobs.checks.steps.find(({ id }) => id === "changes")?.run?.match(/ -- ([^;]+);/)?.[1];
 		const paths = compared?.split(/[\s\\]+/) ?? [];
-		expect(paths).toContain("macos");
+		expect(paths).toContain("app");
 		for (const path of paths) expect([path, existsSync(join(REPO, path))]).toEqual([path, true]);
 	});
 });

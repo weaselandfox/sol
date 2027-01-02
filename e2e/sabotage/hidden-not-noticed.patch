@@ -1,0 +1,13 @@
+Sol's state doesn't hear that the panel hid, so the query stays.
+diff --git a/app/Sources/Sol/System/PanelManager.swift b/app/Sources/Sol/System/PanelManager.swift
+index d48f61d..e788a01 100644
+--- a/app/Sources/Sol/System/PanelManager.swift
++++ b/app/Sources/Sol/System/PanelManager.swift
+@@ -83,7 +83,6 @@ final class PanelManager: NSObject, NSWindowDelegate {
+       field?.inputContext?.discardMarkedText()
+       field?.unmarkText()
+     }
+-    model.didHide()
+     // The field must be empty before the user can type again, and ⌘Z must not bring the old text back.
+     drawNow()
+     field?.undoManager?.removeAllActions()

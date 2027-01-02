@@ -18,24 +18,27 @@ with it. If you want Sol itself, use the original.
 How it works now is in [`docs/fork/analysis.md`](docs/fork/analysis.md); the larger changes have a
 [spec](docs/fork/specs/README.md) with their decisions.
 
-- **Fewer features** ([spec 6](docs/fork/specs/06-lean.md)): what the maintainer doesn't use is gone, with
-  its native code, so there is less to keep working, secure and test.
+- **Fewer features** ([spec 6](docs/fork/specs/06-lean.md)): what the maintainer doesn't use is gone,
+  so there is less to keep working, secure and test.
+- **All Swift** since version 3 (2027-01-02); the original is React Native with Swift. One language, one process
+  without a bridge, and less than half the code: typed text and keys can no longer overtake each other, which
+  made tests flaky. It needs macOS 26.
 - **No updater:** its feed was the original's, so an update would have replaced this version. A new
   version is a new build.
-- **No crash reporting:** native errors go to the system log.
+- **No crash reporting:** errors go to the system log.
 - **Nothing goes online but a translation.** Bookmark icons come from the browsers' files, never from the
   network, which would tell others what is bookmarked. Requests need HTTPS.
 - **Settings are safe:** a file that can't be read is never overwritten without a copy, edits by hand are
   kept, and only the user can read the files.
 - **Nothing destructive runs unasked,** and a question can't be answered by a key held down or while Sol
   is hidden.
-- **Hardened:** the Release build has no `get-task-allow`, so other programs can't debug it and use the
+- **Hardened:** the app has the hardened runtime and no `get-task-allow`, so other programs can't debug it and use the
   access macOS gives Sol; `scripts/install-local.sh` refuses a build that has it. The calculator reads
   expressions itself (arithmetic and functions only) instead of with `expr-eval`, which is no longer
   maintained. A copied Wi-Fi password is marked as concealed, so clipboard managers leave it out.
 - **Search** ranks by use and finds initials and letters in order, says what Enter does without results,
   and finds emoji by Slack's names, from iamcal's emoji-data (MIT; its notice is in
-  `src/lib/slackShortcodes.ts`).
+  `app/Sources/SolCore/Resources/emoji-license.txt`).
 - **Access in one place:** Settings → Access shows Accessibility, Full Disk Access and Location, and
   asks for them or opens the right settings. Asking for Accessibility
   first removes Sol's own entry when macOS doesn't accept it: after a change of signature, such as from
@@ -45,7 +48,7 @@ How it works now is in [`docs/fork/analysis.md`](docs/fork/analysis.md); the lar
   hangs doesn't hold up Sol, and an AppleScript that hangs holds up only other AppleScripts.
 - **Tests** drive the real app through a bridge that is only in the E2E build
   ([`docs/fork/testing.md`](docs/fork/testing.md)).
-- **Signing** uses the maintainer's own Apple team (`DEVELOPMENT_TEAM`).
+- **Signing** uses the Apple Development certificate of whoever builds it.
 
 ## Keeping it safe in public
 
@@ -70,8 +73,8 @@ What enforces it:
   PR. Not for home folder paths: old commits of the original project hold some.
 - **`.gitignore`**: `.env*`, `src/env.ts` and `sentry.properties` (from when Sol had Sentry),
   signing material (`*.p8`, `*.p12`, certificates, provisioning profiles).
-- `.gitleaks.toml` allowlists only `Podfile.lock` (CocoaPods checksums trip the generic rule).
-  The original's history was scanned at fork time: that was the only finding.
+- `.gitleaks.toml` allowlists only `Podfile.lock`, which is still in the history (CocoaPods checksums trip
+  the generic rule). The original's history was scanned at fork time: that was the only finding.
 
 Where things that must stay secret go instead:
 
@@ -87,7 +90,8 @@ Commits in this clone use the GitHub noreply address, so they expose no email.
   Dependabot (`.github/dependabot.yml`) opens one pull request a month that updates the actions, with
   releases at least 7 days old; security updates come separately, without the wait. The gitleaks
   image is updated by hand.
-- **npm packages** get no version updates from Dependabot. When bun resolves a
+- **The one Swift package**, HotKey, is pinned to a version (`app/Package.swift`, `app/Package.resolved`).
+- **npm packages** are only for the tests and lint, not in the app. They get no version updates from Dependabot. When bun resolves a
   new version it leaves out releases younger than 7 days (`minimumReleaseAge` in `bunfig.toml`);
   what `bun.lock` already holds installs as before.
 

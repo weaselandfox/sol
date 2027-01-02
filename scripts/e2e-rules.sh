@@ -4,7 +4,7 @@
 # Usage: ./scripts/e2e-rules.sh [folder]   (default: this repo; e2e/tools/rules.test.ts gives another)
 #
 # They catch mistakes, not intent. Known to get past them: execSync("sleep 1"), scheduler.wait and
-# Atomics.wait; getConstants()["e2e"]; anything imported under another name (`test as t`).
+# Atomics.wait; anything imported under another name (`test as t`).
 set -u
 cd "${1:-$(dirname "$0")/..}" || exit 2
 bad=0
@@ -23,22 +23,17 @@ forbid() {
   esac
 }
 
-# The e2e test bridge is compiled only into the E2E build.
-configs=$(awk '/isa = XCBuildConfiguration/ { flag = 0 } /SOL_E2E/ { flag = 1 }
-  /name = / && flag { gsub(/[;\t ]/, ""); print; flag = 0 }' macos/sol.xcodeproj/project.pbxproj | sort -u)
-[ "$configs" = "name=E2E" ] || fail "SOL_E2E must be set in the E2E configuration and no other, not: $configs"
+# grep doesn't always fail without it.
+[ -d app/Sources/Sol/Views ] && [ -d app/Sources/SolCore ] || fail "the app's sources aren't where this looks for them"
 
-# Outside the test-mode folders only these files know the E2E build: the app never branches on it.
-hooks='index.js|src/config.ts|macos/sol-macOS/(AppDelegate|views/Panel|managers/(HotKey|Panel)Manager|lib/(ApplicationSearcher|BookmarkHelper|ClipboardHelper|JSIBindings|KeyboardShortcutRecorder|ShellHelper|SolNative))\.(swift|mm)'
-found=$(grep -rnHIE "SOL_E2E|SolE2E|\bE2E(\.[a-z]|Bridge|Seams|Process)|\be2e[A-Z]|\.e2e\b|[\"'\`](\.\.?/|src/)*testing/" \
-  index.js src macos/sol-macOS)
+# The test mode is compiled only into the E2E build, and only these files know that it exists. Everything else
+# goes through `E2E` (app/Sources/Sol/Testing/E2E.swift), and what shows never does.
+found=$(grep -rnHI "SOL_E2E" app --include='*.swift' --exclude-dir=.build)
 [ $? -le 1 ] || fail "grep failed, so the test mode in the app was not checked"
-found=$(echo "$found" | grep -vE "^(src/testing/|macos/sol-macOS/Testing/|($hooks):|$)")
-[ -z "$found" ] || { echo "$found"; fail "test mode outside the files listed in scripts/e2e-rules.sh"; }
-
-# e2e tests drive Sol only through the driver, never src/, so a native rewrite can run them too.
-forbid "e2e/ imports src/: tests and the driver see Sol only through the protocol" \
-  "(from|import|require\() *\(?[\"'\`](\.\.?/)*src/|[\"'\`]\.\./+src[\"'\`/]" -r --include='*.ts' --exclude=rules.test.ts e2e
+found=$(echo "$found" | grep -vE "^(app/Package\.swift|app/Sources/Sol/Testing/[^:]*|app/Sources/Sol/System/Translator\.swift):|^$")
+[ -z "$found" ] || { echo "$found"; fail "SOL_E2E outside the files listed in scripts/e2e-rules.sh"; }
+forbid "the test mode in what Sol shows or knows: only Model/ and System/ may ask E2E" \
+  '\bE2E\b' -r --include='*.swift' app/Sources/Sol/Views app/Sources/SolCore
 
 tests=$(find e2e -name '*.ts' -not -path 'e2e/driver/*' -not -path 'e2e/tools/*')
 [ -n "$tests" ] || { fail "no e2e tests found"; tests=/dev/null; }

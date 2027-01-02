@@ -147,4 +147,24 @@ describe("the quick-link form", () => {
 		await sol().expectEffects([{ kind: "toast", variant: "error", text: "A quick link needs a name and a link" }]);
 		await expectForm("My Docs", "");
 	});
+
+	test("what ⌘Z brings back in a field is what is saved", async () => {
+		await openWiki();
+		await sol().press("cmd+a");
+		await sol().type("x");
+		await sol().press("cmd+z");
+		await expectForm("Team Wiki", WIKI.text);
+		await sol().click({ text: "Update" });
+		await expectLink("Team Wiki", WIKI.text);
+	});
+
+	test("the form keeps its text while Settings is open", async () => {
+		await openNew();
+		await sol().type("My Docs");
+		await sol().press("cmd+,");
+		await sol().waitForText("Search engine");
+		await sol().press("escape");
+		await openNew();
+		await expectForm("My Docs", "");
+	});
 });

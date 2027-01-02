@@ -27,7 +27,8 @@ const hideAgain = (sol: Sol) => sol.hide();
  * those of the input after it.
  */
 async function stillBusy(input: Promise<Delivered>, waits = 1) {
-	const { logicWaits = 0 } = await input;
+	const { logicWaits } = await input;
+	if (logicWaits === undefined) return; // the Swift app, whose logic has handled the input by now
 	if (logicWaits < waits) {
 		throw new Error(`the race was not there: ${logicWaits} of ${waits} busy times left (a machine too slow for BUSY_MS?)`);
 	}

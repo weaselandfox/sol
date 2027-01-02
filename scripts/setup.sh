@@ -13,7 +13,7 @@ if git remote get-url upstream >/dev/null 2>&1; then
 fi
 
 missing=""
-for tool in gitleaks bun pod xcodebuild; do
+for tool in gitleaks bun xcodebuild; do
   command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
 if [ -n "$missing" ]; then

@@ -1,53 +1,12 @@
 {
 	"name": "sol",
-	"version": "2.1.365",
 	"private": true,
 	"scripts": {
-		"start": "react-native start",
-		"macos": "react-native run-macos --scheme debug",
-		"permissions:reset": "tccutil reset Accessibility com.ospfranco.sol",
-		"typecheck": "tsc --noEmit",
-		"test": "bun test src",
 		"check": "./scripts/check.sh"
 	},
-	"dependencies": {
-		"@legendapp/list": "3.0.0-beta.53",
-		"chrono-node": "2.9.0",
-		"clsx": "2.1.1",
-		"convert-units": "2.3.4",
-		"luxon": "3.7.2",
-		"minisearch": "7.2.0",
-		"mobx": "6.15.0",
-		"mobx-react-lite": "4.1.1",
-		"nativewind": "4.1.23",
-		"react": "19.1.4",
-		"react-native": "0.81.6",
-		"react-native-macos": "0.81.7",
-		"react-native-reanimated": "^3.19.5",
-		"react-native-restart-newarch": "^1.0.85",
-		"react-native-safe-area-context": "5.5.2",
-		"uuid": "13.0.2"
-	},
 	"devDependencies": {
-		"@babel/core": "^7.25.2",
-		"@babel/plugin-transform-export-namespace-from": "^7.27.1",
-		"@babel/runtime": "^7.25.0",
 		"@biomejs/biome": "2.4.10",
-		"@react-native-community/cli": "15.0.1",
-		"@react-native-community/cli-platform-ios": "15.0.1",
-		"@react-native/babel-preset": "0.81.6",
-		"@react-native/metro-config": "0.81.6",
-		"@react-native/typescript-config": "0.81.6",
 		"@types/bun": "1.4.5",
-		"@types/convert-units": "^2.3.12",
-		"@types/luxon": "3.7.1",
-		"@types/react": "^19.0.0",
-		"babel-plugin-module-resolver": "^4.1.0",
-		"tailwindcss": "^3.4.17",
 		"typescript": "5.8.3"
-	},
-	"patchedDependencies": {
-		"react-native-macos@0.81.7": "patches/react-native-macos@0.81.7.patch",
-		"react-native-restart-newarch@1.0.85": "patches/react-native-restart-newarch@1.0.85.patch"
 	}
 }

@@ -1,14 +1,14 @@
-Sabotage: the window keeps the height of the results while a question shows, too small for it.
-
-diff --git a/src/containers/root.container.tsx b/src/containers/root.container.tsx
-index c20e9c5..1d75104 100644
---- a/src/containers/root.container.tsx
-+++ b/src/containers/root.container.tsx
-@@ -20,5 +20,5 @@ export const RootContainer = observer(() => {
-       // The question needs the full height: a global shortcut asks it on an empty search too.
--      className={clsx({fullWindow: store.ui.confirmDialogShown})}
-+      className={clsx({fullWindow: false})}
-       style={
--        !!store.ui.query && !store.ui.confirmDialogShown
-+        !!store.ui.query
-           ? {height: searchHeight(store.ui.searchItems)}
+The window stays as low as the search while a question shows.
+diff --git a/app/Sources/Sol/Model/AppModel.swift b/app/Sources/Sol/Model/AppModel.swift
+index 184517a..cceb41b 100644
+--- a/app/Sources/Sol/Model/AppModel.swift
++++ b/app/Sources/Sol/Model/AppModel.swift
+@@ -126,7 +126,7 @@ typealias Settings = SolCore.Settings  // not SwiftUI's
+ 
+   /// The height of the panel for what it shows.
+   var height: Double {
+-    if screen != .search || question != nil { return Metrics.full }
++    if screen != .search { return Metrics.full }
+     if query.isEmpty { return Metrics.field + (hasBar ? Metrics.bar : 0) }
+     // No results still take one row: the one that says so. An answer is as high as two.
+     let rows = max(results.count, 1) + (answer == nil ? 0 : 1)

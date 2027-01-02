@@ -19,18 +19,15 @@ function rules() {
 	return { status, stdout };
 }
 
-const config = (name: string, settings = "") =>
-	`isa = XCBuildConfiguration;\nbuildSettings = { ${settings} };\nname = ${name};`;
-const PROJECT = "macos/sol.xcodeproj/project.pbxproj";
 const TEST = "e2e/characterization/search.test.ts";
 
 beforeEach(() => {
-	for (const path of ["src", "macos", "e2e"]) rmSync(join(dir, path), { recursive: true, force: true });
-	write(PROJECT, `${config("Debug")}\n${config("E2E", "FLAGS = SOL_E2E;")}`);
-	write("index.js", 'import "./src/testing/bridge";');
-	write("src/config.ts", "export const e2eBuild = getConstants().e2e;");
-	write("src/testing/bridge.ts", "globalThis.SolE2E = {};");
-	write("macos/sol-macOS/AppDelegate.swift", "#if SOL_E2E");
+	for (const path of ["app", "e2e"]) rmSync(join(dir, path), { recursive: true, force: true });
+	write("app/Package.swift", 'let isE2E = ProcessInfo.processInfo.environment["SOL_E2E"] == "1"');
+	write("app/Sources/Sol/Testing/Bridge.swift", "#if SOL_E2E");
+	write("app/Sources/Sol/System/System.swift", 'if E2E.intercept("quit") { return }');
+	write("app/Sources/Sol/Views/RootView.swift", "struct RootView: View {}");
+	write("app/Sources/SolCore/JSON.swift", "public enum JSON {}");
 	write("e2e/driver/index.ts", "await Bun.sleep(5); // test.only in a comment of the driver");
 	write(TEST, '// see calculator.test.ts\nimport { test } from "bun:test";\ntest("sleeps on it", () => {});');
 });
@@ -46,14 +43,9 @@ test("`it` as a parameter passes", () => {
 });
 
 const BAD: [rule: string, path: string, line: string][] = [
-	["SOL_E2E must be set in the E2E", PROJECT, `${config("Release", "FLAGS = SOL_E2E;")}\n${config("E2E", "SOL_E2E")}`],
-	["SOL_E2E must be set in the E2E", PROJECT, config("E2E")],
-	["test mode outside", "src/stores/ui.store.tsx", "if (solNative.getConstants().e2e) return;"],
-	["test mode outside", "src/stores/ui.store.tsx", 'import { freeze } from "../testing/clock";'],
-	["test mode outside", "macos/sol-macOS/lib/MouseUtils.swift", "#if SOL_E2E"],
-	["imports src/", TEST, 'import { clock } from "../../src/lib/clock";'],
-	["imports src/", TEST, "const { clock } = await import(`../../src/lib/clock`);"],
-	["imports src/", "e2e/driver/os.ts", 'require("../../src/lib/clock");'],
+	["SOL_E2E outside", "app/Sources/Sol/System/System.swift", "#if SOL_E2E"],
+	["what Sol shows or knows", "app/Sources/Sol/Views/RootView.swift", "if E2E.isOn { Text(\"test\") }"],
+	["what Sol shows or knows", "app/Sources/SolCore/Clock.swift", "E2E.now"],
 	["sleeps", TEST, "await Bun.sleep(100);"],
 	["sleeps", TEST, "await sleep(100);"],
 	["sleeps", TEST, "sleepSync(100);"],
@@ -83,7 +75,7 @@ for (const [rule, path, line] of BAD) {
 }
 
 test("a folder that isn't there is an error, not a pass", () => {
-	rmSync(join(dir, "src"), { recursive: true });
+	rmSync(join(dir, "app"), { recursive: true });
 	expect(rules().status).toBe(1);
 	rmSync(join(dir, "e2e"), { recursive: true });
 	expect(rules().stdout).toContain("no e2e tests found");

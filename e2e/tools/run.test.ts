@@ -17,8 +17,8 @@ function write(path: string, content: string) {
 }
 
 const sources = () => spawnSync("./scripts/e2e-sources.sh", { cwd: repo, encoding: "utf8" }).stdout;
-/** What scripts/e2e-build.sh leaves next to the app. */
-const built = () => write("build/Build/Products/E2E/sources", sources());
+/** What scripts/build.sh leaves next to the app. */
+const built = () => write("build/e2e/sources", sources());
 
 function run(...args: string[]) {
 	const env = { ...process.env, SOL_E2E_APP: undefined };
@@ -34,7 +34,7 @@ beforeAll(() => {
 	}
 	spawnSync("git", ["init", "-q"], { cwd: repo });
 	write(".gitignore", "build/\n");
-	write("src/app.ts", "1");
+	write("app/Sources/app.ts", "1");
 	const print = `for (const name of "abcdef") test(name, () => console.log("ran " + name));`;
 	write("e2e/order.test.ts", `import { test } from "bun:test";\n${print}`);
 	write(
@@ -63,7 +63,7 @@ describe("e2e-run.sh", () => {
 		spawnSync("git", ["add", "-A"], { cwd: repo });
 		expect(run("e2e/order.test.ts").status).toBe(0); // the same content
 
-		write("src/new.ts", "");
+		write("app/Sources/new.ts", "");
 		const refused = run("e2e/order.test.ts");
 		expect(refused.status).toBe(2);
 		expect(refused.output).toContain("isn't built from these sources");
@@ -73,9 +73,9 @@ describe("e2e-run.sh", () => {
 		expect(forced.output).toContain("WARNING");
 
 		built();
-		write("src/app.ts", "2");
+		write("app/Sources/app.ts", "2");
 		expect(run("e2e/order.test.ts").status).toBe(2);
-		rmSync(join(repo, "build/Build"), { recursive: true });
+		rmSync(join(repo, "build/e2e"), { recursive: true });
 		expect(run("e2e/order.test.ts").status).toBe(2);
 	});
 

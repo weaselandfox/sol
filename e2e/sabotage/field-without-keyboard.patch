@@ -1,0 +1,14 @@
+A field never gets the keyboard by itself.
+diff --git a/app/Sources/Sol/Views/KeyboardTaker.swift b/app/Sources/Sol/Views/KeyboardTaker.swift
+index 1a3d3eb..c4a86be 100644
+--- a/app/Sources/Sol/Views/KeyboardTaker.swift
++++ b/app/Sources/Sol/Views/KeyboardTaker.swift
+@@ -13,7 +13,7 @@ struct KeyboardTaker: NSViewRepresentable {
+   final class Marker: NSView {
+     fileprivate var isWaiting = false
+     fileprivate var isWanted = false {
+-      didSet { if isWanted != oldValue { isWaiting = isWanted } }
++      didSet {}
+     }
+   }
+ 

@@ -34,6 +34,14 @@ describe("quick links", () => {
 		]);
 	});
 
+	test("a quick link can also be the path of a folder", async () => {
+		await sol().reset({ config: { customItems: [{ ...WIKI, text: "/Applications" }] } });
+		await sol().type("wiki");
+		await sol().expectRow(0, { text: "Team Wiki" });
+		await sol().press("enter");
+		await sol().expectEffects([{ kind: "openURL", url: "file:///Applications" }]);
+	});
+
 	test("the footer offers edit and delete for a quick link", async () => {
 		await sol().type("wiki");
 		await sol().expectRow(0, { text: "Team Wiki" });

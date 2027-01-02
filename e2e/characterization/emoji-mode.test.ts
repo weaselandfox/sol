@@ -1,5 +1,5 @@
 // Emoji mode: a `:shortcode` in the search bar (spec 5), and copying from the emoji picker. The rest
-// of the picker is in emoji.test.ts; what each shortcode finds: src/lib/emojiSearch.test.js.
+// of the picker is in emoji.test.ts; what each shortcode finds: app/Tests/SolCoreTests/EmojiTests.swift.
 
 import { describe, expect, test } from "bun:test";
 import { setupSol, waitFor, COMMAND } from "../driver";

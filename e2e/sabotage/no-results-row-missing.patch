@@ -1,11 +1,14 @@
-Sabotage: a query without results shows `[ ]` again instead of the web-search row (spec 3).
-
-diff --git a/src/widgets/search.widget.tsx b/src/widgets/search.widget.tsx
-index 1372ba1..3de4391 100644
---- a/src/widgets/search.widget.tsx
-+++ b/src/widgets/search.widget.tsx
-@@ -310,3 +310,3 @@ const EmptyComponent = observer(() => {
- 	}
--	return <ItemRow item={store.ui.webSearchItem} index={0} />;
-+	return store.ui.query ? <Text>[ ]</Text> : null;
- });
+The row for a query without results says nothing.
+diff --git a/app/Sources/Sol/Views/SearchView.swift b/app/Sources/Sol/Views/SearchView.swift
+index 2e47db2..1002a37 100644
+--- a/app/Sources/Sol/Views/SearchView.swift
++++ b/app/Sources/Sol/Views/SearchView.swift
+@@ -66,7 +66,7 @@ struct SearchView: View {
+         .padding(.horizontal, 16)
+         .group("search-row-0")
+     } else {
+-      row(model.webSearch, 0)
++      Text("[ ]")
+     }
+   }
+ 

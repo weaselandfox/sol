@@ -1,16 +1,14 @@
-Sabotage: a bookmark's id is its place in the browser's list again, so a new one before it takes over
-its shortcut.
-
-diff --git a/src/lib/bookmarks.ts b/src/lib/bookmarks.ts
-index a76beae..11c67cf 100644
---- a/src/lib/bookmarks.ts
-+++ b/src/lib/bookmarks.ts
-@@ -42,7 +42,7 @@ export function parseChromiumBookmarks(text: string): Bookmark[] {
- export function bookmarkIds(browser: Browser, bookmarks: Bookmark[]): string[] {
- 	const ids = new Set<string>();
- 	for (const { guid, url } of bookmarks) {
--		const base = `${browser}:${guid || url}`;
-+		const base = `${browser}:${ids.size}`;
- 		let id = base;
- 		for (let i = 2; ids.has(id); i++) id = `${base}#${i}`;
- 		ids.add(id);
+A bookmark's id is its place in the list again, so what is saved for it moves to another one.
+diff --git a/app/Sources/SolCore/Bookmarks.swift b/app/Sources/SolCore/Bookmarks.swift
+index b127c5f..292e70d 100644
+--- a/app/Sources/SolCore/Bookmarks.swift
++++ b/app/Sources/SolCore/Bookmarks.swift
+@@ -62,7 +62,7 @@ public struct Bookmark: Equatable, Sendable {
+     var used: Set<String> = []
+     return bookmarks.map { bookmark in
+       let guid = bookmark.guid.flatMap { $0.isEmpty ? nil : $0 }
+-      let base = "\(browser.rawValue):\(guid ?? bookmark.url)"
++      let base = "\(browser.rawValue):\(used.count)"
+       var id = base
+       var number = 2
+       while !used.insert(id).inserted {

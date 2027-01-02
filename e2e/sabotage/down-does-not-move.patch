@@ -1,11 +1,14 @@
-Sabotage: Down (and Ctrl+N/J) no longer moves the selection in the search list.
-
-diff --git a/src/stores/keystroke.store.ts b/src/stores/keystroke.store.ts
-index 8704b02..deb9e90 100644
---- a/src/stores/keystroke.store.ts
-+++ b/src/stores/keystroke.store.ts
-@@ -719,3 +719,3 @@ export const createKeystrokeStore = (root: IRootStore) => {
- 								root.ui.searchItems.length - 1,
--								root.ui.selectedIndex + 1,
-+								root.ui.selectedIndex,
- 							);
+The down arrow leaves the first row selected.
+diff --git a/app/Sources/Sol/Model/AppModel+Keys.swift b/app/Sources/Sol/Model/AppModel+Keys.swift
+index d97e98f..37bd2fa 100644
+--- a/app/Sources/Sol/Model/AppModel+Keys.swift
++++ b/app/Sources/Sol/Model/AppModel+Keys.swift
+@@ -86,7 +86,7 @@ extension AppModel {
+ 
+   private func down() {
+     switch screen {
+-    case .search: selected = min(selected + 1, max(results.count - 1, 0))
++    case .search: selected = min(selected, max(results.count - 1, 0))
+     case .emoji: selected = selected + Self.columns < emoji.count ? selected + Self.columns : selected % Self.columns
+     case .translation:
+       if case .done(let texts) = translations { selected = (selected + 1) % texts.count }
