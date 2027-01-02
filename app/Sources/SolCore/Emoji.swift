@@ -95,10 +95,9 @@ public struct EmojiIndex: Sendable {
   static func isKnown(_ emoji: String) -> Bool { knownCharacters.contains(emoji) }
 
   /// The emoji that this macOS can draw.
-  public init(macOS version: String) {
-    all = Self.known.filter { $0.isSupported(on: version) }
-    entries = all.map(Self.prepare)
-  }
+  public init(macOS version: String) { self.init(Self.known.filter { $0.isSupported(on: version) }) }
+
+  init(_ emoji: [Emoji]) { (all, entries) = (emoji, emoji.map(Self.prepare)) }
 
   private static let query = Pattern("^:([a-z0-9_+-]{2,}):?$")
   // Not at the start: `-1` is a name

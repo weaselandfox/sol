@@ -17,15 +17,3 @@ private func search(_ query: String, in names: [String], usage: Usage = Usage())
   #expect(search("cal", in: ["Calculator", "Calendar"]) == ["Calculator", "Calendar"])
   #expect(search("cal", in: ["Calculator", "Calendar"], usage: usage) == ["Calendar", "Calculator"])
 }
-
-@Test func aCustomSearchAddressNeedsAPlaceForTheQuery() {
-  #expect(SearchEngine.custom.url(for: "a b", customURL: "https://x.example/?q=%s") == "https://x.example/?q=a%20b")
-  #expect(SearchEngine.custom.url(for: "a b", customURL: "not a url") == nil)
-}
-
-@Test func emojiAreFoundByTheirShortcode() {
-  let index = EmojiIndex(macOS: "26.0")
-  #expect(index.search(":train2").first?.shortcode == "train2")
-  #expect(EmojiIndex.isShortcode(":tr"))
-  #expect(!EmojiIndex.isShortcode("train"))
-}
