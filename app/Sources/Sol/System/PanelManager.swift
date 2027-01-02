@@ -1,47 +1,26 @@
 import SwiftUI
 
-/// The window Sol lives in. An AppKit panel, because SwiftUI has no window that takes the keyboard without
-/// making its app the active one.
-final class Panel: NSPanel, NSWindowDelegate {
-  let glass = GlassView(frame: .zero, radius: GlassView.panelRadius)
-
-  init() {
-    super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    hasShadow = true
-    level = .floating
-    collectionBehavior = [.fullScreenAuxiliary, .canJoinAllSpaces]
-    isMovableByWindowBackground = true
-    isReleasedWhenClosed = false
-    isOpaque = false
-    backgroundColor = .clear
-    contentView = glass
-    delegate = self
-    // A borderless window has none, so a screen reader wouldn't know what it is.
-    setAccessibilitySubrole(.floatingWindow)
-  }
-
-  // Never in the E2E build, so a test can't take the user's keystrokes.
-  override var canBecomeKey: Bool { !E2E.isOn }
-  override var canBecomeMain: Bool { !E2E.isOn }
-
-  func windowDidResignKey(_ notification: Notification) { PanelManager.shared.hide() }
-}
-
-final class PanelManager {
+/// Shows, hides and places the window Sol lives in.
+final class PanelManager: NSObject, NSWindowDelegate {
   static let shared = PanelManager()
 
-  let panel = Panel()
-  private(set) var model = AppModel()
-  private let content: NSHostingView<RootView>
+  let panel: Panel
+  private(set) var model = AppModel() { didSet { current.model = model } }
+  private let current: CurrentModel
 
-  private init() {
-    content = NSHostingView(rootView: RootView(model: model))
-    content.sizingOptions = []
-    content.autoresizingMask = [.width, .height]
-    panel.glass.addContent(content)
-    NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
-      self?.handle(event) == true ? nil : event
-    }
+  /// A test starts anew with another model.
+  @Observable final class CurrentModel {
+    fileprivate(set) var model: AppModel
+    init(_ model: AppModel) { self.model = model }
+  }
+
+  private override init() {
+    let current = CurrentModel(model)
+    self.current = current
+    panel = Panel(takesKeyboard: true) { RootView(current: current) }
+    super.init()
+    panel.isMovableByWindowBackground = true
+    panel.delegate = self
     // SwiftUI's text field doesn't report what ⌘Z and ⇧⌘Z do to its text.
     for change in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
       NotificationCenter.default.addObserver(self, selector: #selector(takeOverText), name: change, object: nil)
@@ -53,27 +32,16 @@ final class PanelManager {
     model.setQuery(field.string)
   }
 
+  func windowDidResignKey(_ notification: Notification) { hide() }
+
   /// Everything as right after launch.
   func startAnew() async {
     model = AppModel()
-    content.rootView = RootView(model: model)
     await model.loadApps()
   }
 
-  /// Returns whether Sol took the event; if not, it goes to the text field.
-  func handle(_ event: NSEvent) -> Bool {
-    if event.type == .flagsChanged {
-      model.modifiersChanged(event.modifierFlags)
-      return false
-    }
-    // Enter first completes what an input method is composing.
-    if event.keyCode == KeyCode.enter, (panel.firstResponder as? NSTextInputClient)?.hasMarkedText() == true {
-      return false
-    }
-    guard model.keyDown(event) else { return false }
-    drawNow()  // the field must hold what the key put there before the next key types in it
-    return true
-  }
+  /// The user is putting together a character, in Japanese say: the keys are the input method's then.
+  var isComposing: Bool { (panel.firstResponder as? NSTextInputClient)?.hasMarkedText() == true }
 
   func show() {
     place(height: model.height)
@@ -94,8 +62,7 @@ final class PanelManager {
     E2E.record("hide")
   }
 
-  /// Has SwiftUI show what the model holds now, instead of when the main thread is next free.
-  func drawNow() { content.layoutSubtreeIfNeeded() }
+  func drawNow() { panel.drawNow() }
 
   /// The top edge stays where it is: 30% above the middle of the screen.
   func place(height: Double) {

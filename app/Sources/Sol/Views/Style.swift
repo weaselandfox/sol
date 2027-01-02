@@ -13,7 +13,7 @@ nonisolated enum Metrics {
   static let bar = 38.0
 }
 
-/// The glass look: neutral, translucent, no accent colour. The panel itself is in GlassView.swift.
+/// The glass look: neutral, translucent, no accent colour.
 extension ShapeStyle where Self == Color {
   static var strong: Color { .adaptive(light: 0x0F1013, dark: 0xF8F8FA) }
   static var quiet: Color { .adaptive(light: 0x474A53, dark: 0xCDCFD8) }
@@ -38,7 +38,20 @@ extension Color {
   }
 }
 
+extension NSAppearance {
+  nonisolated var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+}
+
 extension View {
+  /// What every window of Sol is made of: macOS' glass under a veil that keeps text readable over anything.
+  /// A thinner veil lets more through; this one still does it over white in dark mode and black in light.
+  func glass(cornerRadius: Double) -> some View {
+    let shape = RoundedRectangle(cornerRadius: cornerRadius)
+    return background(Color.adaptive(light: 0xFFFFFF, 0.3, dark: 0x1B1C22, 0.45), in: shape)
+      .clipShape(shape)
+      .glassEffect(.regular, in: shape)
+  }
+
   /// A second piece of glass on the panel, for what is selected.
   func selection(_ isSelected: Bool) -> some View {
     let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)

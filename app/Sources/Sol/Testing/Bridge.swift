@@ -319,13 +319,12 @@
       }
     }
 
-    /// As macOS gives the focused window a key press: first to Sol's own handler, then ⌘ keys to the
-    /// window and the menu, then to the text field.
+    /// As macOS gives the focused window a key press: ⌘ keys to the window and the menu first.
     private func press(
       _ code: UInt16, _ characters: String?, _ flags: NSEvent.ModifierFlags, isRepeat: Bool = false
     ) throws {
       let characters = characters ?? Keys.characters(for: code)
-      func send(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags) throws {
+      func event(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
         let isKey = type != .flagsChanged
         guard
           let event = NSEvent.keyEvent(
@@ -334,14 +333,14 @@
             charactersIgnoringModifiers: isKey ? Keys.unshifted(characters) : "",
             isARepeat: isRepeat && type == .keyDown, keyCode: isKey ? code : Keys.command)
         else { throw Failure(message: "could not make key event \(code)") }
-        if type != .keyUp, PanelManager.shared.handle(event) { return }
-        if type == .keyDown, flags.contains(.command), performKeyEquivalent(event) { return }
-        panel.sendEvent(event)
+        return event
       }
-      if !flags.isEmpty { try send(.flagsChanged, flags) }
-      try send(.keyDown, flags)
-      try send(.keyUp, flags)
-      if !flags.isEmpty { try send(.flagsChanged, []) }
+      // SwiftUI hears of these only from the app's queue of events.
+      if !flags.isEmpty { NSApp.postEvent(try event(.flagsChanged, flags), atStart: false) }
+      let down = try event(.keyDown, flags)
+      if !flags.contains(.command) || !performKeyEquivalent(down) { panel.sendEvent(down) }
+      panel.sendEvent(try event(.keyUp, flags))
+      if !flags.isEmpty { NSApp.postEvent(try event(.flagsChanged, []), atStart: false) }
     }
 
     /// The panel never has the keyboard in a test, so the menu's actions are sent to it by hand.

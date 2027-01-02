@@ -23,7 +23,7 @@ import SwiftUI
   /// What the emoji picker lists. The trial has no row of favourites and no skin tones yet.
   private(set) var emoji: [EmojiIndex.Found] = []
   private(set) var question: Question?
-  private(set) var isCommandHeld = false
+  var isCommandHeld = false
   private(set) var isMissingAccess = false
   private(set) var settings = Settings.load()
 
@@ -149,42 +149,37 @@ import SwiftUI
 
   // MARK: Keys
 
-  func modifiersChanged(_ flags: NSEvent.ModifierFlags) {
-    isCommandHeld = flags.contains(.command)
-  }
-
   /// Returns whether Sol handled the key; if not, it goes to the text field.
-  func keyDown(_ event: NSEvent) -> Bool {
-    let (code, flags) = (Int(event.keyCode), event.modifierFlags)
-    if question != nil { return answerQuestion(code, isRepeat: event.isARepeat) }
+  func press(_ key: KeyPress) -> Bool {
+    let (isRepeat, modifiers) = (key.phase == .repeat, key.modifiers)
+    if question != nil { return answerQuestion(key.key, isRepeat: isRepeat) }
 
-    switch code {
-    case KeyCode.enter:
-      if !event.isARepeat { enter(flags) }
-    case KeyCode.escape:
+    switch key.key {
+    case .return:
+      if !isRepeat { enter(modifiers) }
+    case .escape:
       // Holding the Escape that closed a question must not close what is behind it too.
-      if event.isARepeat, escapeClosedQuestion { break }
+      if isRepeat, escapeClosedQuestion { break }
       escapeClosedQuestion = false
       PanelManager.shared.hide()
-    case KeyCode.up: up()
-    case KeyCode.down: down()
-    case KeyCode.j where flags.contains(.control), KeyCode.n where flags.contains(.control): down()
-    case KeyCode.k where flags.contains(.control), KeyCode.p where flags.contains(.control): up()
-    case KeyCode.left where screen == .emoji && !emoji.isEmpty:
+    case .upArrow: up()
+    case .downArrow: down()
+    case "j" where modifiers.contains(.control), "n" where modifiers.contains(.control): down()
+    case "k" where modifiers.contains(.control), "p" where modifiers.contains(.control): up()
+    case .leftArrow where screen == .emoji && !emoji.isEmpty:
       selected = selected == 0 ? min(emoji.count, Self.columns) - 1 : selected - 1
-    case KeyCode.right where screen == .emoji && !emoji.isEmpty:
+    case .rightArrow where screen == .emoji && !emoji.isEmpty:
       selected = (selected + 1) % emoji.count
-    case KeyCode.tab: break
-    default:
-      return flags.contains(.command) && "123456789".contains(event.charactersIgnoringModifiers ?? "-")
+    case .tab: break
+    default: return modifiers.contains(.command) && "123456789".contains(key.key.character)
     }
     return true
   }
 
-  private func answerQuestion(_ code: Int, isRepeat: Bool) -> Bool {
-    switch code {
-    case KeyCode.enter where !isRepeat: proceed()
-    case KeyCode.escape:
+  private func answerQuestion(_ key: KeyEquivalent, isRepeat: Bool) -> Bool {
+    switch key {
+    case .return where !isRepeat: proceed()
+    case .escape:
       question = nil
       escapeClosedQuestion = true
     default: break
@@ -216,7 +211,7 @@ import SwiftUI
     historyPosition = min(historyPosition + 1, history.count - 1)
   }
 
-  private func enter(_ flags: NSEvent.ModifierFlags) {
+  private func enter(_ flags: EventModifiers) {
     historyPosition = 0
     if screen == .emoji || isEmojiMode {
       guard emoji.indices.contains(selected) else { return }
@@ -268,7 +263,7 @@ import SwiftUI
   }
 
   /// Enter pastes the emoji, ⌘Enter copies it, ⌥Enter copies its shortcode.
-  private func use(_ found: EmojiIndex.Found, _ flags: NSEvent.ModifierFlags) {
+  private func use(_ found: EmojiIndex.Found, _ flags: EventModifiers) {
     if flags.contains(.command) { return copy(found.emoji.emoji, toast: "Copied") }
     if flags.contains(.option) {
       guard let shortcode = found.shortcode ?? found.emoji.shortcodes.first else {
@@ -345,11 +340,4 @@ import SwiftUI
     // Also for an item that asks to be confirmed first.
     if screen == .emoji || question != nil { PanelManager.shared.show() }
   }
-}
-
-/// Key codes of the keys that Sol handles itself.
-nonisolated enum KeyCode {
-  static let (enter, tab, escape) = (36, 48, 53)
-  static let (left, right, down, up) = (123, 124, 125, 126)
-  static let (j, k, n, p) = (38, 40, 45, 35)
 }

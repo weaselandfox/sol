@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct RootView: View {
-  let model: AppModel
+  let current: PanelManager.CurrentModel
+  private var model: AppModel { current.model }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -14,7 +15,15 @@ struct RootView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .overlay { if let question = model.question { QuestionView(model: model, question: question) } }
+    .glass(cornerRadius: 24)
     .ignoresSafeArea()
+    .onKeyPress(phases: [.down, .repeat]) { key in
+      guard !PanelManager.shared.isComposing, model.press(key) else { return .ignored }
+      // The field must hold what the key put there before the next key types in it.
+      PanelManager.shared.drawNow()
+      return .handled
+    }
+    .onModifierKeysChanged(mask: .command) { model.isCommandHeld = $1.contains(.command) }
     .onChange(of: model.height) { PanelManager.shared.place(height: model.height) }
   }
 }
