@@ -65,5 +65,7 @@ if [ -d /Applications/Sol.app ]; then
   mv /Applications/Sol.app "$HOME/.Trash/Sol $(date +%Y-%m-%d-%H%M%S).app"
 fi
 cp -R "$app" /Applications/Sol.app
-open /Applications/Sol.app
+# `open` hands its environment to the app, and Sol hands it on to the apps it opens. Started without one,
+# Sol gets what macOS gives any app, and nothing of the shell or tool this script was run from.
+env -i /usr/bin/open /Applications/Sol.app
 echo "installed $(defaults read /Applications/Sol.app/Contents/Info.plist CFBundleShortVersionString) from $(git rev-parse --short HEAD)"
