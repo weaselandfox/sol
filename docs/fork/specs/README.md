@@ -2,9 +2,9 @@
 
 The larger changes to Sol, each with its goal, decisions and acceptance criteria. All of these are built. A
 spec is a record of what was decided and why: what it says about the code, file names and line numbers
-included, is from when it was written. How Sol works now is in [`analysis.md`](../analysis.md).
+included, is from when it was written, and all of them are older than the rewrite in Swift (version 3). How Sol works now is in [`analysis.md`](../analysis.md).
 
-| # | Spec | Status | Main files |
+| # | Spec | Status | Main files, before the rewrite |
 |---|------|--------|------------|
 | 0 | [End-to-end test suite](00-e2e-test-suite.md) | done (2026-12-21), made smaller (2026-12-28) | `e2e/`, `src/testing/`, `macos/sol-macOS/Testing/` |
 | 1 | [Calculator separators](01-calculator-separators.md) | done (PR #6) | `ui.store.helpers.ts`, `lib/calculator.ts` |

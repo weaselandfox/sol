@@ -27,15 +27,11 @@ This version began as a fork of the original. It is developed on its own and by 
 
 ## Install
 
-You need a Mac with Apple silicon, macOS 14 or later, [Homebrew](https://brew.sh), Xcode, and an
-Apple account added in Xcode (Settings → Accounts) to sign the app. The code, its dependencies and the
-build take a few GB of disk space.
+You need a Mac with Apple silicon, macOS 26 or later, [Homebrew](https://brew.sh), Xcode 26 or later, and an
+Apple account added in Xcode to sign the app.
 
-1. **Install the tools.** Node must be 20.19.4 or later.
-
-   ```sh
-   brew install bun cocoapods node
-   ```
+1. **Get a certificate to sign with.** In Xcode: Settings → Accounts → your account → **Manage
+   Certificates** → **+** → **Apple Development**. A free Apple account will do.
 
 2. **Remove the original, if you installed it with Homebrew.** Otherwise Homebrew still manages
    `Sol.app` and can overwrite this version. Your settings stay.
@@ -44,28 +40,11 @@ build take a few GB of disk space.
    brew uninstall --cask sol
    ```
 
-3. **Get the code and its dependencies.** If it says that `gitleaks` is missing: you only need that to
-   commit changes.
+3. **Get the code, build and install.**
 
    ```sh
    git clone https://github.com/weaselandfox/sol.git
    cd sol
-   ./scripts/worktree-setup.sh
-   ```
-
-4. **Sign with your own team.** The project is set to an Apple team that only works for its
-   maintainer.
-
-   ```sh
-   open macos/sol.xcworkspace
-   ```
-
-   In Xcode, select the `sol` project, then the `macOS` target → **Signing & Capabilities** →
-   **Release**, and choose your team.
-
-5. **Build and install.**
-
-   ```sh
    ./scripts/install-local.sh
    ```
 
@@ -82,7 +61,6 @@ In the `sol` folder:
 
 ```sh
 git pull --rebase --autostash
-./scripts/worktree-setup.sh
 ./scripts/install-local.sh
 ```
 

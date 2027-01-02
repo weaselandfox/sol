@@ -8,6 +8,6 @@ useDefault = true
 [allowlist]
 description = "Known false positives"
 paths = [
-  # CocoaPods checksums look like API keys to the generic rule.
+  # Only in the history, from before the rewrite in Swift: CocoaPods checksums look like API keys.
   '''(^|/)Podfile\.lock$''',
 ]

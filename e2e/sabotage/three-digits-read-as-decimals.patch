@@ -1,4 +1,4 @@
-1.234 is read as a decimal number, without the other reading.
+1.234 is read as one and a bit, not as 1234.
 diff --git a/app/Sources/SolCore/TypedNumber.swift b/app/Sources/SolCore/TypedNumber.swift
 index 5345e04..5dfc238 100644
 --- a/app/Sources/SolCore/TypedNumber.swift
