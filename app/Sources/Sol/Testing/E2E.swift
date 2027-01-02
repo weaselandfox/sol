@@ -107,7 +107,13 @@ enum E2E {
 
   static func loadClock() {
     guard isOn else { return }
-    Clock.frozen = ((fixture("clock.json") as? [String: Any])?["now"] as? String).flatMap(date)
+    let time = (fixture("clock.json") as? [String: Any])?["now"] as? String
+    Clock.frozen = time.flatMap(date)
+    #if SOL_E2E
+      if let time, Clock.frozen == nil {
+        Bridge.shared.errors.append(["kind": "js", "message": "invalid time in e2e/clock.json: \(time)"])
+      }
+    #endif
   }
 
   static func date(_ text: String) -> Date? {

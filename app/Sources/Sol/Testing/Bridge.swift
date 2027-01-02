@@ -63,6 +63,7 @@
 
     /// Tells the driver the port.
     private func announce() {
+      NSLog("sol-e2e: ready for the driver")
       let info: [String: Any] = [
         "port": Int(listener?.port?.rawValue ?? 0), "pid": Int(getpid()), "protocol": Self.version,
       ]
@@ -159,7 +160,7 @@
       case "clock":
         if let time = request["set"] { Clock.frozen = (time as? String).flatMap(E2E.date) }
         if let milliseconds = request["advance"] as? Double { Clock.frozen = Clock.now + milliseconds / 1000 }
-        return ["now": Clock.now.ISO8601Format()]
+        return ["now": Clock.now.ISO8601Format(.init(includingFractionalSeconds: true))]
       case "window":
         return [
           "visible": panel.isVisible, "key": panel.isKeyWindow, "alpha": panel.alphaValue,
@@ -251,14 +252,16 @@
       let start = now
       PanelManager.shared.show()
       settle {
-        let late = self.errors
-        self.errors = []
-        E2E.opensAtLogin = false
-        let written = self.attempt { try self.replaceFiles(request) }
-        if case .failure = written { return reply(written) }
-        NSPasteboard.general.clearContents()
-        E2E.loadClock()
         Task {
+          // A translation the last test left behind can still fail: its error is that test's.
+          await PanelManager.shared.model.translating?.value
+          let late = self.errors
+          self.errors = []
+          E2E.opensAtLogin = false
+          let written = self.attempt { try self.replaceFiles(request) }
+          if case .failure = written { return reply(written) }
+          NSPasteboard.general.clearContents()
+          E2E.loadClock()
           await PanelManager.shared.startAnew()
           self.settle {
             guard self.panel.firstResponder is NSTextInputClient else {

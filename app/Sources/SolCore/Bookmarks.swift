@@ -41,7 +41,9 @@ public struct Bookmark: Equatable, Sendable {
       guard let node = child.object else { return [] }
       let name = node["name"]?.string ?? ""
       if node["type"]?.string == "folder" { return chromium(node["children"], folder: name) }
-      guard node["type"]?.string == "url", let url = node["url"]?.string, !url.isEmpty else { return [] }
+      guard node["type"]?.string == "url", let address = node["url"] else { return [] }
+      let url = address.string ?? address.text()  // listed also if it is no text
+      if url.isEmpty { return [] }
       return [Bookmark(title: name, url: url, guid: node["guid"]?.string, folder: folder)]
     }
   }

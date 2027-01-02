@@ -146,7 +146,7 @@ private struct DropdownMenu<Value: Hashable>: View {
           .overlay(alignment: .bottom) { Rectangle().fill(.line).frame(height: 0.5) }
       }
       ScrollView {
-        LazyVStack(spacing: 0) { ForEach(shown, id: \.value) { option($0.value, $0.label) } }.padding(4)
+        VStack(spacing: 0) { ForEach(shown, id: \.value) { option($0.value, $0.label) } }.padding(4)
       }
       .scrollIndicators(.never)
       .frame(height: min(Double(shown.count) * 30 + 8, 190))

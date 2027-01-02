@@ -23,12 +23,10 @@
     }
 
     private(set) var nodes: [Node] = []
-    private let window: NSRect
 
     init(of panel: NSWindow) {
       // SwiftUI only builds the tree once a screen reader seems to be there.
       Self.pretendScreenReader
-      window = panel.frame
       if let content = panel.contentView { add(content, parent: -1) }
     }
 
@@ -57,7 +55,6 @@
       }
       var index = parent
       if !id.isEmpty || text != nil {
-        guard frame.intersects(window) else { return }
         index = nodes.count
         nodes.append(Node(id: id, text: text, role: role, frame: frame, parent: parent))
       }
