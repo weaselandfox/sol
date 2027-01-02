@@ -32,11 +32,36 @@ final class PanelManager: NSObject, NSWindowDelegate {
     model.setQuery(field.string)
   }
 
+  /// The screen to show things on: Sol's own while it shows, else the one the user chose in Settings.
+  var screen: NSScreen? {
+    if panel.isVisible { return panel.screen }
+    let main = NSScreen.screens.first
+    let withMouse = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? main
+    guard NSScreen.screens.count > 1, model.settings.screen == .screenWithFrontmost, let main else { return withMouse }
+
+    // The frontmost app's first window. From the top down, as the window server counts.
+    let app = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+    let window = (windows as? [[CFString: Any]] ?? []).first {
+      $0[kCGWindowOwnerPID] as? pid_t == app && $0[kCGWindowLayer] as? Int == 0
+    }
+    guard let bounds = window?[kCGWindowBounds] as! CFDictionary?, var frame = CGRect(dictionaryRepresentation: bounds)
+    else { return withMouse }
+    frame.origin.y = main.frame.maxY - frame.maxY
+    let share = { (screen: NSScreen) in
+      let shared = screen.frame.intersection(frame)
+      return shared.isNull ? 0 : shared.width * shared.height
+    }
+    return NSScreen.screens.filter { share($0) > 0 }.max { share($0) < share($1) } ?? withMouse
+  }
+
   func windowDidResignKey(_ notification: Notification) { hide() }
 
   /// Everything as right after launch.
   func startAnew() async {
+    model.stop()
     model = AppModel()
+    model.start()
     await model.loadApps()
   }
 
@@ -66,8 +91,7 @@ final class PanelManager: NSObject, NSWindowDelegate {
 
   /// The top edge stays where it is: 30% above the middle of the screen.
   func place(height: Double) {
-    guard let screen = panel.isVisible ? panel.screen : NSScreen.main ?? NSScreen.screens.first else { return }
-    let area = screen.visibleFrame
+    guard let area = screen?.visibleFrame else { return }
     let x = panel.isVisible ? panel.frame.minX : (area.midX - Metrics.width / 2).rounded(.down)
     let top = (area.midY + area.height * 0.3).rounded(.down)
     panel.setFrame(NSRect(x: x, y: top - height, width: Metrics.width, height: height), display: true)

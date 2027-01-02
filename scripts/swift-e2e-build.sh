@@ -18,7 +18,7 @@ cat >"$app/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>sol-e2e</string>
-  <key>CFBundleIdentifier</key><string>com.weaselandfox.sol.swift.e2e</string>
+  <key>CFBundleIdentifier</key><string>com.weaselandfox.sol.e2e</string>
   <key>CFBundleName</key><string>sol-e2e</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0</string>

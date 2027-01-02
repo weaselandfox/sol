@@ -2,7 +2,7 @@ import Foundation
 
 /// The user's choices, in config.json, which may be edited by hand.
 public struct Settings: Equatable, Sendable {
-  public enum MainShortcut: String, CaseIterable, Sendable { case command, option, control }
+  public enum MainShortcut: String, CaseIterable, Sendable { case option, control, command }
   public enum Screen: String, CaseIterable, Sendable { case screenWithFrontmost, screenWithCursor }
 
   public var firstLanguage = "en"

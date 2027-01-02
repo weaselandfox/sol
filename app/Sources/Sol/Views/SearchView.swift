@@ -53,6 +53,7 @@ struct SearchView: View {
       ItemRow(item: item, isSelected: isSelected, shortcut: model.settings.shortcuts[item.id])
         .onTapGesture { model.click(index) }
         .group("search-row-\(index)")
+        .accessibilityLabel(item.spoken(isSelected: isSelected))
         .accessibilityAction { model.click(index) }
     }
   }
@@ -82,6 +83,8 @@ struct SearchView: View {
     .padding(.horizontal, 24)
     .padding(.bottom, 14)
     .frame(height: Metrics.bar)
+    .contentShape(.rect)
+    .onTapGesture { model.useBar() }
     .group("access-bar")
   }
 }
@@ -103,9 +106,10 @@ private struct ItemRow: View {
       }
       Spacer(minLength: 0)
       if let shortcut, !shortcut.isEmpty {
-        HStack(spacing: 4) {
-          ForEach(shortcut.components(separatedBy: "+"), id: \.self) { KeyCap(symbol: Self.symbols[$0] ?? $0) }
-        }
+        KeyCaps(shortcut: shortcut)
+      }
+      if item.kind == .bookmark, let folder = item.subName {
+        Text(folder).font(.system(size: 12)).foregroundStyle(.quiet)
       }
       if isSelected, item.kind != .emoji {
         Text(item.kind.rawValue).font(.system(size: 12)).foregroundStyle(.quiet)
@@ -117,42 +121,17 @@ private struct ItemRow: View {
     .selection(isSelected)
     .contentShape(.rect)
   }
-
-  private static let symbols = [
-    "control": "⌃", "option": "⌥", "command": "⌘", "cmd": "⌘", "shift": "⇧", "return": "↩", "space": "␣",
-    "right": "→", "left": "←", "up": "↑", "down": "↓",
-  ]
 }
 
-private struct IconView: View {
-  let icon: Item.Icon
-
-  var body: some View {
-    switch icon {
-    case .file(let path):
-      Image(nsImage: NSWorkspace.shared.icon(forFile: (path as NSString).expandingTildeInPath))
-        .resizable().scaledToFit().accessibilityHidden(true)
-    case .emoji(let text):
-      Text(text).font(.system(size: 19)).fixedSize()
-    case .image(let name):
-      image(name).resizable().scaledToFit().frame(width: 24, height: 24).accessibilityHidden(true)
-    case .tinted(let name, let color):
-      image(name).renderingMode(.template).resizable().scaledToFit().frame(width: 16, height: 16)
-        .foregroundStyle(color)
-        .frame(width: 28, height: 28)
-        .background(.chip, in: .rect(cornerRadius: 8))
-        .accessibilityHidden(true)
-    }
+extension Item {
+  /// The whole row in one, for screen readers.
+  fileprivate func spoken(isSelected: Bool) -> String {
+    var parts = [title]
+    if case .emoji(let text) = icon { parts.insert(text, at: 0) }
+    if let subName { parts.append(subName) }
+    if isSelected, kind != .emoji { parts.append(kind.rawValue) }
+    return parts.joined(separator: ", ")
   }
-
-  private func image(_ name: String) -> Image {
-    Image(nsImage: Self.folder.flatMap { NSImage(contentsOf: $0.appending(path: "\(name).png")) } ?? NSImage())
-  }
-
-  private static let folder: URL? = {
-    let bundle = Bundle.main.resourceURL.flatMap { Bundle(url: $0.appending(path: "Sol_Sol.bundle")) } ?? .module
-    return bundle.resourceURL?.appending(path: "icons")
-  }()
 }
 
 private struct AnswerView: View {
@@ -199,6 +178,11 @@ private struct Footer: View {
         hint("Copy Shortcode", "⌥⏎")
         hint("Copy", "⌘⏎")
       } else {
+        if model.selectedLink != nil {
+          hint("Edit", "⌘E")
+          hint("Delete", "⇧⌫")
+        }
+        hint("Translate", "⇧⏎")
         if !model.results.isEmpty { hint("Search the web", "⌘⏎") }
       }
       HStack(spacing: 8) {

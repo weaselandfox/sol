@@ -25,6 +25,12 @@ final class Panel: NSPanel {
   override var canBecomeKey: Bool { takesKeyboard && !E2E.isOn }
   override var canBecomeMain: Bool { canBecomeKey }
 
+  /// What the content takes, not stretched.
+  var fittingSize: NSSize {
+    content.layoutSubtreeIfNeeded()
+    return content.fittingSize
+  }
+
   /// Has SwiftUI show what the model holds now, instead of when the main thread is next free.
   func drawNow() { content.layoutSubtreeIfNeeded() }
 }

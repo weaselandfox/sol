@@ -1,3 +1,4 @@
+import SolCore
 import SwiftUI
 
 /// Sizes the panel's height is made of.
@@ -21,10 +22,17 @@ extension ShapeStyle where Self == Color {
   static var chip: Color { .adaptive(light: 0x000000, 0.06, dark: 0xFFFFFF, 0.11) }
   /// What lies over the content: the question.
   static var sheet: Color { .adaptive(light: 0xFBFBFD, dark: 0x2A2B32) }
+  /// Between rows.
+  static var line: Color { .adaptive(light: 0x000000, 0.08, dark: 0xFFFFFF, 0.08) }
+  /// A group of settings.
+  static var card: Color { .adaptive(light: 0xFFFFFF, 0.44, dark: 0xFFFFFF, 0.07) }
+  static var cardEdge: Color { .adaptive(light: 0xFFFFFF, 0.6, dark: 0xFFFFFF, 0.12) }
+  /// A small button in a row of a card, or a field.
+  static var control: Color { .adaptive(light: 0xFFFFFF, 0.62, dark: 0xFFFFFF, 0.11) }
   static var sheetEdge: Color { .adaptive(light: 0x000000, 0.1, dark: 0xFFFFFF, 0.15) }
   /// The one strong colour: the main key and button.
-  static var primary: Color { .adaptive(light: 0x101114, dark: 0xF8F8FA) }
-  static var onPrimary: Color { .adaptive(light: 0xFFFFFF, dark: 0x141519) }
+  static var filled: Color { .adaptive(light: 0x101114, dark: 0xF8F8FA) }
+  static var onFilled: Color { .adaptive(light: 0xFFFFFF, dark: 0x141519) }
 }
 
 extension Color {
@@ -53,8 +61,8 @@ extension View {
   }
 
   /// A second piece of glass on the panel, for what is selected.
-  func selection(_ isSelected: Bool) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+  func selection(_ isSelected: Bool, cornerRadius: Double = 14) -> some View {
+    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     return background {
       if isSelected {
         shape.fill(Color.adaptive(light: 0xFFFFFF, 0.68, dark: 0xFFFFFF, 0.13))
@@ -70,6 +78,17 @@ extension View {
   }
 }
 
+/// The keys of a saved shortcut.
+struct KeyCaps: View {
+  let shortcut: String
+
+  var body: some View {
+    HStack(spacing: 4) {
+      ForEach(Shortcut.symbols(shortcut), id: \.self) { KeyCap(symbol: $0) }
+    }
+  }
+}
+
 struct KeyCap: View {
   let symbol: String
   var isPrimary = false
@@ -77,9 +96,9 @@ struct KeyCap: View {
   var body: some View {
     Text(symbol)
       .font(.system(size: 11, weight: .medium))
-      .foregroundStyle(isPrimary ? .onPrimary : .quiet)
+      .foregroundStyle(isPrimary ? .onFilled : .quiet)
       .padding(.horizontal, 4)
       .frame(minWidth: 20, minHeight: 20)
-      .background(isPrimary ? .primary : .chip, in: .rect(cornerRadius: 6))
+      .background(isPrimary ? .filled : .chip, in: .rect(cornerRadius: 6))
   }
 }

@@ -69,9 +69,29 @@ enum E2E {
       ?? (name == "accessibility" ? "authorized" : "notDetermined")
   }
 
+  /// What Sol last asked macOS for, since the launch or the last reset.
+  static var opensAtLogin = false
+
+  /// What macOS says about the login item, whatever Sol asks for, if the test says so.
+  static func fixtureLoginItem() -> LoginItem.Status {
+    (fixture("permissions.json") as? [String: String])?["launchAtLogin"].flatMap(LoginItem.Status.init)
+      ?? (opensAtLogin ? .enabled : .notRegistered)
+  }
+
+  /// How long an AppleScript takes that waits for another app.
+  nonisolated static let appleScriptSeconds =
+    (ProcessInfo.processInfo.environment["SOL_E2E_APPLESCRIPT_MS"].flatMap(Double.init) ?? 0) / 1000
+
+  /// The folders to look for apps in, if the test has them: then `apps.json` doesn't count.
+  nonisolated static func fixtureApplicationFolders() -> [URL]? {
+    let folder = configRoot.appending(path: "e2e/Applications")
+    guard isOn, FileManager.default.fileExists(atPath: folder.path) else { return nil }
+    return [folder, homeDirectory.appending(path: "Applications")]
+  }
+
   /// The apps the test says are installed, or nil outside one.
   nonisolated static func fixtureApplications() -> [Application]? {
-    guard isOn else { return nil }
+    guard isOn, fixtureApplicationFolders() == nil else { return nil }
     return (fixture("apps.json") as? [[String: Any]] ?? []).compactMap { app in
       guard let name = app["name"] as? String, let path = app["path"] as? String else { return nil }
       return Application(
@@ -80,7 +100,7 @@ enum E2E {
     }
   }
 
-  nonisolated private static func fixture(_ name: String) -> Any? {
+  nonisolated static func fixture(_ name: String) -> Any? {
     (try? Data(contentsOf: configRoot.appending(path: "e2e/\(name)")))
       .flatMap { try? JSONSerialization.jsonObject(with: $0) }
   }

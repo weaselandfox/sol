@@ -2,7 +2,7 @@ import Cocoa
 import CoreServices
 
 /// An application on disk.
-nonisolated struct Application: Sendable {
+nonisolated struct Application: Equatable, Sendable {
   let name: String
   var localizedName: String
   let url: URL
@@ -145,6 +145,7 @@ actor ApplicationSearcher {
   }
 
   private func getApplicationDirectories() -> [URL] {
+    if let folders = E2E.fixtureApplicationFolders() { return folders }
     // Each domain's first; the user's own also while it doesn't exist
     return [.localDomainMask, .systemDomainMask, .userDomainMask].compactMap {
       fileManager.urls(for: .applicationDirectory, in: $0).first
@@ -152,8 +153,9 @@ actor ApplicationSearcher {
   }
 
   private func scanFolders() -> Scan {
+    if E2E.isOn { Task { await E2E.record("scanApplications") } }
     var scan = Scan()
-    var appUrls = fixedUrls
+    var appUrls = E2E.isOn ? [] : fixedUrls
     for directory in getApplicationDirectories() {
       appUrls.append(contentsOf: getApplicationUrlsAt(directory, scan: &scan))
     }

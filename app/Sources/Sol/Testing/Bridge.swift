@@ -17,6 +17,8 @@
     private var effects: [[String: Any]] = []
     private var effectCount = 0
     private var hotkeys: [String: String] = [:]
+    /// What a test must not do, such as a request without a recording.
+    var errors: [[String: Any]] = []
 
     private var panel: Panel { PanelManager.shared.panel }
 
@@ -152,7 +154,8 @@
         let since = request["since"] as? Int ?? 0
         return effects.filter { $0["seq"] as? Int ?? 0 > since }
       case "errors":
-        return [Any]()  // what reports one, the network and JavaScript, isn't in the trial or is gone
+        defer { if request["clear"] as? Bool == true { errors = [] } }
+        return errors
       case "clock":
         if let time = request["set"] { Clock.frozen = (time as? String).flatMap(E2E.date) }
         if let milliseconds = request["advance"] as? Double { Clock.frozen = Clock.now + milliseconds / 1000 }
@@ -248,6 +251,9 @@
       let start = now
       PanelManager.shared.show()
       settle {
+        let late = self.errors
+        self.errors = []
+        E2E.opensAtLogin = false
         let written = self.attempt { try self.replaceFiles(request) }
         if case .failure = written { return reply(written) }
         NSPasteboard.general.clearContents()
@@ -259,7 +265,7 @@
               return reply(.failure(Failure(message: "reset failed: the search field has no focus")))
             }
             self.effects = []
-            reply(.success(["ms": Int((self.now - start) * 1000), "lateErrors": [Any]()]))
+            reply(.success(["ms": Int((self.now - start) * 1000), "lateErrors": late]))
           }
         }
       }
@@ -323,6 +329,7 @@
     private func press(
       _ code: UInt16, _ characters: String?, _ flags: NSEvent.ModifierFlags, isRepeat: Bool = false
     ) throws {
+      if code == Keys.command, flags.isEmpty { return holdCommand() }
       let characters = characters ?? Keys.characters(for: code)
       func event(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
         let isKey = type != .flagsChanged
@@ -335,12 +342,25 @@
         else { throw Failure(message: "could not make key event \(code)") }
         return event
       }
+      let recorder = PanelManager.shared.model.recorder
+      if recorder.state == .listening {
+        _ = recorder.press(try event(.keyDown, flags))
+        return
+      }
       // SwiftUI hears of these only from the app's queue of events.
       if !flags.isEmpty { NSApp.postEvent(try event(.flagsChanged, flags), atStart: false) }
       let down = try event(.keyDown, flags)
       if !flags.contains(.command) || !performKeyEquivalent(down) { panel.sendEvent(down) }
       panel.sendEvent(try event(.keyUp, flags))
       if !flags.isEmpty { NSApp.postEvent(try event(.flagsChanged, []), atStart: false) }
+    }
+
+    /// ⌘ goes down and stays so, until Sol hides.
+    private func holdCommand() {
+      let event = NSEvent.keyEvent(
+        with: .flagsChanged, location: .zero, modifierFlags: .command, timestamp: now, windowNumber: panel.windowNumber,
+        context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: Keys.command)
+      if let event { NSApp.postEvent(event, atStart: false) }
     }
 
     /// The panel never has the keyboard in a test, so the menu's actions are sent to it by hand.
@@ -370,8 +390,15 @@
       guard (id == nil) != (text == nil) else { throw Failure(message: "click needs an element or a text") }
       let node = ViewTree(of: panel).nodes.first { id == nil ? $0.text == text : $0.id == id }
       guard let node else { throw Failure(message: "no visible element with \(id ?? text ?? "")") }
-      if node.isField { return [String: Any]() }  // has the focus already: Sol shows one field at a time
       let center = panel.convertPoint(fromScreen: NSPoint(x: node.frame.midX, y: node.frame.midY))
+      if node.isField {  // its mouse tracking would block the app
+        var view = panel.contentView?.hitTest(center)
+        while let found = view, !(found is NSTextField) { view = found.superview }
+        guard let view else { throw Failure(message: "the field is covered") }
+        panel.makeFirstResponder(view)
+        PanelManager.shared.drawNow()
+        return [String: Any]()
+      }
       for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         guard
           let event = NSEvent.mouseEvent(

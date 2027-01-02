@@ -11,6 +11,7 @@ final class SolApp: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_: Notification) {
+    PanelManager.shared.model.start()
     PanelManager.shared.show()
     E2E.start()
   }
@@ -21,7 +22,7 @@ final class SolApp: NSObject, NSApplicationDelegate {
   }
 
   @objc func quit() {
-    if !E2E.intercept("quit") { NSApplication.shared.terminate(nil) }
+    System.quit()
   }
 
   /// Never seen, as Sol has no menu bar, but it is what makes ⌘A, ⌘C and ⌘Q work.

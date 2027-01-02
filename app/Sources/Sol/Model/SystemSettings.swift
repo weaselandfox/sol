@@ -16,7 +16,7 @@ nonisolated enum SystemSettings {
       let path = "\(folder)/\(file)"
       return Item(
         id: path, name: displayName(path) ?? names[file] ?? spaced(file), kind: .systemSettings,
-        icon: file == "Bluetooth.prefPane" ? .image("Bluetooth") : .file("/System/Applications/System Settings.app"),
+        icon: file == "Bluetooth.prefPane" ? .image("_bluetooth") : .file("/System/Applications/System Settings.app"),
         action: .url(path))
     }
   }

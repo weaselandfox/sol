@@ -31,9 +31,9 @@ enum System {
     open(url: text)
   }
 
-  static func toast(_ text: String, _ variant: Variant) {
+  static func toast(_ text: String, _ variant: Variant, for duration: Duration = .seconds(2)) {
     if E2E.intercept("toast", ["text": text, "variant": variant.rawValue]) { return }
-    NSLog("%@", "Toast: \(text)")  // the trial has no toast window yet
+    Toast.shared.show(.message(text, variant), for: duration)
   }
 
   /// Types into the frontmost app.
@@ -48,41 +48,73 @@ enum System {
     }
   }
 
+  static func copy(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+  }
+
+  /// Marked, so that clipboard managers leave it out (https://nspasteboard.org).
+  static func copy(password: String) {
+    copy(password)
+    NSPasteboard.general.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+  }
+
+  /// Pastes into the frontmost app, with ⌘V.
+  static func paste(_ text: String) {
+    copy(text)
+    if E2E.intercept("paste", ["text": text]) { return }
+    for isDown in [true, false] {
+      let event = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: isDown)
+      if isDown { event?.flags = .maskCommand }
+      event?.post(tap: .cghidEventTap)
+    }
+  }
+
   static func run(shell script: String) {
     if E2E.intercept("shell", ["script": script]) { return }
-    NSLog("The trial has no output window for scripts yet")
+    Toast.shared.show(.output(ScriptRun(script)))
   }
 
   static func run(appleScript source: String, success: String? = nil, failure: String) {
     Task {
-      if E2E.intercept("appleScript", ["source": source]) {
-        if let success { toast(success, .success) }
-      } else if let error = await AppleScripts.shared.run(source) {
+      if let error = await AppleScripts.shared.run(source) {
         toast("\(failure): \(error)", .error)
       } else if let success {
         toast(success, .success)
       }
     }
   }
-}
 
-/// Runs AppleScripts off the main actor, one at a time: one can take as long as the app it talks to.
-actor AppleScripts {
-  static let shared = AppleScripts()
+  static func quit() {
+    if !E2E.intercept("quit") { NSApp.terminate(nil) }
+  }
 
-  /// The error, if there was one.
-  func run(_ source: String) -> String? {
-    var error: NSDictionary?
-    NSAppleScript(source: source)?.executeAndReturnError(&error)
-    return error.map { $0[NSAppleScript.errorMessage] as? String ?? "unknown error" }
+  /// Quits Sol and opens it again. A shell waits until this process is gone, so two never run at once, and
+  /// gives up after 10 s, so a Sol that didn't quit isn't opened again whenever it does.
+  static func relaunch() {
+    let path = Bundle.main.bundlePath
+    if E2E.intercept("relaunch", ["path": path]) { return }
+    let script = """
+      n=0
+      while /bin/kill -0 "$1" 2>/dev/null; do
+        n=$((n + 1)); [ "$n" -gt 100 ] && exit 1
+        /bin/sleep 0.1
+      done
+      exec /usr/bin/open "$2"
+      """
+    let waiter = Process()
+    waiter.executableURL = URL(filePath: "/bin/sh")
+    waiter.arguments = ["-c", script, "sol-relaunch", String(getpid()), path]
+    do {
+      try waiter.run()
+      NSApp.terminate(nil)
+    } catch {
+      toast("Could not restart Sol: \(error.localizedDescription)", .error, for: .seconds(4))
+    }
   }
 }
 
 enum SystemInfo {
-  static var isAccessibilityTrusted: Bool {
-    E2E.fixturePermission("accessibility").map { $0 == "authorized" } ?? AXIsProcessTrusted()
-  }
-
   /// Of Wi-Fi or the first network port.
   static var ipAddress: String? {
     if E2E.isOn { return E2E.ipAddress }
